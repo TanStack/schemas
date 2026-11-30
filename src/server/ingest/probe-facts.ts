@@ -9,16 +9,21 @@
  * observations, from separate runs, agree. The models poll reads the
  * served facts (`loadServedProbeFacts`) and fills only empty facts on the
  * exact model and route observed (`withProbedFacts`).
+ *
+ * A failed request (`probeFailure`: key, billing, quota, timeout, 5xx) is
+ * appended too, reported as `ingest_failed`, and retried on a later firing:
+ * it is not the provider stating nothing, so it never waits the weekly cycle.
  */
 import { and, eq, inArray, isNotNull, isNull } from 'drizzle-orm'
 
 import type { Db } from '#/db/index.ts'
-import { models, probeObservations } from '#/db/schema.ts'
+import { cacheMeta, models, probeObservations } from '#/db/schema.ts'
 import {
   CHECK_FACT,
   classifyProbeResponse,
   probeBody,
   probeChecks,
+  probeFailure,
   redactKey,
   sendProbe,
 } from '#/server/providers/probes/chat-completions.ts'
@@ -157,7 +162,7 @@ export async function loadServedProbeFacts(
   return servedProbeFacts(rows).served
 }
 
-/** Served facts older than `PROBE_STALE_DAYS`, per provider. */
+/** Served facts older than `PROBE_STALE_DAYS`, per provider. Reads every decided row. */
 export async function staleProbeCounts(
   db: Db,
   now: Date,
@@ -170,6 +175,42 @@ export async function staleProbeCounts(
   for (const fact of servedProbeFacts(rows).served) {
     if (!probeIsStale(fact.verifiedAt, now)) continue
     counts.set(fact.provider, (counts.get(fact.provider) ?? 0) + 1)
+  }
+  return counts
+}
+
+const STALE_PROBES_KEY = 'probe:stale-served:v1'
+
+/**
+ * Stores `staleProbeCounts` in one `cache_meta` row (`last_error` is the
+ * JSON). The probe cron runs it, so `GET /v1/status` reads one row and
+ * never the observations.
+ */
+export async function recordStaleProbes(db: Db, now: number): Promise<void> {
+  const lastError = JSON.stringify(
+    Object.fromEntries(await staleProbeCounts(db, new Date(now * 1000))),
+  )
+  await db
+    .insert(cacheMeta)
+    .values({ key: STALE_PROBES_KEY, fetchedAt: now, staleTime: 0, lastError })
+    .onConflictDoUpdate({
+      target: cacheMeta.key,
+      set: { fetchedAt: now, lastError },
+    })
+}
+
+/** The stored counts. No row yet (before the first probe firing) is none stale. */
+export async function readStaleProbes(db: Db): Promise<Map<string, number>> {
+  const [row] = await db
+    .select()
+    .from(cacheMeta)
+    .where(eq(cacheMeta.key, STALE_PROBES_KEY))
+  const counts = new Map<string, number>()
+  if (!row?.lastError) return counts
+  const stored: unknown = JSON.parse(row.lastError)
+  if (!isRecord(stored)) throw new Error('probe: stale-served row is not a map')
+  for (const [provider, n] of Object.entries(stored)) {
+    if (typeof n === 'number') counts.set(provider, n)
   }
   return counts
 }
@@ -224,7 +265,7 @@ function factIsEmpty(row: ProbeRow, fact: ProbedFact): boolean {
   return false
 }
 
-export type ProbeReason = 'new' | 'confirm' | 'reverify'
+export type ProbeReason = 'new' | 'confirm' | 'reverify' | 'retry'
 
 export interface PlannedProbe {
   probe: ChatCompletionsProbe
@@ -241,7 +282,9 @@ export interface PlannedProbe {
  *   is at least `PROBE_RUN_GAP_SECONDS` old;
  * - `new`: the row's fact is empty and it has no observation at all;
  * - `reverify`: the newest attempt is `REVERIFY_AFTER_DAYS` old, oldest
- *   first (an undecided fact only while the row still lacks it).
+ *   first (an undecided fact only while the row still lacks it);
+ * - `retry`: the newest attempt was a failed request (`probeFailure`), on
+ *   an earlier firing. Last, so a request that keeps failing starves nothing.
  * New and confirm interleave providers so one provider cannot starve the
  * rest. The rest is the backlog for the next invocation.
  */
@@ -296,6 +339,19 @@ export function planProbes(
         pair !== null &&
         pair[1] !== undefined &&
         pair[0].value === pair[1].value
+      if (probeFailure(latest.status)) {
+        // The request failed: it says nothing about the model, so it does
+        // not wait the weekly cycle. Not on the same firing, though.
+        if (latest.observedAt > now - PROBE_RUN_GAP_SECONDS) continue
+        if (pair === null && !factIsEmpty(row, fact)) continue
+        candidates.push({
+          ...base,
+          reason: 'retry',
+          prior,
+          order: latest.observedAt,
+        })
+        continue
+      }
       if (latest.value !== null && !servedNow) {
         // Too soon to count as a second run: confirm on a later firing.
         if (latest.observedAt > now - PROBE_RUN_GAP_SECONDS) continue
@@ -319,7 +375,12 @@ export function planProbes(
   }
   // Confirm first: it is bounded by the decided, unserved values, and
   // behind a long `new` backlog nothing would ever be served.
-  const tier: Record<ProbeReason, number> = { confirm: 0, new: 1, reverify: 2 }
+  const tier: Record<ProbeReason, number> = {
+    confirm: 0,
+    new: 1,
+    reverify: 2,
+    retry: 3,
+  }
   candidates.sort(
     (a, b) => tier[a.reason] - tier[b.reason] || a.order - b.order,
   )
@@ -348,6 +409,8 @@ export interface ProbeRunOutcome {
   sent: number
   decided: number
   undecided: number
+  /** Requests that failed (`probeFailure`); each is an `ingest_failed`. */
+  failed: number
   disagreed: number
   backlog: number
   skipped: Array<{ provider: string; reason: string }>
@@ -366,6 +429,7 @@ export async function runProbes(deps: ProbeDeps): Promise<ProbeRunOutcome> {
     sent: 0,
     decided: 0,
     undecided: 0,
+    failed: 0,
     disagreed: 0,
     backlog: 0,
     skipped: [],
@@ -425,7 +489,13 @@ export async function runProbes(deps: ProbeDeps): Promise<ProbeRunOutcome> {
   const { planned, backlog } = planProbes(rows, observations, active, now)
   outcome.backlog = backlog
 
+  // Providers whose key, billing or quota failed: no more requests this run.
+  const stopped = new Set<string>()
   for (const { probe, rawId, check, reason, prior } of planned) {
+    if (stopped.has(probe.provider)) {
+      outcome.backlog++
+      continue
+    }
     const key = keys.get(probe.provider)!
     const body = probeBody(check, rawId)
     outcome.sent++
@@ -459,6 +529,21 @@ export async function runProbes(deps: ProbeDeps): Promise<ProbeRunOutcome> {
       reason,
       status,
     }
+    const failure = probeFailure(status)
+    if (failure) {
+      outcome.failed++
+      if (failure === 'account') stopped.add(probe.provider)
+      console.error(JSON.stringify({ job: 'probe', ...entry, failed: message }))
+      noteIngest(
+        ingestFailedEvent(
+          'probe',
+          probe.provider,
+          `${rawId} ${check}: ${message}`,
+          probe.url,
+        ),
+      )
+      continue
+    }
     if (!decided) {
       outcome.undecided++
       log({ ...entry, undecided: message })
@@ -484,14 +569,20 @@ export async function runProbes(deps: ProbeDeps): Promise<ProbeRunOutcome> {
 /**
  * The cron entry. A failure part way (D1, say) is logged and reported as
  * `ingest_failed` (job `probe`), then rethrown so the invocation fails;
- * the rest of the plan is the next firing's backlog.
+ * the rest of the plan is the next firing's backlog. Ends by storing the
+ * stale count `/v1/status` serves (`recordStaleProbes`).
  */
 export async function runProbeCron(
   deps: ProbeDeps & { posthogKey?: string },
 ): Promise<ProbeRunOutcome> {
   return runIngestScope(async () => {
     try {
-      return await runProbes(deps)
+      const outcome = await runProbes(deps)
+      await recordStaleProbes(
+        deps.db,
+        deps.now?.() ?? Math.floor(Date.now() / 1000),
+      )
+      return outcome
     } catch (error) {
       const message = errorMessage(error)
       console.error(JSON.stringify({ job: 'probe', error: message }))

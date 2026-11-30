@@ -19,7 +19,7 @@ import type {
 } from '#/server/ingest/docs-failing.ts'
 import { providerRegistry } from '#/server/providers/index.ts'
 import { staleRouteRecordCount } from '#/server/providers/probes/index.ts'
-import { staleProbeCounts } from '#/server/ingest/probe-facts.ts'
+import { readStaleProbes } from '#/server/ingest/probe-facts.ts'
 import { sourceSilentLedger } from '#/server/source-silent.ts'
 
 /** One activity's share of `Completeness`; `score` null = no fact set. */
@@ -328,8 +328,9 @@ export async function getServiceStatus(
       .innerJoin(endpoints, eq(schemaVersions.endpointId, endpoints.id))
       .where(isNull(schemaVersions.supersededAt))
       .groupBy(endpoints.providerId),
-    // Served probe facts past PROBE_STALE_DAYS (probe_observations).
-    staleProbeCounts(db, new Date(now * 1000)),
+    // Served probe facts past PROBE_STALE_DAYS: the one row the probe cron
+    // stores (`recordStaleProbes`), never the observations.
+    readStaleProbes(db),
   ])
 
   const toMap = (rows: Array<{ providerId: string; n: number }>) =>

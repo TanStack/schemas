@@ -257,7 +257,10 @@ ones).
   newest decided observations, at least `PROBE_RUN_GAP_SECONDS` (one cron
   interval) apart, agree; the poll fills only empty facts from them
   (`loadServedProbeFacts` → `withProbedFacts`). A failed run is reported
-  as `ingest_failed` (job `probe`). A missing key is a logged skip; a
+  as `ingest_failed` (job `probe`), and so is a failed request
+  (`probeFailure`: 401/402/403/429 stop that provider for the run; a
+  timeout or 5xx does not). Its row is appended and the check is retried
+  on a later firing, last in the plan, never parked for the week. A missing key is a logged skip; a
   `gateway` entry is never probed. Each provider lists its `checks`: only
   checks a rule reads in its own wording (openai `limits`+`off`, groq
   `limits`+`replay`+`off`, mistral `replay`), so every request is an
@@ -266,7 +269,8 @@ ones).
   capture its responses with the dry run below, add a rule and the
   fixture, then list only the checks that decide. Audit with
   `GET /v1/admin/probes/{provider}[?model=]`. A served fact older than 90
-  days stays served; `GET /v1/status` counts it on `staleProbes`.
+  days stays served; `GET /v1/status` counts it on `staleProbes`, from
+  the one `cache_meta` row the probe cron stores (`recordStaleProbes`).
   `pnpm run probe -- <provider> <rawId…>` is a read-only local dry run.
   The classifier (`probes/chat-completions.ts`) states `maxOutput`,
   `replayReasoningContent` and `reasoning.mandatory` only from a 400/422

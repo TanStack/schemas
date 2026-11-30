@@ -153,6 +153,19 @@ function statusReason(status: number): string | null {
   return null
 }
 
+/**
+ * A status that means the request failed, so it says nothing about the
+ * model: `account` is the key, billing or quota (every further request to
+ * that provider fails the same way), `request` is this one send. Any other
+ * status is the provider's answer, decided or not.
+ */
+export function probeFailure(status: number): 'account' | 'request' | null {
+  if (status === 401 || status === 402 || status === 403 || status === 429)
+    return 'account'
+  if (status === 0 || status === 408 || status >= 500) return 'request'
+  return null
+}
+
 /** `'a', 'b'` or `` `a`, `b` `` → the quoted values. */
 function quotedValues(text: string): Array<string> {
   return [...text.matchAll(/['`]([a-z_]+)['`]/g)].map((match) => match[1]!)

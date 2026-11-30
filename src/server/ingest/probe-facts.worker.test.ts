@@ -4,6 +4,7 @@ import { and, eq } from 'drizzle-orm'
 
 import { getDb } from '#/db/index.ts'
 import { models } from '#/db/schema.ts'
+import { takeIngestEvents } from '#/server/ingest/ingest-signals.ts'
 import { pollProviderModels } from '#/server/ingest/poll-models.ts'
 import {
   PROBE_PROVIDER_BUDGET,
@@ -13,6 +14,8 @@ import {
   loadServedProbeFacts,
   planProbes,
   readProbeObservations,
+  readStaleProbes,
+  recordStaleProbes,
   runProbes,
   servedProbeFacts,
   staleProbeCounts,
@@ -155,6 +158,47 @@ describe('probe cron (#717)', () => {
     expect(
       (await staleProbeCounts(getDb(env), new Date(later * 1000))).get('groq'),
     ).toBeUndefined()
+    // `/v1/status` reads the row the cron stores, not the observations.
+    expect((await readStaleProbes(getDb(env))).get('groq')).toBeUndefined()
+    await recordStaleProbes(getDb(env), later + 3_600 + 91 * DAY)
+    expect((await readStaleProbes(getDb(env))).get('groq')).toBe(again.length)
+  })
+
+  it('reports a failed request, stops the provider, and retries on the next firing', async () => {
+    await poll(T0, [
+      { rawId: 'lab/a', activity: 'chat' },
+      { rawId: 'lab/b', activity: 'chat' },
+    ])
+    takeIngestEvents()
+    const sent: Array<Record<string, unknown>> = []
+    const denied = await runProbes({
+      db: getDb(env),
+      secrets: { GROQ_API_KEY: KEY },
+      now: () => T0,
+      fetch: async (_url: RequestInfo | URL, init?: RequestInit) => {
+        sent.push(JSON.parse(init?.body as string) as Record<string, unknown>)
+        return Response.json(
+          { error: { message: 'Invalid API Key' } },
+          { status: 401 },
+        )
+      },
+      probes: [groqProbe],
+    })
+    // A key failure is not walked through the backlog: one request, then stop.
+    expect(sent).toHaveLength(1)
+    expect(denied).toMatchObject({ sent: 1, failed: 1, undecided: 0 })
+    expect(denied.backlog).toBeGreaterThan(0)
+    expect(takeIngestEvents()).toMatchObject([
+      {
+        event: 'ingest_failed',
+        properties: { job: 'probe', providerId: 'groq' },
+      },
+    ])
+    // The next firing sends the same check again: not parked for a week.
+    const retried: Array<Record<string, unknown>> = []
+    const next = await run(T0 + PROBE_RUN_GAP_SECONDS, 65536, retried)
+    expect(next.failed).toBe(0)
+    expect(retried).toContainEqual(sent[0])
   })
 
   it('skips a missing key and a gateway without sending anything', async () => {
@@ -261,6 +305,33 @@ describe('planProbes', () => {
       ['older', 'reverify'],
       ['newer', 'reverify'],
     ])
+  })
+
+  it('retries a failed request on a later firing, after everything else', () => {
+    const failed = (observedAt: number) => ({
+      id: 1,
+      runId: 'r1',
+      providerId: 'a',
+      rawId: 'failed',
+      route: 'v1/chat/completions',
+      fact: 'maxOutput',
+      value: null,
+      status: 429,
+      message: '429: rate limit or quota',
+      observedAt,
+    })
+    const rows = [row('a', 'failed'), row('a', 'fresh')]
+    const plan = (observedAt: number) =>
+      planProbes(rows, [failed(observedAt)], probes, T0).planned.map((p) => [
+        p.rawId,
+        p.reason,
+      ])
+    expect(plan(T0 - PROBE_RUN_GAP_SECONDS)).toEqual([
+      ['fresh', 'new'],
+      ['failed', 'retry'],
+    ])
+    // The same firing never re-sends it.
+    expect(plan(T0 - 60)).toEqual([['fresh', 'new']])
   })
 
   const decided = (
