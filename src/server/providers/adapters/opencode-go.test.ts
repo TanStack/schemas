@@ -162,44 +162,32 @@ describe('opencode-go', () => {
     ).toMatchObject({
       'x-modelschemas-route-only': true,
     })
-    expect(
-      spec.specs[0]?.paths?.[
-        '/inference/go/google/v1beta/models/gemini-4-argon-contributor:generateContent'
-      ]?.post,
-    ).toMatchObject({
-      'x-modelschemas-route-only': true,
-      'x-modelschemas-provenance': {
-        derivation: 'probe-verified',
-        verifiedAt: '2026-10-23',
-      },
-    })
     expect(spec.specs[0]?.paths?.['/v1/messages']).toBeUndefined()
     expect(urls.filter((url) => url.includes('/docs/'))).toEqual([])
     expect(urls).toContain(OPENCODE_GO_MODELS_URL)
     expect(urls).toContain(OPENCODE_CATALOG_URL)
   })
 
-  it('binds a Go Gemini row only when that exact id has a probe record', async () => {
+  it('binds a Go Gemini row the models list states, and drops one it no longer lists', async () => {
+    const google = {
+      npm: '@ai-sdk/google',
+      api: 'https://opencode.ai/inference/go/google/v1beta',
+    }
     const catalog = {
       'opencode-go': {
         ...CATALOG['opencode-go'],
         models: {
           ...CATALOG['opencode-go'].models,
-          gemini: {
-            id: 'gemini',
-            name: 'Gemini',
-            provider: {
-              npm: '@ai-sdk/google',
-              api: 'https://opencode.ai/inference/go/google/v1beta',
-            },
+          'gemini-4-argon': {
+            id: 'gemini-4-argon',
+            name: 'Argon',
+            provider: google,
           },
+          // models.dev 2026-12-04: status deprecated, gone from the Go list.
           'gemini-4-argon-contributor': {
             id: 'gemini-4-argon-contributor',
-            name: 'Argon',
-            provider: {
-              npm: '@ai-sdk/google',
-              api: 'https://opencode.ai/inference/go/google/v1beta',
-            },
+            name: 'Argon Contributor',
+            provider: google,
           },
         },
       },
@@ -213,13 +201,7 @@ describe('opencode-go', () => {
               data: [
                 ...LISTING.data,
                 listingRow(
-                  'gemini',
-                  'generate-content',
-                  GOOGLE,
-                  '@ai-sdk/google',
-                ),
-                listingRow(
-                  'gemini-4-argon-contributor',
+                  'gemini-4-argon',
                   'generate-content',
                   GOOGLE,
                   '@ai-sdk/google',
@@ -235,36 +217,35 @@ describe('opencode-go', () => {
       return Promise.resolve(new Response('404: Not Found', { status: 404 }))
     }) as typeof fetch
 
+    const route =
+      'inference/go/google/v1beta/models/gemini-4-argon:generateContent'
     const spec = await provider.fetchSpec({})
     expect(Object.keys(spec.specs[0]?.paths ?? {}).sort()).toEqual([
       '/inference/go/anthropic/v1/messages',
-      '/inference/go/google/v1beta/models/gemini-4-argon-contributor:generateContent',
-      '/inference/go/google/v1beta/models/gemini-4-argon-contributor:streamGenerateContent',
+      `/${route}`,
       '/inference/go/openai/v1/chat/completions',
       '/inference/go/openai/v1/responses',
     ])
+    const operation = spec.specs[0]?.paths?.[`/${route}`]?.post ?? {}
+    expect(operation).not.toHaveProperty('requestBody')
+    expect(operation).not.toHaveProperty('x-modelschemas-provenance')
+    expect(operation['x-modelschemas-method-source']).toMatchObject({
+      url: OPENCODE_GO_MODELS_URL,
+    })
     const listed = await provider.listModels({})
-    const gemini = listed.models.find((model) => model.rawId === 'gemini')
     const argon = listed.models.find(
-      (model) => model.rawId === 'gemini-4-argon-contributor',
+      (model) => model.rawId === 'gemini-4-argon',
     )
-    expect(gemini).toMatchObject({ rawId: 'gemini', activity: 'chat' })
-    expect(gemini?.schemaEndpointId).toBeUndefined()
-    expect(gemini?.factSources?.schemaEndpointId).toBeUndefined()
-    expect(argon?.schemaEndpointId).toBe(
-      'inference/go/google/v1beta/models/gemini-4-argon-contributor:generateContent',
-    )
-    expect(argon?.factSources?.schemaEndpointId).toEqual({
-      derivation: 'probe-verified',
-      verifiedAt: '2026-10-23',
-      sourceUrl:
-        'src/server/providers/probes/opencode-go.ts#gemini-4-argon-contributor-generate',
+    expect(argon?.schemaEndpointId).toBe(route)
+    expect(argon?.factSources?.schemaEndpointId).toMatchObject({
+      derivation: 'listing',
+      sourceUrl: OPENCODE_CATALOG_URL,
     })
     expect(
-      spec.specs[0]?.paths?.[
-        '/inference/go/google/v1beta/models/gemini-4-argon-contributor:generateContent'
-      ]?.post,
-    ).not.toHaveProperty('requestBody')
+      listed.models.some(
+        (model) => model.rawId === 'gemini-4-argon-contributor',
+      ),
+    ).toBe(false)
   })
 
   it('throws when the catalog classifies no listed row', async () => {

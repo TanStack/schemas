@@ -4,6 +4,15 @@ Non-additive changes to the catalog and estimate API. Package release
 steps stay in the README under "Releasing on npm". npm package changelogs
 are written by changesets.
 
+**Changed (#748):** no hand-written probe record is left. OpenCode Go
+`gemini-4-argon` now binds
+`inference/go/google/v1beta/models/gemini-4-argon:generateContent`, sourced
+from the live Go models list (`api.generate-content.base_url`). The two
+`gemini-4-argon-contributor` routes (`:generateContent`,
+`:streamGenerateContent`, `probe-verified` 2026-10-23) leave the spec: Go
+no longer lists that id. `trainsOnRequestData` comes only from
+`go.training` on that list.
+
 **Breaking:** `completeness` on `GET /v1/status` and `GET /v1/providers`
 no longer scores origin links. `originLink` (`{ have, need }`) is replaced
 by `originLinks`, the number of live models with `sameAs` set: a count,

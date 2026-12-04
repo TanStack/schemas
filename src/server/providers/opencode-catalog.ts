@@ -1,6 +1,5 @@
 /** OpenCode owns models.dev. Only its two providers may read these facts. */
 import { cachedDocs } from './model-facts.ts'
-import { probeFactSource, probedRoute } from './probes/index.ts'
 import type { ChatRequestMap } from './request-map.ts'
 import { fetchText, sha256Text } from './types.ts'
 import type {
@@ -85,7 +84,11 @@ function openCodeApiPath(
   return path
 }
 
-/** The passed api path (model, else provider) plus the package suffix. */
+/**
+ * The passed api path (model, else provider) plus the package suffix. The
+ * spec sync keeps a Go route only when the live models list states it
+ * (`openCodeRouteSpec`).
+ */
 function schemaEndpointId(
   provider: OpenCodeProvider,
   apiPath: string,
@@ -94,11 +97,6 @@ function schemaEndpointId(
 ): string | null {
   const suffix = PACKAGE_SUFFIX[npm]?.(id) ?? null
   if (!suffix) return null
-  // The models list names `generate-content` without choosing Google's
-  // method. Bind only an exact probe record.
-  if (provider === 'opencode-go' && npm === '@ai-sdk/google') {
-    return probedRoute(provider, id)
-  }
   if (id.includes('/'))
     throw new Error(`${provider}: unreadable model id ${id}`)
   return `${apiPath}/${suffix}`
@@ -188,8 +186,7 @@ export function parseOpenCodeCatalog(
     if (endpoint) {
       model.schemaEndpointId = endpoint
       model.activity = 'chat'
-      const probed = probeFactSource(provider, id, endpoint)
-      factSources.schemaEndpointId = probed ?? {
+      factSources.schemaEndpointId = {
         derivation: 'listing',
         sourceUrl: OPENCODE_CATALOG_URL,
         sourceHash: hash,

@@ -173,18 +173,8 @@ function modelFactSources(
     if (target.path !== 'unstated')
       stored = Object.keys(rest).length > 0 ? rest : null
   }
-  const go = openCodeGoFacts(row.providerId, row.rawId).factSources
-  const withGo = Object.keys(go).length === 0 ? stored : { ...stored, ...go }
-  // A listing yes is stored on the row and wins over the probe.
-  // A probe still fills an id the listing does not name.
-  const trainingSource =
-    row.trainsOnRequestData === true && stored?.trainsOnRequestData
-      ? stored.trainsOnRequestData
-      : withGo?.trainsOnRequestData
-  const merged =
-    trainingSource && withGo
-      ? { ...withGo, trainsOnRequestData: trainingSource }
-      : withGo
+  const go = openCodeGoFacts(row.providerId).factSources
+  const merged = Object.keys(go).length === 0 ? stored : { ...stored, ...go }
   const out = {
     ...merged,
     ...(match === null ? {} : { sameAs: sameAsSource(row, match) }),
@@ -229,7 +219,7 @@ function toApiModel(
       : halGet(schemaPath, { example: `${schemaPath}?kind=input` })
   const match = linkMatch(row, opts.upstream)
   const aliasOf = opts.aliasOf ?? null
-  const go = openCodeGoFacts(row.providerId, row.rawId)
+  const go = openCodeGoFacts(row.providerId)
   const sameAs =
     match && opts.upstream
       ? { provider: opts.upstream.provider, rawId: opts.upstream.rawId }
@@ -268,8 +258,7 @@ function toApiModel(
     serverTools: row.serverTools,
     requestMap: row.requestMap,
     requiredRequestHeaders: go.requiredRequestHeaders,
-    trainsOnRequestData:
-      row.trainsOnRequestData === true ? true : go.trainsOnRequestData,
+    trainsOnRequestData: row.trainsOnRequestData === true ? true : null,
     aliases: storedAliases(row.aliases),
     aliasOf,
     releasedAt: row.releasedAt,

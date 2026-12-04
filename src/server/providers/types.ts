@@ -21,8 +21,9 @@ import type { Fetcher } from './us-egress.ts'
  * - `generated`      — derived at sync time from a provider-published
  *   artifact that is not a spec (BytePlus's Go SDK structs). Also
  *   self-healing, one inference step removed from the wire.
- * - `probe-verified` — hand-written, but every field confirmed against live
- *   API calls on `verifiedAt`. Accurate as of that date; does not self-heal.
+ * - `probe-verified` — confirmed against live API calls on `verifiedAt`: a
+ *   model fact the Worker's probe cron observed twice, or a hand-ported
+ *   endpoint checked by hand. Accurate as of that date.
  * - `docs-derived`   — hand-written from prose documentation and NOT
  *   confirmed against the API. The weakest claim we make.
  */
@@ -82,11 +83,6 @@ export interface ProviderSecrets {
    * declared so local probe scripts share one canonical name.
    */
   SEED_SPEECH_API_KEY?: string
-  /**
-   * OpenCode Go data plane. The catalog and spec sync do not read it.
-   * `pnpm run probe -- opencode-go` does. Never log the value.
-   */
-  OPENCODE_GO_API_KEY?: string
   // Adapter-batch secrets (docs/providers-to-add.md). Optional: a missing
   // key skips listModels; fetchSpec stays keyless whenever the spec is public.
   MISTRAL_API_KEY?: string
@@ -479,8 +475,7 @@ export type ModelFact =
  * | `openWeights`      | null, and `weightsUrl` with it: the pair is one  |
  * |                    | fact, marked absent as `openWeights`             |
  * | `maker`            | null                                             |
- * | `trainsOnRequestData` | null. A probe can still set it at read time  |
- * |                    | when this poll did not state the id              |
+ * | `trainsOnRequestData` | null                                         |
  * | `providerMetadata` | null                                             |
  * | `upstream`         | `upstreamModelIdentity` on the raw id, else null |
  *

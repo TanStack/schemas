@@ -281,9 +281,11 @@ ones).
   whose message a rule reads (fixtures of real bodies); a 2xx, auth, 429,
   5xx or unread message records nothing. `reasoning.mandatory` needs the
   provider's `mandatoryRule` opt-in (per-model level list, no other
-  reasoning control). No rule writes `contextWindow` yet. LEGACY: the
-  hand-written OpenCode Go route records (`probes/opencode-go.ts`) still
-  bind two routes; nothing re-dates them.
+  reasoning control). No rule writes `contextWindow` yet. No probe
+  data is kept as source (#748): an OpenCode Go Gemini row binds
+  `models/<id>:generateContent` because the live Go models list states
+  `api.generate-content` for that id (`openCodeRouteSpec` drops a
+  models.dev id the list no longer names).
 - **sameAs links** (issues #199, #719, `src/server/ingest/model-identity.ts`):
   a row links to the row at another provider it is the same model as;
   never a copied fact. A stated link wins: adapters state the upstream

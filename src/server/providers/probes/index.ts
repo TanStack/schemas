@@ -3,19 +3,7 @@ import type { ChatRequestMap } from '../request-map.ts'
 import { reasoningViolation } from '../types.ts'
 import type { FactSource, ModelInfo } from '../types.ts'
 import type { ChatCompletionsProbe } from './chat-completions.ts'
-import {
-  OPENCODE_GO_PROBE_SOURCE,
-  records as opencodeGo,
-} from './opencode-go.ts'
-import { probeIsStale } from './types.ts'
-import type { ProbeRecord, ServedProbeFact } from './types.ts'
-
-const SOURCE: Record<string, string> = {
-  'opencode-go': OPENCODE_GO_PROBE_SOURCE,
-}
-
-/** LEGACY hand-written route records (see `ProbeRecord`). */
-export const probeRecords: Array<ProbeRecord> = [...opencodeGo]
+import type { ServedProbeFact } from './types.ts'
 
 /**
  * Secret name assumed for the LLM Gateway key (not final). The probe reads
@@ -43,7 +31,7 @@ export const LLMGATEWAY_KEY_SECRET = 'LLMGATEWAY_API_KEY'
  *
  * Not here: providers whose captured responses no rule reads yet (the
  * fixtures show Fireworks, Together and xAI answer `limits` with a 200),
- * perplexity (rows bind `v1/agent`), opencode-go (no key). Gateways and
+ * perplexity (rows bind `v1/agent`). Gateways and
  * resellers are not listed; llmgateway is listed only to name its secret
  * and stays off as a `gateway`.
  */
@@ -92,56 +80,6 @@ export const chatProbes: Array<ChatCompletionsProbe> = [
 
 export function chatProbeFor(provider: string): ChatCompletionsProbe | null {
   return chatProbes.find((probe) => probe.provider === provider) ?? null
-}
-
-export function probesFor(provider: string): Array<ProbeRecord> {
-  return probeRecords.filter((record) => record.provider === provider)
-}
-
-function namesModel(route: string, model: string): boolean {
-  return route.split('/').some((segment) => segment.split(':')[0] === model)
-}
-
-/**
- * The route a catalog row may bind. `:generateContent` wins when that
- * model has several records. Another model's record never matches.
- */
-export function probedRoute(provider: string, model: string): string | null {
-  const matches = probesFor(provider).filter(
-    (record) => record.model === model && namesModel(record.route, model),
-  )
-  const primary =
-    matches.find((record) => record.route.endsWith(':generateContent')) ??
-    (matches.length === 1 ? matches[0] : undefined)
-  return primary?.route ?? null
-}
-
-export function probeFactSource(
-  provider: string,
-  model: string,
-  route: string,
-): FactSource | null {
-  const record = probesFor(provider).find(
-    (item) => item.model === model && item.route === route,
-  )
-  if (!record) return null
-  const source = SOURCE[provider]
-  if (!source) return null
-  return {
-    derivation: 'probe-verified',
-    verifiedAt: record.verifiedAt,
-    sourceUrl: `${source}#${record.id}`,
-  }
-}
-
-/** LEGACY route records whose `verifiedAt` is older than `PROBE_STALE_DAYS`. */
-export function staleRouteRecordCount(
-  provider: string,
-  now = new Date(),
-): number {
-  return probesFor(provider).filter((record) =>
-    probeIsStale(record.verifiedAt, now),
-  ).length
 }
 
 function probedSource(fact: ServedProbeFact): FactSource {

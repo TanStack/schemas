@@ -23,8 +23,7 @@ availability and schema questions.
      (OpenCode Go: `x-opencode-session` and `User-Agent`). Constant
      headers stay on `GET /v1/openapi/{provider}`.
      `trainsOnRequestData: true` means that id's own source says it trains
-     on request data (OpenCode Go: `go.training` on its models list, else
-     that id's probe). A retention period is not a no.
+     on request data (OpenCode Go: `go.training` on its models list). A retention period is not a no.
      A row's `capabilities` is a map: `true` = the provider states
      support, `false` = it states none, key absent = unknown (never read a
      missing key as false). `?capability=tools` keeps rows where it is true.
@@ -127,7 +126,7 @@ spec syncs daily. Responses are JSON unless noted (`text/typescript`,
   and an origin-link count, not scored; `score` is null when nothing is scored). A provider there carries `docsFailing`,
   `priceClearsRefused`, `updateStorm`, or `staleProbes` while its
   stored docs facts or prices may be stale, one poll rewrote most of its
-  live rows, or a probe record is older than 90 days. A model row's
+  live rows, or a probed fact is older than 90 days. A model row's
   `requiredRequestHeaders` lists client-supplied connect headers.
   `trainsOnRequestData: true` means that id's own source says it trains
   on request data.

@@ -163,6 +163,13 @@ it('checks Go ids against routes from the models list api field', async () => {
         schemaEndpointId: 'inference/go/anthropic/v1/messages',
         activity: 'chat',
       },
+      // models.dev still has it; the Go list dropped it.
+      {
+        rawId: 'gemini-4-argon-contributor',
+        schemaEndpointId:
+          'inference/go/google/v1beta/models/gemini-4-argon-contributor:generateContent',
+        activity: 'chat',
+      },
     ],
     { url: 'docs', text: 'docs' },
     true,
@@ -170,8 +177,6 @@ it('checks Go ids against routes from the models list api field', async () => {
   expect(Object.keys(result.specs[0]?.paths ?? {})).toEqual([
     '/inference/go/openai/v1/responses',
     '/inference/go/anthropic/v1/messages',
-    '/inference/go/google/v1beta/models/gemini-4-argon-contributor:generateContent',
-    '/inference/go/google/v1beta/models/gemini-4-argon-contributor:streamGenerateContent',
   ])
   expect(fetched()).toEqual([OPENCODE_GO_MODELS_URL])
   const source = result.specs[0]?.paths?.['/inference/go/openai/v1/responses']
