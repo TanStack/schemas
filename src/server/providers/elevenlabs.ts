@@ -2,6 +2,8 @@
  * ElevenLabs — public OpenAPI spec at api.elevenlabs.io/openapi.json.
  * Models endpoint requires ELEVENLABS_API_KEY.
  */
+import { z } from 'zod'
+
 import type { Activity } from '#/db/schema.ts'
 import { ELEVENLABS_RELEASE_DATES, curatedReleasedAt } from './release-dates.ts'
 import { headerApiKeyConnect } from './connect.ts'
@@ -83,6 +85,14 @@ interface EnumModel {
   deprecated: boolean
 }
 
+const ENUM_MODELS = z.array(
+  z.object({
+    rawId: z.string(),
+    schemaEndpointId: z.string(),
+    deprecated: z.boolean(),
+  }),
+)
+
 function deref(spec: OpenApiDocument, node: unknown): Record<string, unknown> {
   const obj = (node ?? {}) as Record<string, unknown>
   const ref = obj.$ref
@@ -141,10 +151,14 @@ async function listModels(
   const body = (await fetchJson(ELEVENLABS_MODELS_URL, {
     headers: { 'xi-api-key': key },
   })) as Array<ElevenLabsModel>
-  const enumModels = await cachedDocs(kv, ELEVENLABS_OPENAPI_URL, async () =>
-    elevenlabsEnumModels(
-      JSON.parse(await fetchText(ELEVENLABS_OPENAPI_URL)) as OpenApiDocument,
-    ),
+  const enumModels = await cachedDocs(
+    kv,
+    ELEVENLABS_OPENAPI_URL,
+    async () =>
+      elevenlabsEnumModels(
+        JSON.parse(await fetchText(ELEVENLABS_OPENAPI_URL)) as OpenApiDocument,
+      ),
+    ENUM_MODELS,
   )
   const speechIds = new Set(body.map((m) => m.model_id))
   const speechPrice = await elevenLabsSpeechPricing(kv)

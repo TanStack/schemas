@@ -2,6 +2,8 @@
  * Mistral — public OpenAPI 3.1 at docs.mistral.ai/openapi.yaml.
  * Models listing requires MISTRAL_API_KEY.
  */
+import { z } from 'zod'
+
 import type { Activity } from '#/db/schema.ts'
 import { listOpenAiCompatibleModels } from '../openai-compat.ts'
 import {
@@ -216,6 +218,17 @@ async function fetchSpec(_env: ProviderSecrets): Promise<SpecFetchResult> {
   }
 }
 
+const MISTRAL_VOXTRAL_MOVES = z.array(
+  z.object({ from: z.string(), to: z.string() }),
+)
+
+const MISTRAL_MAKERS = z.object({
+  byId: z.record(z.string(), z.string()),
+  named: z.array(z.string()),
+  thirdParty: z.array(z.string()),
+  hash: z.string(),
+})
+
 export const provider: ProviderConfig = {
   id: 'mistral',
   makesOwnModels: true,
@@ -260,10 +273,14 @@ export const provider: ProviderConfig = {
         parseMistralDeprecations,
       ),
       tryDocs(docs, MISTRAL_VOXTRAL_MIGRATION_URL, (cached) =>
-        cached(kv, MISTRAL_VOXTRAL_MIGRATION_URL, async () =>
-          parseMistralVoxtralMigration(
-            await fetchText(MISTRAL_VOXTRAL_MIGRATION_URL),
-          ),
+        cached(
+          kv,
+          MISTRAL_VOXTRAL_MIGRATION_URL,
+          async () =>
+            parseMistralVoxtralMigration(
+              await fetchText(MISTRAL_VOXTRAL_MIGRATION_URL),
+            ),
+          MISTRAL_VOXTRAL_MOVES,
         ),
       ),
     ])
@@ -289,20 +306,25 @@ export const provider: ProviderConfig = {
       ),
       chat ? mistralChatWire(kv) : Promise.resolve(null),
       tryDocs(docs, MISTRAL_MAKERS_KEY, (cached) =>
-        cached(kv, MISTRAL_MAKERS_KEY, async () => {
-          const markdown = await fetchText(MISTRAL_DEPRECATIONS_URL)
-          const {
-            makers: byId,
-            named,
-            thirdParty,
-          } = parseMistralMakers(markdown)
-          return {
-            byId: Object.fromEntries(byId),
-            named: [...named],
-            thirdParty: [...thirdParty],
-            hash: await sha256Text(markdown),
-          }
-        }),
+        cached(
+          kv,
+          MISTRAL_MAKERS_KEY,
+          async () => {
+            const markdown = await fetchText(MISTRAL_DEPRECATIONS_URL)
+            const {
+              makers: byId,
+              named,
+              thirdParty,
+            } = parseMistralMakers(markdown)
+            return {
+              byId: Object.fromEntries(byId),
+              named: [...named],
+              thirdParty: [...thirdParty],
+              hash: await sha256Text(markdown),
+            }
+          },
+          MISTRAL_MAKERS,
+        ),
       ),
     ])
     const models = listed.models.map((model) =>

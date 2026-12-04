@@ -12,6 +12,8 @@
  * template: only reasoning models' schemas carry it, each with its own
  * enum, so with no effort list it is read as the model's on/off switch.
  */
+import { z } from 'zod'
+
 import { compileTokenCard } from '@modelschemas/rate-card'
 import type { RateCard } from '@modelschemas/rate-card'
 
@@ -439,6 +441,14 @@ function requireCatalogUrl(listed: ListedModel): string {
   )
 }
 
+const CATALOG_DOC = z.object({
+  properties: z.record(z.string(), z.unknown()),
+  chatFields: z.array(z.string()),
+  thinkingSwitch: z.enum(['on-off', 'on-only']).nullable().optional(),
+  hasRequestSchema: z.boolean(),
+  hash: z.string(),
+})
+
 async function listModels(
   _env: ProviderSecrets,
   kv?: KVNamespace,
@@ -455,17 +465,22 @@ async function listModels(
       if (model.activity !== 'chat') return model
       const url = requireCatalogUrl(card)
       const facts = await tryDocs(docs, url, async (cached) => {
-        const doc = await cached(kv, url, async (): Promise<CatalogDoc> => {
-          const text = await fetchPage(url)
-          const parsed = parseCatalogModel(text, model.rawId, url)
-          return {
-            properties: parsed.properties,
-            chatFields: chatBodyFields(parsed.input),
-            thinkingSwitch: thinkingSwitch(parsed.input),
-            hasRequestSchema: parsed.input !== null,
-            hash: await sha256Text(text),
-          }
-        })
+        const doc = await cached(
+          kv,
+          url,
+          async (): Promise<CatalogDoc> => {
+            const text = await fetchPage(url)
+            const parsed = parseCatalogModel(text, model.rawId, url)
+            return {
+              properties: parsed.properties,
+              chatFields: chatBodyFields(parsed.input),
+              thinkingSwitch: thinkingSwitch(parsed.input),
+              hasRequestSchema: parsed.input !== null,
+              hash: await sha256Text(text),
+            }
+          },
+          CATALOG_DOC,
+        )
         return catalogFacts(doc, model.rawId, url)
       })
       return { ...model, ...(facts ?? unavailable(...CATALOG_FACTS)) }

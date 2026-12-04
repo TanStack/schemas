@@ -12,6 +12,7 @@
  */
 import { compileTokenCard } from '@modelschemas/rate-card'
 import type { TokenRateTier } from '@modelschemas/rate-card'
+import { z } from 'zod'
 
 import type { Activity } from '#/db/schema.ts'
 
@@ -34,6 +35,7 @@ import {
   markdownTableRows,
   tokenCount,
 } from './model-facts.ts'
+import { MODEL_INFOS } from './model-info-shape.ts'
 import { fetchText, sha256Text } from './types.ts'
 import type { ModelInfo, ModelReasoning } from './types.ts'
 
@@ -571,6 +573,18 @@ export function bedrockCardRuntimeIds(markdown: string): Array<string> {
   ]
 }
 
+const CARD_LISTING = z.object({
+  models: MODEL_INFOS,
+  groups: z.array(
+    z.object({
+      modelName: z.string().nullable(),
+      runtimeRowIds: z.array(z.string()).optional(),
+      baseIds: z.array(z.string()),
+      rowIds: z.array(z.string()),
+    }),
+  ),
+})
+
 export async function bedrockCardListing(
   kv?: KVNamespace,
 ): Promise<{ models: Array<ModelInfo>; groups: Array<BedrockCardOwnedGroup> }> {
@@ -706,5 +720,6 @@ export async function bedrockCardListing(
       }
       return { models, groups }
     },
+    CARD_LISTING,
   )
 }

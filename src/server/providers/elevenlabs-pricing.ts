@@ -6,8 +6,11 @@
  * wrong rate, so this parser stays null until it reads a per-product
  * figure. Enum-only catalog rows stay unpriced.
  */
+import { z } from 'zod'
+
 import { compileUnitCard } from '@modelschemas/rate-card'
 import type { RateCard } from '@modelschemas/rate-card'
+import { rateCardSchema } from '@modelschemas/rate-card/schema'
 
 import { tagDocsFacts } from './fact-sources.ts'
 import { cachedDocs } from './model-facts.ts'
@@ -79,20 +82,33 @@ export function elevenLabsSpeechProduct(
   return /flash|turbo/i.test(rawId) ? 'flash' : 'multilingual'
 }
 
+const SPEECH_CARDS = z.object({
+  cards: z
+    .object({ multilingual: rateCardSchema, flash: rateCardSchema })
+    .nullable(),
+  hash: z.string(),
+  extractedAt: z.string(),
+})
+
 export async function elevenLabsSpeechPricing(
   kv?: KVNamespace,
 ): Promise<(rawId: string) => PricedFacts> {
-  const doc = await cachedDocs(kv, ELEVENLABS_PRICING_URL, async () => {
-    const page = await fetchText(ELEVENLABS_PRICING_URL)
-    const extractedAt = new Date().toISOString()
-    const source = {
-      url: ELEVENLABS_PRICING_URL,
-      hash: await sha256Text(page),
-      extractedAt,
-    }
-    const cards = compileElevenLabsSpeechCards(page, source)
-    return { cards, hash: source.hash, extractedAt }
-  })
+  const doc = await cachedDocs(
+    kv,
+    ELEVENLABS_PRICING_URL,
+    async () => {
+      const page = await fetchText(ELEVENLABS_PRICING_URL)
+      const extractedAt = new Date().toISOString()
+      const source = {
+        url: ELEVENLABS_PRICING_URL,
+        hash: await sha256Text(page),
+        extractedAt,
+      }
+      const cards = compileElevenLabsSpeechCards(page, source)
+      return { cards, hash: source.hash, extractedAt }
+    },
+    SPEECH_CARDS,
+  )
   return (rawId) => {
     if (!doc.cards) return {}
     const pricing = doc.cards[elevenLabsSpeechProduct(rawId)]

@@ -5,6 +5,8 @@
  * the request map. Modalities and capability flags are read from
  * SambaNova's models page, function-calling page, and inference OpenAPI.
  */
+import { z } from 'zod'
+
 import { perTokenListingCard } from '../catalog-prices.ts'
 import { overlayModelFacts } from '../reasoning-config.ts'
 import { assertParsed, docsReport, docsRun, tryDocs } from '../model-facts.ts'
@@ -53,6 +55,18 @@ async function fetchSpec(_env: ProviderSecrets): Promise<SpecFetchResult> {
   }
 }
 
+const MODEL_MODALITIES = z.object({
+  byId: z.record(
+    z.string(),
+    z.object({ input: z.array(z.string()), output: z.array(z.string()) }),
+  ),
+  hash: z.string(),
+})
+
+const CHAT_FLAGS = z.object({ flags: z.array(z.string()), hash: z.string() })
+
+const TOOL_MODELS = z.object({ ids: z.array(z.string()), hash: z.string() })
+
 async function loadDocs(kv: KVNamespace | undefined): Promise<{
   loaded: SambanovaDocsLoad
   failures: DocsFailures
@@ -60,35 +74,50 @@ async function loadDocs(kv: KVNamespace | undefined): Promise<{
   const docs = docsRun()
   const [modalities, flags, tools] = await Promise.all([
     tryDocs(docs, SAMBANOVA_MODELS_DOCS_URL, (cached) =>
-      cached(kv, SAMBANOVA_MODELS_DOCS_URL, async () => {
-        const markdown = await fetchText(SAMBANOVA_MODELS_DOCS_URL)
-        const rows = parseSambanovaModelModalities(markdown)
-        assertParsed(rows, SAMBANOVA_MODELS_DOCS_URL)
-        return {
-          byId: Object.fromEntries(rows),
-          hash: await sha256Text(markdown),
-        }
-      }),
+      cached(
+        kv,
+        SAMBANOVA_MODELS_DOCS_URL,
+        async () => {
+          const markdown = await fetchText(SAMBANOVA_MODELS_DOCS_URL)
+          const rows = parseSambanovaModelModalities(markdown)
+          assertParsed(rows, SAMBANOVA_MODELS_DOCS_URL)
+          return {
+            byId: Object.fromEntries(rows),
+            hash: await sha256Text(markdown),
+          }
+        },
+        MODEL_MODALITIES,
+      ),
     ),
     tryDocs(docs, SAMBANOVA_SPEC_URL, (cached) =>
-      cached(kv, SAMBANOVA_SPEC_URL, async () => {
-        const text = await fetchText(SAMBANOVA_SPEC_URL)
-        return {
-          flags: parseSambanovaChatFlags(JSON.parse(text) as unknown),
-          hash: await sha256Text(text),
-        }
-      }),
+      cached(
+        kv,
+        SAMBANOVA_SPEC_URL,
+        async () => {
+          const text = await fetchText(SAMBANOVA_SPEC_URL)
+          return {
+            flags: parseSambanovaChatFlags(JSON.parse(text) as unknown),
+            hash: await sha256Text(text),
+          }
+        },
+        CHAT_FLAGS,
+      ),
     ),
     tryDocs(docs, SAMBANOVA_TOOLS_DOCS_URL, (cached) =>
-      cached(kv, SAMBANOVA_TOOLS_DOCS_URL, async () => {
-        const markdown = await fetchText(SAMBANOVA_TOOLS_DOCS_URL)
-        const ids = parseSambanovaToolModels(markdown)
-        assertParsed(
-          new Map([...ids].map((id) => [id, true])),
-          SAMBANOVA_TOOLS_DOCS_URL,
-        )
-        return { ids: [...ids], hash: await sha256Text(markdown) }
-      }),
+      cached(
+        kv,
+        SAMBANOVA_TOOLS_DOCS_URL,
+        async () => {
+          const markdown = await fetchText(SAMBANOVA_TOOLS_DOCS_URL)
+          const ids = parseSambanovaToolModels(markdown)
+          assertParsed(
+            new Map([...ids].map((id) => [id, true])),
+            SAMBANOVA_TOOLS_DOCS_URL,
+          )
+          return { ids: [...ids], hash: await sha256Text(markdown) }
+        },
+        TOOL_MODELS,
+      ),
     ),
   ])
   return {

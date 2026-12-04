@@ -13,6 +13,8 @@
  * still writes, and every row keeps its stored card (`unavailable`) until
  * the parser is taught the new page.
  */
+import { z } from 'zod'
+
 import { compileTokenCard, compileUnitCard } from '@modelschemas/rate-card'
 import type {
   RateCard,
@@ -36,6 +38,7 @@ import {
   unavailable,
 } from './model-facts.ts'
 import { fetchText, sha256Text } from './types.ts'
+import { UNIT_CARD_SPEC } from './unit-card-shape.ts'
 import type { DocsRun } from './model-facts.ts'
 import type { ModelInfo } from './types.ts'
 
@@ -540,6 +543,26 @@ export interface GeminiPricingLookup {
   releasedOn: Record<string, string>
 }
 
+const PRICING_PAGE = z.object({
+  rates: z.record(
+    z.string(),
+    z.object({
+      base: z.record(z.string(), z.number()),
+      tiers: z.array(
+        z.object({
+          minPromptTokens: z.number(),
+          rates: z.record(z.string(), z.number()),
+        }),
+      ),
+      expiresAt: z.string().optional(),
+      unit: UNIT_CARD_SPEC.optional(),
+    }),
+  ),
+  named: z.array(z.string()),
+  hash: z.string(),
+  extractedAt: z.string(),
+})
+
 /**
  * Card lookup by model id. An id no section names is `cleared`: the page
  * visibly does not price it. An id a section names but the parser refuses
@@ -555,17 +578,22 @@ export async function geminiModelPricing(
 ): Promise<GeminiPricingLookup> {
   const [doc, routes] = await Promise.all([
     tryDocs(run, GEMINI_PRICING_URL, (cached) =>
-      cached(kv, GEMINI_PRICING_URL, async () => {
-        const markdown = await fetchText(GEMINI_PRICING_URL)
-        const parsed = parseGeminiPricing(markdown)
-        assertParsed(parsed, 'gemini pricing page')
-        return {
-          rates: Object.fromEntries(parsed),
-          named: geminiNamedIds(markdown),
-          hash: await sha256Text(markdown),
-          extractedAt: new Date().toISOString(),
-        }
-      }),
+      cached(
+        kv,
+        GEMINI_PRICING_URL,
+        async () => {
+          const markdown = await fetchText(GEMINI_PRICING_URL)
+          const parsed = parseGeminiPricing(markdown)
+          assertParsed(parsed, 'gemini pricing page')
+          return {
+            rates: Object.fromEntries(parsed),
+            named: geminiNamedIds(markdown),
+            hash: await sha256Text(markdown),
+            extractedAt: new Date().toISOString(),
+          }
+        },
+        PRICING_PAGE,
+      ),
     ),
     // A failed fetch, or a body that is not the deprecations page, is a
     // docs failure. A real page that names no automatic route is Google

@@ -1,3 +1,5 @@
+import { z } from 'zod'
+
 import { tryDocs, unavailable } from './model-facts.ts'
 import type { DocsRun } from './model-facts.ts'
 import { fetchText, sha256Text } from './types.ts'
@@ -116,6 +118,14 @@ export function parseFireworksHuggingFace(
     )
   return { providerNamespace: repo[1], rawId: repo[2] }
 }
+const NATIVE_FACTS = z.object({
+  supported: z.boolean(),
+  huggingFace: z
+    .object({ providerNamespace: z.string(), rawId: z.string() })
+    .nullable(),
+  hash: z.string(),
+})
+
 /**
  * One model's native metadata (`/v1/<rawId>`) is a docs source like any
  * other. It states the upstream model of every `accounts/<account>/models/<name>` row
@@ -135,20 +145,25 @@ export async function fireworksNativeFacts(
   const url = 'https://api.fireworks.ai/v1/' + model.rawId
   const doc = await tryDocs(run, url, (cached) =>
     // Its own key: the entry under `url` held `{ supported, hash }` alone.
-    cached(kv, url + '#native', async () => {
-      const text = await fetchText(url, {
-        headers: { Authorization: 'Bearer ' + apiKey },
-        signal: AbortSignal.timeout(30_000),
-      })
-      const body: unknown = JSON.parse(text)
-      return {
-        supported: parseFireworksNativeReasoning(body, model.rawId),
-        huggingFace: parseFireworksHuggingFace(
-          (body as Record<string, unknown>).huggingFaceUrl,
-        ),
-        hash: await sha256Text(text),
-      }
-    }),
+    cached(
+      kv,
+      url + '#native',
+      async () => {
+        const text = await fetchText(url, {
+          headers: { Authorization: 'Bearer ' + apiKey },
+          signal: AbortSignal.timeout(30_000),
+        })
+        const body: unknown = JSON.parse(text)
+        return {
+          supported: parseFireworksNativeReasoning(body, model.rawId),
+          huggingFace: parseFireworksHuggingFace(
+            (body as Record<string, unknown>).huggingFaceUrl,
+          ),
+          hash: await sha256Text(text),
+        }
+      },
+      NATIVE_FACTS,
+    ),
   )
   if (!doc) {
     const lost = readsReasoning

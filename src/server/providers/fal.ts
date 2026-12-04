@@ -21,6 +21,7 @@ import { compileFalTokenCard } from '#/server/ingest/fal-token-rate.ts'
 import { contentHash } from '#/server/kv.ts'
 import { falChatFacts } from './fal-chat-facts.ts'
 import {
+  DOCS_TEXT,
   docsReport,
   docsRun,
   mapConcurrent,
@@ -542,17 +543,22 @@ async function loadChatTokenPrices(
   const loaded = await mapConcurrent(rawIds, 4, async (rawId) => {
     const url = falLlmsTxtUrl(rawId)
     const result = await tryDocs(docs, url, async (cached) => {
-      const text = await cached(kv, url, async () => {
-        const response = await fetch(url, {
-          signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
-        })
-        if (!response.ok) {
-          throw new Error(
-            `fal ${rawId} llms.txt: ${String(response.status)} ${response.statusText}`,
-          )
-        }
-        return await response.text()
-      })
+      const text = await cached(
+        kv,
+        url,
+        async () => {
+          const response = await fetch(url, {
+            signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+          })
+          if (!response.ok) {
+            throw new Error(
+              `fal ${rawId} llms.txt: ${String(response.status)} ${response.statusText}`,
+            )
+          }
+          return await response.text()
+        },
+        DOCS_TEXT,
+      )
       const section = markdownSection(text, 'Pricing').trim()
       if (section.length === 0) {
         throw new Error(`fal ${rawId} llms.txt: no Pricing section`)

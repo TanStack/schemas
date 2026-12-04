@@ -12,8 +12,9 @@ import { cachedDocs, docsCacheKey } from './model-facts.ts'
 // model list as `docs:v46:<url>` (2026-11-21). A second parse of a page
 // takes its own `#suffix`. ponytail: matches key expressions as written, so
 // two constants with the same URL, or a helper's `url` parameter, pass.
-// Those calls pass the parser's schema as `shape` instead (#752): the read
-// then checks the entry. Make `shape` required once every call has one.
+// Every call also passes the parser's schema as `shape` (#752), so a shared
+// key those cases hide is a reported reload at the read, not a crash. This
+// guard still catches the visible ones before they reload on every poll.
 const SAME_SHAPE = new Set([
   // nvidia.ts and nvidia-sitemap.ts both cache parseNvidiaInferSitemap.
   'NVIDIA_SITEMAP_URL',
@@ -59,7 +60,7 @@ describe('docs cache keys', () => {
     url: string,
     value: T,
     shape: z.ZodType<T>,
-  ): Promise<T> => cached(kv, url, () => Promise.resolve(value), shape)
+  ): Promise<T> => cached(kv, url, async () => value, shape)
   const makers = z.object({ makers: z.record(z.string(), z.string()) })
   const tools = z.object({ mcp: z.record(z.string(), z.boolean()) })
 

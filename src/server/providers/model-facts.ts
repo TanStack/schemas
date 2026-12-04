@@ -4,7 +4,7 @@
  * capabilities. Docs parses fail closed (zero rows throws). Parsed docs
  * live in KV for six hours so cron isolates do not refetch every tick.
  */
-import type { z } from 'zod'
+import { z } from 'zod'
 
 import { errorMessage } from '#/server/errors.ts'
 import {
@@ -328,6 +328,9 @@ export function docsCacheKey(url: string): string {
   return `docs:${DOCS_CACHE_VERSION}:${url}`
 }
 
+/** `shape` for a cached page body that is not parsed. */
+export const DOCS_TEXT = z.string()
+
 /**
  * A stored docs entry, or null. With `shape` (the parser's own schema) an
  * entry of another shape is a miss, reported as `ingest_failed`: two parses
@@ -337,11 +340,10 @@ export function docsCacheKey(url: string): string {
 export async function readDocs<T>(
   kv: KVNamespace,
   key: string,
-  shape?: z.ZodType<T>,
+  shape: z.ZodType<T>,
 ): Promise<T | null> {
   const hit = await getJson<unknown>(kv, key)
   if (hit === null) return null
-  if (!shape) return hit as T
   const read = shape.safeParse(hit)
   // The entry itself, not `read.data`: zod drops a key the schema omits.
   if (read.success) return hit as T
@@ -361,9 +363,9 @@ export async function readDocs<T>(
  * does not keep then breaks the first poll and every test, not only the
  * polls after it. With `shape`, a load of another shape throws unstored.
  */
-export function docsValue<T>(loaded: T, shape?: z.ZodType<T>): T {
+export function docsValue<T>(loaded: T, shape: z.ZodType<T>): T {
   const value = JSON.parse(JSON.stringify(loaded)) as T
-  shape?.parse(value)
+  shape.parse(value)
   return value
 }
 
@@ -377,7 +379,7 @@ export async function cachedDocs<T>(
   kv: KVNamespace | undefined,
   url: string,
   load: () => Promise<T>,
-  shape?: z.ZodType<T>,
+  shape: z.ZodType<NoInfer<T>>,
 ): Promise<T> {
   const key = docsCacheKey(url)
   if (kv) {

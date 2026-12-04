@@ -1,3 +1,4 @@
+import { z } from 'zod'
 import { bodyText, requestUrl } from '#/lib/text.ts'
 import { describe, expect, it, vi } from 'vitest'
 import { compileTokenCard } from '@modelschemas/rate-card'
@@ -2852,7 +2853,8 @@ describe('docs failures (tryDocs)', () => {
   it('serves cached docs and skips the rest once failures have cost the budget', async () => {
     const kv = env.SCHEMA_CACHE
     const cachedUrl = `${DOC}?cached`
-    await cachedDocs(kv, cachedUrl, () => Promise.resolve({ rows: 3 }))
+    const ROWS = z.object({ rows: z.number() })
+    await cachedDocs(kv, cachedUrl, () => Promise.resolve({ rows: 3 }), ROWS)
     // One load that hung to its timeout.
     const run = { ...docsRun(), failed: 1, lostMs: 60_000 }
     let fetches = 0
@@ -2862,12 +2864,14 @@ describe('docs failures (tryDocs)', () => {
     }
     expect(
       await tryDocs(run, cachedUrl, (cached) =>
-        cached(kv, cachedUrl, fetchDoc),
+        cached(kv, cachedUrl, fetchDoc, ROWS),
       ),
     ).toEqual({ rows: 3 })
     const missUrl = `${DOC}?miss`
     expect(
-      await tryDocs(run, missUrl, (cached) => cached(kv, missUrl, fetchDoc)),
+      await tryDocs(run, missUrl, (cached) =>
+        cached(kv, missUrl, fetchDoc, ROWS),
+      ),
     ).toBeNull()
     expect(fetches).toBe(0)
     expect(docsReport(run)).toEqual({ failed: 1, skipped: 1, first: [] })
