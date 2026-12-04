@@ -301,7 +301,8 @@ ones).
   `isOwnRow` in `src/server/first-party.ts`) leads to one root and that
   root is a maker's own row, else no link. `factSources.sameAs` is then
   `{ derivation: 'name-inferred', key, candidates }`
-  (`models.same_as_inference`). `models.root_model_id` is the chain's end
+  (`models.same_as_inference`). A row whose id is in its host's own
+  namespace (`openrouter/auto`, #746) is never linked by name. `models.root_model_id` is the chain's end
   when it is more than one hop away (served as `sameAsRoot`); a loop drops
   the link. `firstParty` is derived on read (`src/server/first-party.ts`)
   from `ProviderConfig.makesOwnModels` (mirrored to

@@ -91,6 +91,8 @@ export interface LinkRow {
   same_as_inference: string | null
   /** 1 when the row's provider is declared a maker. */
   declared: number | null
+  /** 1 when the id's namespace is one of its provider's own names. */
+  host_own: number
 }
 
 /** Hops followed before a chain is called a loop. */
@@ -134,7 +136,8 @@ function parseAliases(value: string | null): Array<string> {
  * only when that root is a maker's own row: a chain that ends at a host's
  * row, two roots (regional twins), a loop, or the row itself give no link.
  * Name-inferred links are never candidates, so one inference never feeds
- * another.
+ * another. A row in its host's own namespace (`openrouter/auto`, #746) is
+ * the host's product: its key (`auto`) is never matched.
  */
 export function inferLinks(
   rows: ReadonlyArray<LinkRow>,
@@ -181,7 +184,7 @@ export function inferLinks(
     { target: string; inference: SameAsInference }
   >()
   for (const row of rows) {
-    if (row.stated || row.declared === 1) continue
+    if (row.stated || row.declared === 1 || row.host_own === 1) continue
     const key = originNameKey(row.raw_id, prefixes)
     const matched = (candidates.get(key) ?? []).filter(
       (candidate) => candidate.provider_id !== row.provider_id,
@@ -276,7 +279,17 @@ export async function reconcileSameAs(db: Db, now: number): Promise<void> {
       m.upstream_provider IS NOT NULL AS stated,
       resolved.target_id AS stated_target,
       m.same_as_model_id, m.root_model_id, m.same_as_inference,
-      p.makes_own_models AS declared
+      p.makes_own_models AS declared,
+      -- The names ownNamespaces() gives, for the id's prefix.
+      coalesce(instr(m.raw_id, '/') > 1 AND (
+        substr(m.raw_id, 1, instr(m.raw_id, '/') - 1) = m.provider_id
+        OR (
+          SELECT count(*) = 1 AND max(provider_id) = m.provider_id
+          FROM provider_model_namespaces
+          WHERE namespace = substr(m.raw_id, 1, instr(m.raw_id, '/') - 1)
+            AND namespace NOT IN (SELECT id FROM providers)
+        )
+      ), 0) AS host_own
     FROM models m
     LEFT JOIN resolved ON resolved.source_id = m.id
     LEFT JOIN providers p ON p.id = m.provider_id
