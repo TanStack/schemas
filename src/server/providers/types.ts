@@ -230,8 +230,9 @@ export interface SourceSilentEvidence {
 export interface ModelFactSources {
   schemaEndpointId?: FactSource
   /**
-   * A stated link's source (`normalized`: the id matched only after dots
-   * were read as hyphens), or a name-inferred link's evidence.
+   * A stated link's source (`normalized`: the id matched only after
+   * case-folding or dots read as hyphens), or a name-inferred link's
+   * evidence.
    */
   sameAs?: (FactSource & { normalized?: true }) | NameInferredSource
   /** Served at read time, never stored (issue #719). */

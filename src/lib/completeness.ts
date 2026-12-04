@@ -7,7 +7,10 @@
  * Each activity has its own fact set (`ACTIVITY_FACTS`). A row whose
  * activity is null is a gap (`unclassified`); a row whose activity has no
  * fact set is listed with `facts: null` and never scored. `originLinks`
- * counts the rows with `sameAs` served; it is information, not a fact.
+ * counts the rows with `sameAs` served. `unresolvedStatedUpstreams` counts
+ * stated upstreams that did not resolve; a served row does not carry that
+ * evidence, so this module leaves it 0 and the status tally fills it.
+ * Neither is a fact.
  *
  * `docs/source-silent/<provider>.md` lists facts a provider does not publish;
  * those are left out of that provider's score and listed under `silent`.
@@ -152,6 +155,13 @@ export type ProviderReport = {
    * "needs a link" read from `sameAs` would always equal this count.
    */
   originLinks: number
+  /**
+   * Live rows that state an upstream whose namespace names a catalogued
+   * provider, and whose link is null (#755). Not readable from a served
+   * model row: `buildReport` leaves 0, `attachUnresolvedStatedUpstreams`
+   * copies the tally `GET /v1/status` serves. A count, not a fact.
+   */
+  unresolvedStatedUpstreams: number
   silent: Array<FactKey>
   /**
    * 0 to 1 over every scored activity. Null when nothing is scored: every
@@ -540,6 +550,7 @@ export function buildReport(
       fromModelsDev: group.filter(isModelsDev).length,
       activities,
       originLinks: group.filter((row) => row.sameAs != null).length,
+      unresolvedStatedUpstreams: 0,
       silent,
       score: ratio(total, scoredRows),
       flags,
@@ -552,4 +563,22 @@ export function buildReport(
       rank(a.score) - rank(b.score) || a.provider.localeCompare(b.provider),
   )
   return { generatedAt: now.toISOString(), providers }
+}
+
+/**
+ * Copy the `/v1/status` tally onto the report. The gap report reads model
+ * rows and cannot see stated evidence, so this is the one place the number
+ * meets the report. A provider absent from `counts` stays 0.
+ */
+export function attachUnresolvedStatedUpstreams(
+  report: GapReport,
+  counts: ReadonlyMap<string, number>,
+): GapReport {
+  return {
+    ...report,
+    providers: report.providers.map((provider) => ({
+      ...provider,
+      unresolvedStatedUpstreams: counts.get(provider.provider) ?? 0,
+    })),
+  }
 }

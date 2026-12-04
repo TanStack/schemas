@@ -19,6 +19,7 @@ import { provider as perplexity } from '#/server/providers/adapters/perplexity.t
 import { provider as together } from '#/server/providers/adapters/together.ts'
 import { namespacedUpstreamIdentity } from '#/server/providers/upstream-model.ts'
 import type { ModelInfo, ProviderConfig } from '#/server/providers/types.ts'
+import { getServiceStatus, recordCompleteness } from '#/server/status.ts'
 import { GPT_4O } from '../../../packages/rate-card/src/fixtures/gpt-4o.ts'
 import {
   modelDbId,
@@ -263,9 +264,12 @@ describe('sameAs links', () => {
       ...SOURCE,
       normalized: true,
     })
+    // Case-only (#755): `MODEL-X` is `model-x`, and the evidence says so.
+    const cased = await detail(host, 'identity-a/MODEL-X')
+    expect(cased?.sameAs).toEqual({ provider: 'identity-a', rawId: 'model-x' })
+    expect(cased?.factSources?.sameAs).toEqual({ ...SOURCE, normalized: true })
     for (const rawId of [
       'identity-a/ambiguous',
-      'identity-a/MODEL-X',
       'identity-a/model:free',
       'identity-a/dup.1',
       'identity-unlisted/model',
@@ -567,6 +571,95 @@ describe("a host's own namespace states no upstream", () => {
       new Set(['gemini', 'google', 'google-ai-studio']),
     )
     expect(await ownNamespaces(d.db, 'vercel')).toEqual(new Set(['vercel']))
+  })
+})
+
+describe('stated upstreams that do not resolve (#755)', () => {
+  it('links case and dots, and counts only a resolvable namespace with no link', async () => {
+    const d = deps()
+    const maker = { makesOwnModels: true }
+    await pollProviderModels(
+      d,
+      stub(
+        'case-maker',
+        [
+          { rawId: 'kimi-k3' },
+          { rawId: 'glm-4-5' },
+          { rawId: 'nick', aliases: ['Nick-Name'] },
+          // Two aliases, case apart: both tier 1, so no link. Raw ids that
+          // differ only by case cannot both be stored (the row id is a slug).
+          { rawId: 'left', aliases: ['Alias-Dup'] },
+          { rawId: 'right', aliases: ['alias-dup'] },
+        ],
+        maker,
+      ),
+    )
+    await pollProviderModels(
+      d,
+      stub(
+        'case-host',
+        [
+          'case-maker/Kimi-K3',
+          'case-maker/GLM-4.5',
+          'case-maker/nick-name',
+          'case-maker/Alias-Dup',
+          'case-maker/missing',
+          'meta-llama/Llama-9',
+        ].map((rawId) => ({ rawId })),
+        gateway,
+      ),
+    )
+    // One claimant, and the stated id matches nothing there.
+    await pollProviderModels(
+      d,
+      stub('case-ns', [], { modelNamespaces: ['case-ns-name'] }),
+    )
+    await pollProviderModels(
+      d,
+      stub('case-ns-host', [{ rawId: 'case-ns-name/no-such-model' }], gateway),
+    )
+    // Retired stated evidence is not a live gap.
+    await pollProviderModels(
+      d,
+      stub('case-old-host', [{ rawId: 'case-maker/gone' }], gateway),
+    )
+    await d.db
+      .update(models)
+      .set({ deprecatedAt: NOW })
+      .where(eq(models.providerId, 'case-old-host'))
+    await reconcileSameAs(d.db, NOW)
+
+    const detail = (provider: string, rawId: string) =>
+      getModelDetail(d.db, provider, rawId)
+    expect(await detail('case-host', 'case-maker/Kimi-K3')).toMatchObject({
+      sameAs: { provider: 'case-maker', rawId: 'kimi-k3' },
+      factSources: { sameAs: { ...SOURCE, normalized: true } },
+    })
+    expect(await detail('case-host', 'case-maker/GLM-4.5')).toMatchObject({
+      sameAs: { provider: 'case-maker', rawId: 'glm-4-5' },
+      factSources: { sameAs: { derivation: 'listing', normalized: true } },
+    })
+    expect(await detail('case-host', 'case-maker/nick-name')).toMatchObject({
+      sameAs: { provider: 'case-maker', rawId: 'nick' },
+      factSources: { sameAs: { normalized: true } },
+    })
+    // Two case-only aliases: ambiguous, so no link.
+    expect(
+      (await detail('case-host', 'case-maker/Alias-Dup'))?.sameAs,
+    ).toBeNull()
+    // Nobody claims `meta-llama`.
+    expect((await detail('case-host', 'meta-llama/Llama-9'))?.sameAs).toBeNull()
+
+    await recordCompleteness(d.db, NOW)
+    const status = await getServiceStatus(d.db, NOW)
+    const unresolved = (id: string) =>
+      status.providers.find((p) => p.id === id)?.completeness
+        .unresolvedStatedUpstreams
+    // `Alias-Dup` and `missing`. `meta-llama` is not a catalogued namespace.
+    expect(unresolved('case-host')).toBe(2)
+    expect(unresolved('case-ns-host')).toBe(1)
+    expect(unresolved('case-old-host')).toBe(0)
+    expect(unresolved('case-maker')).toBe(0)
   })
 })
 

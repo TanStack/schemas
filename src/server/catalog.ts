@@ -134,6 +134,11 @@ type LinkMatch = 'published' | 'normalized' | 'inferred' | null
 // link, would each read as a claim nobody made.
 // A name-inferred link (issue #719) is served with the inference it was
 // written with, and only on a row that states no upstream.
+/** Case-fold, then read dots as hyphens: the stated tier's comparison. */
+function foldStatedId(id: string): string {
+  return id.toLowerCase().replaceAll('.', '-')
+}
+
 function linkMatch(
   row: ModelRow,
   upstream: UpstreamRow | null | undefined,
@@ -143,7 +148,13 @@ function linkMatch(
   if (!upstream || stated === null || !row.upstreamSource) return null
   const ids = [upstream.rawId, ...(upstream.aliases ?? [])]
   if (ids.includes(stated)) return 'published'
-  return ids.includes(stated.replaceAll('.', '-')) ? 'normalized' : null
+  const folded = foldStatedId(stated)
+  return ids.some(
+    (id) =>
+      id.toLowerCase() === stated.toLowerCase() || foldStatedId(id) === folded,
+  )
+    ? 'normalized'
+    : null
 }
 
 function sameAsSource(
