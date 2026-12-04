@@ -78,7 +78,14 @@ export function cnTable(table: string): string[][] {
 }
 function cellIds(cell: string): string[] {
   const body = cell.split(/\n\s*>/)[0] ?? ''
-  const text = cnText(body.replace(/<\/(?:p|div)>|<br\s*\/?\s*>/gi, '\n'))
+  // `decision-model-preview（2026 年 12 月 14 日下线）`: a dated retirement
+  // note glued to the id. Only that wording is dropped; any other note
+  // still fails below.
+  // ponytail: the date is not stored. Feed `ListModelsResult.deprecations`
+  // from it if dashscope-cn rows need `retiresAt`.
+  const text = cnText(
+    body.replace(/<\/(?:p|div)>|<br\s*\/?\s*>/gi, '\n'),
+  ).replace(/（\s*\d{4}\s*年\s*\d{1,2}\s*月\s*\d{1,2}\s*日下线\s*）/g, ' ')
   const ids = [
     ...new Set(
       text.split(/\s+/).filter((id) => /^[a-z][a-z0-9_./-]+$/i.test(id)),
