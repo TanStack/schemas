@@ -175,7 +175,15 @@ ones).
   and the poller refuses a poll that would clear 5 or more stored prices
   and over half of the priced rows the provider lists (`refusesPriceClears`).
   A refused mass clear repeats every poll until the adapter or the bound
-  changes, or the stale cards are nulled by hand in D1. Wrap a
+  changes, or the stale cards are nulled by hand in D1. Every
+  `cachedDocs`/`cachedGoogleDocs` call passes the parser's zod schema as
+  `shape` (#752): a stored entry of another shape is a miss reported as
+  `ingest_failed` (`providerId: 'docs-cache'`), and a load of another shape
+  throws unstored. Raw page text is `DOCS_TEXT`; `ModelInfo` and
+  `UnitCardSpec` have shared schemas (`model-info-shape.ts`,
+  `unit-card-shape.ts`). A schema that reuses `rateCardSchema` refuses the
+  whole page for one bad card. The schema states the shape only: a parse
+  whose values change still needs the `DOCS_CACHE_VERSION` bump. Wrap a
   docs load in `tryDocs` (`model-facts.ts`) so its throw marks rows
   `unavailable(...)` and is reported as `docsFailures` instead of failing
   the provider's poll; the listing itself is never wrapped. While a

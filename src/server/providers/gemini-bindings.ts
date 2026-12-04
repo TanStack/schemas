@@ -367,15 +367,7 @@ export async function geminiAutomaticRoutes(
     },
     DEPRECATIONS_PAGE,
   )
-  // A hit cached before the Release date column was stored has no
-  // `released`. The next refresh fills it; until then dates stay empty.
-  return { routes: doc.routes, released: cachedReleaseDates(doc) }
-}
-
-function cachedReleaseDates(doc: {
-  released?: Record<string, string>
-}): Record<string, string> {
-  return doc.released ?? {}
+  return { routes: doc.routes, released: doc.released }
 }
 
 /** A `tools` entry key the guide's REST examples use that is no hosted tool. */
