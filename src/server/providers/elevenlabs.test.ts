@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest'
 
-import { elevenlabsEnumModels } from './elevenlabs.ts'
+import {
+  elevenlabsEnumModels,
+  elevenlabsProvider,
+  elevenlabsSpeechToTextModels,
+} from './elevenlabs.ts'
 import type { OpenApiDocument } from './types.ts'
 
 const jsonBody = (schema: unknown) => ({
@@ -70,5 +74,60 @@ describe('elevenlabsEnumModels', () => {
       paths: { ...spec.paths, '/v1/sound-generation': jsonBody({}) },
     } as OpenApiDocument
     expect(() => elevenlabsEnumModels(broken)).toThrow('v1/sound-generation')
+  })
+})
+
+describe('elevenlabsSpeechToTextModels', () => {
+  it('reads the scribe ids the speech-to-text body names', () => {
+    const multipart = {
+      paths: {
+        '/v1/speech-to-text': {
+          post: {
+            requestBody: {
+              content: {
+                'multipart/form-data': {
+                  schema: {
+                    properties: {
+                      model_id: {
+                        examples: ['scribe_v2', 'not-a-model', 'scribe_v3'],
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    } as OpenApiDocument
+    expect(elevenlabsSpeechToTextModels(multipart)).toEqual([
+      'scribe_v2',
+      'scribe_v3',
+    ])
+  })
+
+  it('throws when the body names no scribe id', () => {
+    expect(() => elevenlabsSpeechToTextModels(spec)).toThrow(
+      'v1/speech-to-text',
+    )
+  })
+})
+
+describe('elevenlabs generation endpoints', () => {
+  const endpoint = elevenlabsProvider.generationEndpointId!
+
+  it('binds each family to the route that bills it', () => {
+    expect(endpoint({ rawId: 'scribe_v2', activity: 'audio' })).toBe(
+      'v1/speech-to-text',
+    )
+    expect(
+      endpoint({ rawId: 'eleven_multilingual_sts_v2', activity: 'audio' }),
+    ).toBe('v1/voice-changer/{voice_id}')
+    expect(endpoint({ rawId: 'audio_isolation', activity: 'audio' })).toBe(
+      'v1/audio-isolation',
+    )
+    expect(endpoint({ rawId: 'eleven_v3', activity: 'audio' })).toBe(
+      'v1/text-to-speech/{voice_id}',
+    )
   })
 })
