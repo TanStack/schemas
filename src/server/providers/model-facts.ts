@@ -4,8 +4,14 @@
  * capabilities. Docs parses fail closed (zero rows throws). Parsed docs
  * live in KV for six hours so cron isolates do not refetch every tick.
  */
+import type { z } from 'zod'
+
 import { errorMessage } from '#/server/errors.ts'
-import { noteIngest, parseRowsEvent } from '#/server/ingest/ingest-signals.ts'
+import {
+  ingestFailedEvent,
+  noteIngest,
+  parseRowsEvent,
+} from '#/server/ingest/ingest-signals.ts'
 import { getJson, putJson } from '#/server/kv.ts'
 
 import type { DocsFailures, ModelFact, ModelInfo } from './types.ts'
@@ -330,24 +336,60 @@ export function docsCacheKey(url: string): string {
 }
 
 /**
+ * A stored docs entry, or null. With `shape` (the parser's own schema) an
+ * entry of another shape is a miss, reported as `ingest_failed`: two parses
+ * cached under one key, or a parser changed with no version bump, reload
+ * instead of handing the caller a value its type does not describe.
+ */
+export async function readDocs<T>(
+  kv: KVNamespace,
+  key: string,
+  shape?: z.ZodType<T>,
+): Promise<T | null> {
+  const hit = await getJson<unknown>(kv, key)
+  if (hit === null) return null
+  if (!shape) return hit as T
+  const read = shape.safeParse(hit)
+  if (read.success) return read.data
+  noteIngest(
+    ingestFailedEvent(
+      'models-poll',
+      'docs-cache',
+      `docs cache entry is not the shape this parse reads (another parse shares the key, or DOCS_CACHE_VERSION was not bumped): ${read.error.message}`,
+      key,
+    ),
+  )
+  return null
+}
+
+/**
+ * What a cache hit of this load would return: a Map, Set or Date that JSON
+ * does not keep then breaks the first poll and every test, not only the
+ * polls after it. With `shape`, a load of another shape throws unstored.
+ */
+export function docsValue<T>(loaded: T, shape?: z.ZodType<T>): T {
+  const value = JSON.parse(JSON.stringify(loaded)) as T
+  return shape ? shape.parse(value) : value
+}
+
+/**
  * KV cache for parsed docs, keyed by source URL. A failed load is not
  * stored, so the next poll retries. `kv` is omitted in unit tests that
- * never hit the network.
+ * never hit the network. Pass `shape` wherever the key or the parser comes
+ * from a caller: see `readDocs`.
  */
 export async function cachedDocs<T>(
   kv: KVNamespace | undefined,
   url: string,
   load: () => Promise<T>,
+  shape?: z.ZodType<T>,
 ): Promise<T> {
   const key = docsCacheKey(url)
   if (kv) {
-    const hit = await getJson<T>(kv, key)
+    const hit = await readDocs(kv, key, shape)
     if (hit !== null) return hit
   }
-  // A fresh load returns what a cache hit would: a Map, Set or Date that
-  // JSON does not keep then breaks the first poll and every test, not only
-  // the polls after it.
-  const value = JSON.parse(JSON.stringify(await load())) as T
+  const value = docsValue(await load(), shape)
   if (kv) {
     await putJson(kv, key, value, { expirationTtl: DOCS_TTL_SECONDS })
   }
@@ -388,8 +430,8 @@ export function docsReport(run: DocsRun): DocsFailures {
 class DocsSkipped extends Error {}
 
 /** `cachedDocs` that serves a KV hit and refuses to fetch. */
-const cachedOnly: typeof cachedDocs = (kv, url) =>
-  cachedDocs(kv, url, () => Promise.reject(new DocsSkipped()))
+const cachedOnly: typeof cachedDocs = (kv, url, _load, shape) =>
+  cachedDocs(kv, url, () => Promise.reject(new DocsSkipped()), shape)
 
 /**
  * Load and parse one docs source for `listModels`. A throw is counted in

@@ -4,6 +4,8 @@
  * read off the page as written; a cell the parser cannot read throws, so a
  * reshaped page fails the source (`tryDocs`) instead of writing guesses.
  */
+import { z } from 'zod'
+
 import type { MistralCatalogModel } from './mistral-catalog.ts'
 import {
   mistralCatalogInstant,
@@ -417,6 +419,16 @@ export function mergeMistralDeprecations(
   return [...out.values()]
 }
 
+const DEPRECATIONS: z.ZodType<Array<ModelDeprecation>> = z.array(
+  z.object({
+    rawId: z.string(),
+    deprecatedAt: z.number().nullable(),
+    retiresAt: z.number().nullable(),
+    replacedBy: z.array(z.string()).nullable(),
+    sourceUrl: z.string(),
+  }),
+)
+
 /** Load one deprecations page through `tryDocs`; null when it failed. */
 export function loadDeprecations(
   run: DocsRun,
@@ -425,6 +437,8 @@ export function loadDeprecations(
   parse: (markdown: string) => Array<ModelDeprecation>,
 ): Promise<Array<ModelDeprecation> | null> {
   return tryDocs(run, url, (cached) =>
-    cached(kv, url, async () => parse(await fetchText(url))),
+    // The key and the parser both come from the caller, so the read checks
+    // the entry: the static key guard cannot see this call.
+    cached(kv, url, async () => parse(await fetchText(url)), DEPRECATIONS),
   )
 }
