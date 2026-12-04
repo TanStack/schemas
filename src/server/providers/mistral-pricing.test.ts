@@ -1328,6 +1328,7 @@ function catalogModel(
       },
     ],
     isFree: false,
+    tags: [],
     thirdParty: false,
     ...overrides,
   } as MistralCatalogModel
@@ -1409,6 +1410,10 @@ describe('mistral catalog records', () => {
     expect(named.has('zai-glm-5-4')).toBe(true)
     expect(makers.has('zai-glm-5-4')).toBe(false)
     expect(makers.get('zai-glm-5-3')).toBe('Z.ai')
+    // No `tags`: the field moved. Not read as Mistral's own model.
+    expect(() =>
+      parseMistralMakers(catalogHtml([catalogModel({ tags: undefined })])),
+    ).toThrow(/mistral-large-4-0: tags/)
   })
 
   it('reads the cached meter the payload names by direction (2026-12-01)', () => {

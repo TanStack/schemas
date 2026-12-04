@@ -239,9 +239,9 @@ function readModel(node: Record<string, unknown>): CatalogDraft | null {
     releasedAt: instant(node.releasedAt, slug, 'releasedAt'),
     pricing: prices(node.pricing, slug),
     isFree: node.isFree,
-    thirdParty:
-      'tags' in node &&
-      strings(node.tags, slug, 'tags').includes('third-party'),
+    // Every record carries `tags`; one without them throws here, so a
+    // renamed field cannot turn a third-party row into Mistral's own.
+    thirdParty: strings(node.tags, slug, 'tags').includes('third-party'),
   }
 }
 
