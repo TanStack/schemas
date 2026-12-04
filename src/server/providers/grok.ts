@@ -30,6 +30,7 @@ import type { DocsRun, ModelFacts } from './model-facts.ts'
 import { fetchJson, fetchText, sha256Text, skippedResult } from './types.ts'
 import type {
   ListModelsResult,
+  ModelFact,
   ModelInfo,
   ModelReasoning,
   OpenApiDocument,
@@ -365,29 +366,94 @@ export async function grokImageCard(
 }
 
 /**
- * Per-second video rates from the docs "Imagine Pricing" table
- * (`| grok-imagine-video | $0.050 / sec |`). The model metadata carries no
- * price for video models.
+ * The models page as HTML. Its `__XAI_PUBLIC_MODELS__` script states each
+ * video model's rate per output resolution; the Markdown export and the
+ * model metadata state only the 480p rate (#768).
  */
-export function parseGrokVideoPrices(markdown: string): Map<string, number> {
-  const out = new Map<string, number>()
-  for (const [model = '', cost = ''] of markdownTableRows(markdown)) {
-    const rate = cost.match(/^\$([\d.]+)\s*\/\s*sec(ond)?$/)?.[1]
-    if (!model.startsWith('grok-') || rate === undefined) continue
-    if (!out.has(model)) out.set(model, Number(rate))
+export const GROK_MODELS_PAGE_URL = 'https://docs.x.ai/developers/models'
+
+/**
+ * Per-second video rates by `resolution` request value, from the models
+ * page payload (`VIDEO_RESOLUTION_720P` at `pricePerSecond: "1400000000"`
+ * is 720p at $0.14). Throws on a shape it cannot read, and when two
+ * clusters price one model differently.
+ */
+export function parseGrokVideoPrices(
+  html: string,
+): Map<string, Record<string, number>> {
+  const json = html.match(
+    /<script>globalThis\.__XAI_PUBLIC_MODELS__=(.*?);?<\/script>/s,
+  )?.[1]
+  if (json === undefined) {
+    throw new Error('xai models page: no __XAI_PUBLIC_MODELS__ payload')
+  }
+  const payload = JSON.parse(json) as {
+    clusterConfigs?: Array<{
+      videoGenerationModels?: Array<{
+        name?: unknown
+        resolutionPricing?: unknown
+      }>
+    }>
+  }
+  const out = new Map<string, Record<string, number>>()
+  for (const cluster of payload.clusterConfigs ?? []) {
+    for (const m of cluster.videoGenerationModels ?? []) {
+      const unread = () =>
+        new Error(
+          `xai models page: unreadable resolutionPricing for ${String(m.name)}`,
+        )
+      if (typeof m.name !== 'string' || !Array.isArray(m.resolutionPricing)) {
+        throw unread()
+      }
+      const rates: Record<string, number> = {}
+      for (const tier of m.resolutionPricing as Array<Record<
+        string,
+        unknown
+      > | null>) {
+        const resolution =
+          typeof tier?.resolution === 'string'
+            ? tier.resolution.match(/^VIDEO_RESOLUTION_(\d+P)$/)?.[1]
+            : undefined
+        const price = Number(tier?.pricePerSecond)
+        if (resolution === undefined || !(price > 0)) throw unread()
+        // Divide by 1 / XAI_PRICE_UNIT: `3e8 * 1e-10` is 0.030000000000000002.
+        rates[resolution.toLowerCase()] = price / 1e10
+      }
+      if (Object.keys(rates).length === 0) throw unread()
+      const seen = out.get(m.name)
+      if (seen && JSON.stringify(seen) !== JSON.stringify(rates)) {
+        throw new Error(`xai models page: clusters price ${m.name} differently`)
+      }
+      out.set(m.name, rates)
+    }
   }
   return out
 }
 
-/** Per-second card for a video model the docs table prices. */
+/**
+ * Per-second card for a video model, keyed by the request's `resolution`.
+ * `480p` is the request default (video generation guide).
+ */
 export async function grokVideoCard(
-  perSecond: number | undefined,
+  perSecond: Record<string, number> | undefined,
 ): Promise<RateCard | null> {
   if (perSecond === undefined) return null
+  const values = Object.keys(perSecond)
   return compileUnitCard(
-    { quantity: { param: 'duration', bound: 'request' }, rates: perSecond },
     {
-      url: GROK_DOCS_MODELS_URL,
+      quantity: { param: 'duration', bound: 'request' },
+      keys: [
+        {
+          param: 'resolution',
+          bound: 'request',
+          values,
+          ...(values.includes('480p') && { default: '480p' }),
+        },
+      ],
+      rates: perSecond,
+    },
+    {
+      url: GROK_MODELS_PAGE_URL,
       hash: await sha256Text(JSON.stringify({ perSecond })),
       extractedAt: new Date().toISOString(),
     },
@@ -459,7 +525,7 @@ async function grokModelFacts(
 ): Promise<(rawId: string) => ModelFacts & Pick<ModelInfo, 'absent'>> {
   const extras = (url: string) =>
     fetchJson(url, { headers }) as Promise<{ models?: Array<GrokExtrasModel> }>
-  const [language, image, video, docs, hosted] = await Promise.all([
+  const [language, image, video, docs, hosted, videoRates] = await Promise.all([
     extras(GROK_LANGUAGE_MODELS_URL),
     extras(GROK_IMAGE_MODELS_URL),
     extras(GROK_VIDEO_MODELS_URL),
@@ -467,12 +533,20 @@ async function grokModelFacts(
       const markdown = await fetchText(GROK_DOCS_MODELS_URL)
       const parsed = parseGrokContextWindows(markdown)
       assertParsed(parsed, 'xai models docs')
-      return {
-        contexts: Object.fromEntries(parsed),
-        videoPerSecond: Object.fromEntries(parseGrokVideoPrices(markdown)),
-      }
+      return { contexts: Object.fromEntries(parsed) }
     }),
     grokHostedTools(kv, run),
+    // Null when the page fails to load or parse: video rows keep their
+    // stored card and the failure is in `docsFailures`.
+    tryDocs(run, GROK_MODELS_PAGE_URL, (cached) =>
+      cached(kv, GROK_MODELS_PAGE_URL, async () => {
+        const parsed = parseGrokVideoPrices(
+          await fetchText(GROK_MODELS_PAGE_URL),
+        )
+        assertParsed(parsed, 'xai models page video prices')
+        return Object.fromEntries(parsed)
+      }),
+    ),
   ])
   const byId = new Map<string, GrokExtrasModel>()
   const listedAt = new Map<string, string>()
@@ -524,7 +598,7 @@ async function grokModelFacts(
     for (const id of [m.id, ...(m.aliases ?? [])]) cards.set(id, card)
   }
   for (const m of video.models ?? []) {
-    const card = await grokVideoCard(docs.videoPerSecond[m.id])
+    const card = await grokVideoCard(videoRates?.[m.id])
     for (const id of [m.id, ...(m.aliases ?? [])]) cards.set(id, card)
   }
   return (rawId) => {
@@ -622,8 +696,10 @@ async function grokModelFacts(
       )
     }
     if (Object.keys(sources).length > 0) facts.factSources = sources
-    if (hosted === null) return { ...facts, ...unavailable('serverTools') }
-    return facts
+    const failed: Array<ModelFact> = []
+    if (hosted === null) failed.push('serverTools')
+    if (videoRates === null && video.models?.includes(m)) failed.push('pricing')
+    return failed.length > 0 ? { ...facts, ...unavailable(...failed) } : facts
   }
 }
 
