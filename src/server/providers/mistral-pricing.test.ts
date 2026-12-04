@@ -12,6 +12,7 @@ import type { MistralCatalogModel } from './mistral-catalog.ts'
 import {
   MISTRAL_WEBSEARCH_URL,
   copyMistralAliasFacts,
+  copyMistralUnlistedAliasTools,
   indexMistralApiIds,
   indexMistralModalities,
   mistralCatalogModalities,
@@ -1093,6 +1094,66 @@ describe('mistral alias facts', () => {
     expect(models[3]?.pricing).toEqual(medium)
     expect(models[4]?.pricing).toBeUndefined()
   })
+
+  it('copies an agreed source-silent serverTools entry onto aliases with none (#707)', () => {
+    const silent = {
+      derivation: 'source-silent' as const,
+      sourceUrl: 'https://docs.mistral.ai/models/zai-glm-5-3',
+    }
+    const models = [
+      {
+        rawId: 'zai-glm-5-3',
+        factSources: { serverTools: silent },
+      },
+      { rawId: 'glm-5-latest' },
+      { rawId: 'glm-5-latest-short' },
+      {
+        rawId: 'has-tools',
+        serverTools: ['web_search'],
+      },
+      { rawId: 'tool-alias' },
+    ]
+    copyMistralAliasFacts(
+      models,
+      new Map([
+        ['zai-glm-5-3', ['glm-5-latest', 'glm-5-latest-short']],
+        ['glm-5-latest', ['zai-glm-5-3', 'glm-5-latest-short']],
+        ['glm-5-latest-short', ['zai-glm-5-3', 'glm-5-latest']],
+        ['has-tools', ['tool-alias']],
+        ['tool-alias', ['has-tools']],
+      ]),
+    )
+    expect(models[1]?.serverTools).toBeUndefined()
+    expect(models[1]?.factSources?.serverTools).toEqual(silent)
+    expect(models[2]?.factSources?.serverTools).toEqual(silent)
+    // A member that lists tools keeps the array copy. Silence is not added.
+    expect(models[4]?.serverTools).toEqual(['web_search'])
+    expect(models[4]?.factSources?.serverTools).toBeUndefined()
+  })
+
+  it('copies a tool statement from an unlisted alias page (#707)', () => {
+    const silent = {
+      derivation: 'source-silent' as const,
+      sourceUrl: 'https://docs.mistral.ai/models/codestral-25-08',
+    }
+    const models = [
+      { rawId: 'mistral-code-latest' },
+      { rawId: 'already', factSources: { serverTools: silent } },
+    ]
+    copyMistralUnlistedAliasTools(
+      models,
+      new Map([
+        ['mistral-code-latest', ['codestral-2508']],
+        ['already', ['codestral-2508']],
+      ]),
+      (rawId) =>
+        rawId === 'codestral-2508'
+          ? { factSources: { serverTools: silent } }
+          : {},
+    )
+    expect(models[0]?.factSources?.serverTools).toEqual(silent)
+    expect(models[1]?.factSources?.serverTools).toEqual(silent)
+  })
 })
 
 describe('usdExpr', () => {
@@ -1480,6 +1541,53 @@ describe('mistral catalog records', () => {
         output_tokens: 2.1 / 1e6,
       },
     })
+    expect(
+      mistralCatalogPrice(
+        catalogModel({
+          pricing: [
+            {
+              direction: 'input',
+              label: 'Input',
+              unit: '/M Tokens',
+              priceUsd: 0.7,
+            },
+            {
+              direction: 'inputCached',
+              label: 'Cached',
+              unit: '/M Tokens',
+              priceUsd: 0.14,
+            },
+            {
+              direction: 'output',
+              label: 'Output',
+              unit: '/M Tokens',
+              priceUsd: 2,
+            },
+          ],
+        }),
+      ),
+    ).toEqual({
+      kind: 'tokens',
+      rates: {
+        input_tokens: 0.7 / 1e6,
+        cache_read_tokens: 0.14 / 1e6,
+        output_tokens: 2 / 1e6,
+      },
+    })
+    expect(() =>
+      mistralCatalogPrice(
+        catalogModel({
+          pricing: [
+            {
+              direction: 'inputCached',
+              label: 'Input',
+              unit: '/M Tokens',
+              priceUsd: 0.14,
+            },
+          ],
+        }),
+      ),
+    ).toThrow(/disagrees/)
     expect(
       mistralCatalogPrice(
         catalogModel({
