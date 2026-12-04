@@ -1389,23 +1389,76 @@ describe('grok model prices', () => {
     ).toBeNull()
   })
 
-  it('prices video per second off the docs table', async () => {
-    const rates = parseGrokVideoPrices(`### Imagine Pricing
-
-| Model | Cost |
-| --- | --- |
-| grok-imagine-image | $0.02 / image |
-| grok-imagine-video | $0.050 / sec |
-| grok-imagine-video-1.5 | $0.080 / sec |
-`)
-    expect([...rates]).toEqual([
-      ['grok-imagine-video', 0.05],
-      ['grok-imagine-video-1.5', 0.08],
+  it('prices video per second by resolution off the models page payload', async () => {
+    // Live 2026-12-04, trimmed. A 6 second 720p clip was billed $0.84 (#768).
+    const video = (name: string, tiers: Array<[string, string]>) => ({
+      name,
+      resolutionPricing: tiers.map(([resolution, pricePerSecond]) => ({
+        resolution: `VIDEO_RESOLUTION_${resolution}`,
+        pricePerSecond,
+      })),
+      pricePerInputImage: '100000000',
+    })
+    const cluster = {
+      languageModels: [{ name: 'grok-4.3' }],
+      videoGenerationModels: [
+        video('grok-imagine-video', [
+          ['480P', '500000000'],
+          ['720P', '700000000'],
+        ]),
+        video('grok-imagine-video-1.5', [
+          ['480P', '800000000'],
+          ['720P', '1400000000'],
+          ['1080P', '2500000000'],
+        ]),
+      ],
+    }
+    const page = (payload: unknown) =>
+      `<html><script>globalThis.__XAI_PUBLIC_MODELS__=${JSON.stringify(payload)};</script></html>`
+    const rates = parseGrokVideoPrices(
+      page({ clusterConfigs: [cluster, { languageModels: [] }, cluster] }),
+    )
+    expect([...rates.keys()]).toEqual([
+      'grok-imagine-video',
+      'grok-imagine-video-1.5',
     ])
-    const card = await grokVideoCard(rates.get('grok-imagine-video'))
+    const card = await grokVideoCard(rates.get('grok-imagine-video-1.5'))
     if (!card) throw new Error('did not compile')
-    expect(price(card, { duration: 6 }, {})).toBeCloseTo(0.3, 9)
+    expect(price(card, { duration: 6 }, {})).toBeCloseTo(0.48, 9)
+    expect(price(card, { duration: 6, resolution: '720p' }, {})).toBeCloseTo(
+      0.84,
+      9,
+    )
+    expect(price(card, { duration: 6, resolution: '1080p' }, {})).toBeCloseTo(
+      1.5,
+      9,
+    )
+    expect(card.inputs.resolution).toMatchObject({
+      bound: 'request',
+      default: '480p',
+    })
     expect(await grokVideoCard(undefined)).toBeNull()
+    // No payload, an unread tier, or clusters that disagree: throw.
+    expect(() => parseGrokVideoPrices('<html></html>')).toThrow(/payload/)
+    expect(() =>
+      parseGrokVideoPrices(
+        page({
+          clusterConfigs: [
+            { videoGenerationModels: [video('v', [['HD', '1']])] },
+          ],
+        }),
+      ),
+    ).toThrow(/unreadable/)
+    expect(() =>
+      parseGrokVideoPrices(
+        page({
+          clusterConfigs: [
+            { videoGenerationModels: [video('v', [['480P', '1']])] },
+            { videoGenerationModels: [video('v', [['480P', '2']])] },
+          ],
+        }),
+      ),
+    ).toThrow(/differently/)
   })
 })
 
