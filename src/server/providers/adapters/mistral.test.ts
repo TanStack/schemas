@@ -291,6 +291,7 @@ describe('mistral medium 3.5 alias prices (#785)', () => {
         },
       ],
       isFree: false,
+      tags: [],
       ...overrides,
     })
     const catalogHtml = (models: Array<unknown>) => {

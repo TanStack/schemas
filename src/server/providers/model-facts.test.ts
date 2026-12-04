@@ -35,12 +35,17 @@ import {
   tokenCount,
   undatedId,
 } from './model-facts.ts'
-import { price } from '@modelschemas/rate-card'
+import { price, priceDetailed } from '@modelschemas/rate-card'
 import { evaluateCard } from '@modelschemas/rate-card/evaluator'
-import { parseStoredRateCard, projectTokenPricing } from '../rate-card.ts'
+import {
+  parseStoredRateCard,
+  projectTokenPricing,
+  storeListedPricing,
+} from '../rate-card.ts'
 import { openAiCompatModelFacts } from './openai-compat.ts'
 import {
   compileLiveSessionCard,
+  compileModelPricingCard,
   pageSlugFor,
   parseModelIndex,
   parseModelPage,
@@ -539,10 +544,10 @@ Model ID: \`gpt-4o\`
 
   it('reads the GPT-6.2 pages: rates, long-context tier and cutoff', () => {
     const cases = [
-      ['gpt-6.2-astra', 8, 0.4, 10, 40, '2026-05-18'],
-      ['gpt-6.2-sol', 2, 0.1, 2.5, 10, '2026-06-01'],
+      ['gpt-6.2-astra', 8, 0.4, 10, 20, 40, '2026-05-18'],
+      ['gpt-6.2-sol', 2, 0.1, 2.5, 5, 10, '2026-06-01'],
     ] as const
-    for (const [id, input, cached, write, output, cutoff] of cases) {
+    for (const [id, input, cached, write, write12h, output, cutoff] of cases) {
       const page = parseModelPage(
         (nativeDocs as Record<string, string>)[
           `https://developers.openai.com/api/docs/models/${id}.md`
@@ -557,8 +562,10 @@ Model ID: \`gpt-4o\`
       }
       // "input and cache rates double and output costs 1.5 times the
       // short-context rate for the full request" above 272K input tokens.
+      // The 12-hour amount is the short-context opt-in, not a tier lever.
       expect(page?.pricing).toEqual({
         rates: base,
+        cacheWrite12h: write12h / 1e6,
         tiers: [
           {
             minPromptTokens: 272_000,
@@ -572,6 +579,65 @@ Model ID: \`gpt-4o\`
         ],
       })
     }
+  })
+
+  it('prices a 12-hour cache write when the request sets ttl (#745)', async () => {
+    const id = 'gpt-6.2-astra'
+    const url = `https://developers.openai.com/api/docs/models/${id}.md`
+    const parsed = parseModelPage(
+      (nativeDocs as Record<string, string>)[url] ?? '',
+    )
+    const parsedPricing = parsed?.pricing
+    if (!parsedPricing) throw new Error('did not parse')
+    const card = compileModelPricingCard(parsedPricing, {
+      url,
+      hash: 'a'.repeat(64),
+      extractedAt: '2026-12-04T00:00:00.000Z',
+    })
+    if (!card) throw new Error('did not compile')
+    expect(parseStoredRateCard(card)?.inputs.ttl).toMatchObject({
+      param: 'ttl',
+      kind: 'enum',
+      values: ['30m', '12h'],
+      default: '30m',
+    })
+    // The list summary stays the 30-minute token rates.
+    expect(projectTokenPricing(card)).toEqual({
+      currency: 'USD',
+      per: 'token',
+      inputPerMillion: 8,
+      outputPerMillion: 40,
+      tiered: true,
+    })
+    const stored = await storeListedPricing(card, {
+      sourceUrl: url,
+      now: 1_781_150_000,
+      requestProperties: new Set(['model', 'input']),
+    })
+    expect(stored.refused).toBeUndefined()
+    expect(stored.card?.inputs.ttl).toMatchObject({ default: '30m' })
+
+    const usage = {
+      input_tokens: 0,
+      output_tokens: 0,
+      cache_write_tokens: 200_000,
+    }
+    // 200k is under 272k: $10/M at 30 minutes, the stated $20/M at 12 hours.
+    const halfHour = priceDetailed(card, {}, usage)
+    expect(halfHour.amount).toBeCloseTo(2, 10)
+    expect(halfHour.defaulted).toContain('ttl')
+    const twelve = priceDetailed(card, { ttl: '12h' }, usage)
+    expect(twelve.amount).toBeCloseTo(4, 10)
+    expect(twelve.defaulted).not.toContain('ttl')
+    // Above 272k, cache rates double: 12-hour writes are $40/M.
+    expect(
+      priceDetailed(
+        card,
+        { ttl: '12h' },
+        { ...usage, cache_write_tokens: 300_000 },
+      ).amount,
+    ).toBeCloseTo(12, 10)
+    expect(() => price(card, { ttl: '24h' }, usage)).toThrow(/not one of/)
   })
 
   it('refuses a bullet that states a multiplier in words it cannot read', () => {
@@ -685,7 +751,7 @@ Model ID: \`gpt-4o\`
     })
   })
 
-  it('treats a matching 30-minute cache-write sentence as prose (#661)', () => {
+  it('reads the stated 12-hour cache write beside the 30-minute table rate (#661, #745)', () => {
     const page = pricing(`### Text tokens
 
 | Metric | Price | Unit |
@@ -709,6 +775,7 @@ Model ID: \`gpt-4o\`
         cache_write_tokens: 1.25 / 1e6,
         output_tokens: 5 / 1e6,
       },
+      cacheWrite12h: 2.5 / 1e6,
       tiers: [
         {
           minPromptTokens: 272_000,
@@ -1389,23 +1456,76 @@ describe('grok model prices', () => {
     ).toBeNull()
   })
 
-  it('prices video per second off the docs table', async () => {
-    const rates = parseGrokVideoPrices(`### Imagine Pricing
-
-| Model | Cost |
-| --- | --- |
-| grok-imagine-image | $0.02 / image |
-| grok-imagine-video | $0.050 / sec |
-| grok-imagine-video-1.5 | $0.080 / sec |
-`)
-    expect([...rates]).toEqual([
-      ['grok-imagine-video', 0.05],
-      ['grok-imagine-video-1.5', 0.08],
+  it('prices video per second by resolution off the models page payload', async () => {
+    // Live 2026-12-04, trimmed. A 6 second 720p clip was billed $0.84 (#768).
+    const video = (name: string, tiers: Array<[string, string]>) => ({
+      name,
+      resolutionPricing: tiers.map(([resolution, pricePerSecond]) => ({
+        resolution: `VIDEO_RESOLUTION_${resolution}`,
+        pricePerSecond,
+      })),
+      pricePerInputImage: '100000000',
+    })
+    const cluster = {
+      languageModels: [{ name: 'grok-4.3' }],
+      videoGenerationModels: [
+        video('grok-imagine-video', [
+          ['480P', '500000000'],
+          ['720P', '700000000'],
+        ]),
+        video('grok-imagine-video-1.5', [
+          ['480P', '800000000'],
+          ['720P', '1400000000'],
+          ['1080P', '2500000000'],
+        ]),
+      ],
+    }
+    const page = (payload: unknown) =>
+      `<html><script>globalThis.__XAI_PUBLIC_MODELS__=${JSON.stringify(payload)};</script></html>`
+    const rates = parseGrokVideoPrices(
+      page({ clusterConfigs: [cluster, { languageModels: [] }, cluster] }),
+    )
+    expect([...rates.keys()]).toEqual([
+      'grok-imagine-video',
+      'grok-imagine-video-1.5',
     ])
-    const card = await grokVideoCard(rates.get('grok-imagine-video'))
+    const card = await grokVideoCard(rates.get('grok-imagine-video-1.5'))
     if (!card) throw new Error('did not compile')
-    expect(price(card, { duration: 6 }, {})).toBeCloseTo(0.3, 9)
+    expect(price(card, { duration: 6 }, {})).toBeCloseTo(0.48, 9)
+    expect(price(card, { duration: 6, resolution: '720p' }, {})).toBeCloseTo(
+      0.84,
+      9,
+    )
+    expect(price(card, { duration: 6, resolution: '1080p' }, {})).toBeCloseTo(
+      1.5,
+      9,
+    )
+    expect(card.inputs.resolution).toMatchObject({
+      bound: 'request',
+      default: '480p',
+    })
     expect(await grokVideoCard(undefined)).toBeNull()
+    // No payload, an unread tier, or clusters that disagree: throw.
+    expect(() => parseGrokVideoPrices('<html></html>')).toThrow(/payload/)
+    expect(() =>
+      parseGrokVideoPrices(
+        page({
+          clusterConfigs: [
+            { videoGenerationModels: [video('v', [['HD', '1']])] },
+          ],
+        }),
+      ),
+    ).toThrow(/unreadable/)
+    expect(() =>
+      parseGrokVideoPrices(
+        page({
+          clusterConfigs: [
+            { videoGenerationModels: [video('v', [['480P', '1']])] },
+            { videoGenerationModels: [video('v', [['480P', '2']])] },
+          ],
+        }),
+      ),
+    ).toThrow(/differently/)
   })
 })
 

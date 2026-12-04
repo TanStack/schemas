@@ -1,0 +1,111 @@
+﻿This document lists the models released in 2025.
+
+<span id="d72b0744"></span>
+# 202512
+
+
+|**Model Provider** |**Model Name** |**Model Type** |**Version Description** |**Instructions** |
+|---|---|---|---|---|
+|Bytedance |seedance\-1\-5\-pro\-251215 |Video generation model |New release |High\-fidelity audio–visual synchronization with cinematic\-level motion and emotional expression. Supports first\-and\-last\-frame generation. For usage instructions, see [Create a video generation task](https://ai.byteplus.com/ark/region:ap-southeast-1/docs/ModelArk/1520757). |
+|DeepSeek |deepseek\-v3\-2\-251201 |Deep\-thinking model |Version update |Balances reasoning capability and output length, making it suitable for everyday use, such as question answering and general agent tasks that require [Deep reasoning](https://ai.byteplus.com/ark/region:ap-southeast-1/docs/ModelArk/1449737). |
+
+
+<span id="8d6320fe"></span>
+# 202511
+
+
+|**Model Provider** |**Model Name** |**Model Type** |**Version Description** |**Instructions** |
+|---|---|---|---|---|
+|Bytedance |seedream\-4\-5\-251128 |Image generation model |Version update |Compared with version 4.0, this release delivers significant improvements in editing consistency (such as preserving subject details and lighting/color tones), portrait enhancement, and small\-text generation. For usage instructions, see the [Seedream 4.0-4.5 prompt guide](https://ai.byteplus.com/ark/region:ap-southeast-1/docs/ModelArk/1829186). |
+|Moonshot AI |kimi\-k2\-thinking\-251104 |Deep\-thinking model |Version update |A MoE (Mixture\-of\-Experts) base model with exceptional coding and agent capabilities. For usage instructions, see [Deep reasoning](https://ai.byteplus.com/ark/region:ap-southeast-1/docs/ModelArk/1449737). |
+
+
+<span id="109857a7"></span>
+# 202510
+
+
+|**Model Provider** |**Model Name** |**Model Type** |**Version Description** |**Instructions** |
+|---|---|---|---|---|
+|Bytedance |seedance\-1.0\-pro\-fast\-251015 |Video generation model |New release |A video generation model that achieves an excellent balance between output quality, generation speed, and cost. For usage instructions, see [Create a video generation task](https://ai.byteplus.com/ark/region:ap-southeast-1/docs/ModelArk/1520757). |
+
+
+<span id="427dd635"></span>
+# 202509
+
+
+|Model Provider |Model Name |Model Type |Model Version |Version Description |Description |
+|---|---|---|---|---|---|
+|ByteDance |ByteDance\-Seedance\-1.0\-lite\-i2v |Video generation model |250428 |Update version |In addition to supporting video generation from images and video generation from start \- end frames, the Bytedance \- Seedance \- 1.0 \- lite \- i2v model has newly added the function of video generation from reference images, and has flexible and controllable multi \- subject consistency. |
+|DeepSeek |DeepSeek\-V3.1 |Conversation model |250821 |Update version |DeepSeek \- V3.1 is a newly launched hybrid reasoning model by DeepSeek. It supports two reasoning modes: thinking and non \- thinking, and has a higher thinking efficiency than DeepSeek \- R1/250528. After Post \- Training optimization, the performance of Agent tool usage and agent tasks has been greatly improved. |
+|Open AI |GPT\-OSS\-120B |Conversation model |250805 | | |
+
+
+<span id="91cdf04c"></span>
+# 202508
+
+
+|Model Provider |Model Name |Model Type |Model Version |Version Description |Description |
+|---|---|---|---|---|---|
+|ByteDance |ByteDance\-SeedEdit\-3.0\-i2i |Image generation model |250628 |New release |SeedEdit 3.0 is the newly launched image editing model that can edit images through text instructions. It excels in scenarios such as portrait editing, background changing, and perspective and light conversion. It can precisely modify key areas while maintaining other detailed information with high fidelity |
+|Moonshot AI |Kimi\-K2 |Conversation model |250711 |New release |Kimi\-K2 is a state\-of\-the\-art Mixture\-of\-Experts (MoE) language model with 32 billion activated parameters and 1 trillion total parameters. Trained using the Muon optimizer, Kimi\-K2 delivers exceptional performance across frontier knowledge, reasoning, and programming tasks, and is finely optimized for agentic capabilities. |
+
+
+<span id="3558004a"></span>
+# 202507
+
+
+|Model Provider |Model Name |Model Type |Model Version |Version Description |Description |
+|---|---|---|---|---|---|
+|ByteDance |bytedance\-seed\-1.6 |Vision conversation model |250615 |New release |New multimodal deep thinking model, enhanced Front\-End Coding Capability: able to generate visually appealing and high\-quality web pages based on text or multimodal descriptions. Deep thinking is enabled by default, and can be turned off. |
+|ByteDance |bytedance\-seed\-1.6\-flash |Vision conversation model |250615 |New release |The most powerful small\-size multimodal deep thinking model, supports text and visual understanding. Despite such excellent latency, the flash model still possesses powerful visual understanding abilities. with deep thinking enabled by default and can be turned off. Extreme Inference Speed: Delivers ultra\-fast response with low TPOT latency. |
+|ByteDance |bytedance\-seedance\-1\-0\-pro |Video generation model |250528 |New release |Seedance 1.0 pro features unique multi\-lens narrative capabilities, and excels in all dimensions. It has made breakthroughs in semantic understanding and command compliance, capable of generating 1080P high\-definition videos with smooth motion, rich details, diverse styles, and film\-level aesthetic appeal. |
+
+
+<span id="432098b2"></span>
+# 202506
+
+
+|Model Provider |Model Name |Model Type |Model Version |Version Description |Description |
+|---|---|---|---|---|---|
+|Bytedance |bytedance\-seedance\-1\-0\-lite\-i2v |Video generation model |250428 |New release |Seedance 1.0 is the latest video generation model from ByteDance's large model team. The Seedance 1.0 lite model, a smaller parameter version, delivers excellent video generation quality while significantly increasing generation speed, making it a cost\-effective choice balancing performance and efficiency. |
+|Bytedance |bytedance\-seedance\-1\-0\-lite\-t2v |Video generation model |250428 |New release |Seedance 1.0 is the latest video generation model from ByteDance's large model team. The Seedance 1.0 lite model, a smaller parameter version, delivers excellent video generation quality while significantly increasing generation speed, making it a cost\-effective choice balancing performance and efficiency. |
+|Bytedance |bytedance\-seedream\-3.0\-t2i |Image generation model |250415 |New release |Seedream 3.0 is a bilingual (Chinese and English) text\-to\-image model developed by ByteDance's large model team, supporting native high\-resolution image generation. Seedream 3.0 offers significant improvements: native 2K resolution output, faster response times, more accurate small text generation, enhanced text layout, strong instruction following, improved aesthetics and structure, and better fidelity and detail. It leads in multiple evaluations and can be applied to more complex and diverse image generation scenarios. |
+|Deepseek |deepseek\-r1 |Conversation model |250528 |New release |DeepSeek\-R1 is a large\-scale reasoning model developed by DeepSeek. Utilizing reinforcement learning extensively during post\-training, DeepSeek\-R1 significantly improves reasoning ability with minimal labeled data. Its performance in math, coding, and natural language reasoning tasks rivals OpenAI o1 model. |
+|Bytedance |skylark\-\-vision |Vision conversation model |250515 |New release |Skylark\-vision is a multimodal large language model with strong image understanding and reasoning abilities, along with precise instruction following. It excels at extracting image and text information and performing image\-based reasoning, making it suitable for a wider range of complex visual question\-answering tasks. |
+
+
+<span id="a751db1d"></span>
+# 202504
+
+
+|Model Provider |Model Name |Model Type |Model Version |Version Description |Description |
+|---|---|---|---|---|---|
+|BytePlus |skylark\-embedding\-vision |Multimodal embedding model |250328 |New release |Skylark Embedding Vision is a multimodal embedding model for retrieval. It supports both image and text input, with a maximum context length of 8K.<br><br>Significantly improved retrieval performance. The model leverages the more powerful Skylark Pro large language model base, providing enhanced language understanding. |
+|BytePlus |skylark\-pro |Conversation model |250415 |New release | |
+
+
+<span id="7571b7ed"></span>
+# 202503
+
+
+|Model Provider |Model Name |Model Type |Model Version |Version Description |Description |
+|---|---|---|---|---|---|
+|DeepSeek |Deepseek\-v3 |Conversation model |250324 |New release |The latest version 250324 of DeepSeek\-V3 has greatly improved the inference performance and provided a smoother experience. |
+
+
+<span id="83778af0"></span>
+# 202502
+
+
+|Model Provider |Model Name |Model Type |Model Version |Version Description |Description |
+|---|---|---|---|---|---|
+|BytePlus |Skylark\-pro |Conversation model |250215 |New release |Skylark\-pro is a professional version of a large model launched by BytePlus. It has outstanding capabilities and can provide high\-quality answers in a wide range of application scenarios such as reference questions and answers, summary summarization, and creation. It is a highly cost\-effective model with both high quality and low cost. For detailed instructions, see [Foundation models](https://ai.byteplus.com/ark/region:ap-southeast-1/model?vendor=byteplus&view=VENDOR_VIEW.). |
+|BytePlus |Skylark\-lite |Conversation model |250215 |New release |Skylark\-lite has the ultimate response speed, better cost\-effectiveness, and provides customers with more flexible choices in different scenarios. It supports reasoning of 128k context windows. For the calling guide, please refer to [Foundation models](https://ai.byteplus.com/ark/region:ap-southeast-1/model?vendor=byteplus&view=VENDOR_VIEW.). |
+|DeepSeek |Deepseek\-r1 |Conversation model |250120 |New release |An open source language model launched by DeepSeek. DeepSeek\-R1 uses reinforcement learning technology on a large scale in the post\-training stage, and its performance is comparable to the official version of OpenAI o1 in tasks such as mathematics, code, and natural language reasoning. |
+|DeepSeek |Deepseek\-v3 |Conversation model |241226 |New release |DeepSeek\-V3, a Mixture\-of\-Experts (MoE) model, surpasses open\-source models and rivals top closed\-source models like GPT\-4 and Claude\-3.5 on key benchmarks. |
+
+
+&nbsp;
+
+
+

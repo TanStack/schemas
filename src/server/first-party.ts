@@ -99,12 +99,13 @@ export function isOwnRow(
 ): boolean {
   if (!provider?.declared) return false
   if (maker !== null && !makerNamesProvider(maker, provider.names)) return false
+  if (maker === null && makerSource?.path === 'third-party') return false
   return !provider.hostsOthers || makerSource !== undefined
 }
 
 /**
  * Evidence first: a served link to another provider's row, or a `maker`
- * naming someone else, is `false`. Then only the declared maker's own row
+ * naming someone else (or a source that says third-party), is `false`. Then only the declared maker's own row
  * (`isOwnRow`) can be `true`: from other rows' links ending here, from its
  * maker source on a maker that hosts others, or from the declaration.
  * Otherwise null: a host's row that others link to is not the maker's.
@@ -119,11 +120,13 @@ export function firstParty(
     input.sameAsProvider !== input.providerId
   )
     return { value: false, source: { decidedBy: 'same-as' } }
+  // `third-party`: the host says another company makes it and names none.
   if (
-    input.maker !== null &&
     provider &&
     input.makerSource &&
-    !makerNamesProvider(input.maker, provider.names)
+    (input.maker === null
+      ? input.makerSource.path === 'third-party'
+      : !makerNamesProvider(input.maker, provider.names))
   )
     return {
       value: false,

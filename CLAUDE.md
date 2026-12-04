@@ -239,8 +239,12 @@ ones).
   `openWeights` + `weightsUrl` are null unless the provider states them.
   `models.maker` (#710) is the maker's name as the host's own source
   writes it, never an id prefix; `factSources.maker.path: 'unstated'` is
-  a source that lists the id and names none; an unlisted id gets no
-  entry. A stored row's first `releasedAt`, `providerMetadata` or `maker`
+  a source that lists the id and names none; `path: 'third-party'` is a
+  source that says another company makes it and names none (Mistral's
+  record tag; `firstParty` false); an unlisted id gets no entry. BytePlus
+  reads its model list, then its two release announcement pages
+  (`BYTEPLUS_RELEASE_URLS`). Groq model pages fill `openWeights`
+  (`groqPageOpenWeights`). A stored row's first `releasedAt`, `providerMetadata` or `maker`
   is written with no `model.updated`. Migration `0014` is a drizzle custom
   migration that converted the stored lists. A fact the provider's docs do not state can
   still come from a live API check, derivation `probe-verified`, dated
@@ -301,7 +305,8 @@ ones).
   `isOwnRow` in `src/server/first-party.ts`) leads to one root and that
   root is a maker's own row, else no link. `factSources.sameAs` is then
   `{ derivation: 'name-inferred', key, candidates }`
-  (`models.same_as_inference`). `models.root_model_id` is the chain's end
+  (`models.same_as_inference`). A row whose id is in its host's own
+  namespace (`openrouter/auto`, #746) is never linked by name. `models.root_model_id` is the chain's end
   when it is more than one hop away (served as `sameAsRoot`); a loop drops
   the link. `firstParty` is derived on read (`src/server/first-party.ts`)
   from `ProviderConfig.makesOwnModels` (mirrored to

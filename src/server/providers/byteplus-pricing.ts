@@ -52,7 +52,7 @@ import {
 } from './model-facts.ts'
 import type { DocsRun } from './model-facts.ts'
 import { fetchByteplusDoc } from './byteplus-docs.ts'
-import { sha256Text } from './types.ts'
+import { fetchText, sha256Text } from './types.ts'
 import type { ModelInfo } from './types.ts'
 
 export const BYTEPLUS_PRICING_URL =
@@ -699,6 +699,76 @@ export function parseByteplusMakers(doc: ByteplusDoc): {
   }
   assertParsed(out, 'byteplus model list (providers)')
   return { makers: out, named }
+}
+
+/**
+ * The release announcements, newest first: a "Provider" (2025: "Model
+ * Provider") column beside each released model. They name ids the model
+ * list has dropped (`glm-4-7-251222`, `deepseek-v3-2-251201`).
+ */
+export const BYTEPLUS_RELEASE_URLS = [
+  'https://docs.byteplus.com/docs/en/modelark/model-release-announcement.md',
+  'https://docs.byteplus.com/docs/en/modelark/model-release-announcement-2025.md',
+]
+
+/**
+ * Model id → the provider a release table names beside it (issue #710),
+ * as written ("Z.ai", "Open AI", "Bytedance"). The id is the "Model ID" or
+ * "Model Name" cell; an older table splits it into "Model Name" and
+ * "Model Version" (`GPT-OSS-120B` + `250805`), joined with a hyphen. Ids
+ * are lowercased with dots as hyphens, the way Ark writes them. A cell
+ * that is not an id that way is skipped. One id given two providers
+ * throws, as does a provider table with no model column or a page that
+ * names no id.
+ */
+export function parseByteplusReleaseMakers(
+  markdown: string,
+): Map<string, string> {
+  const out = new Map<string, string>()
+  let header: Array<string> | null = null
+  for (const line of markdown.replace(/\\/g, '').split('\n')) {
+    if (!line.startsWith('|')) {
+      header = null
+      continue
+    }
+    const cells = line
+      .slice(1)
+      .split('|')
+      .map((cell) => cell.replace(/\*\*/g, '').trim())
+    if (cells.every((cell) => /^-*$/.test(cell))) continue
+    const keys = cells.map((cell) => cell.toLowerCase())
+    const providerAt = keys.findIndex((key) => /^(model )?provider$/.test(key))
+    if (providerAt >= 0) {
+      header = keys
+      continue
+    }
+    if (!header) continue
+    const at = (name: RegExp) =>
+      header?.findIndex((key) => name.test(key)) ?? -1
+    const nameAt = at(/^model (id|name)$/)
+    if (nameAt < 0) {
+      throw new Error(
+        'byteplus model releases: provider table has no model column',
+      )
+    }
+    const maker = cells[at(/^(model )?provider$/)] ?? ''
+    const name = cells[nameAt] ?? ''
+    const version = cells[at(/^model version$/)] ?? ''
+    if (maker === '' || name === '') continue
+    const id = (version === '' ? name : `${name}-${version}`)
+      .toLowerCase()
+      .replace(/\./g, '-')
+    if (!/^[a-z0-9]+(?:-[a-z0-9]+)+$/.test(id)) continue
+    const prior = out.get(id)
+    if (prior === undefined) out.set(id, maker)
+    else if (prior.toLowerCase() !== maker.toLowerCase()) {
+      throw new Error(
+        `byteplus model releases: ${id} has providers ${prior} and ${maker}`,
+      )
+    }
+  }
+  assertParsed(out, 'byteplus model releases')
+  return out
 }
 
 /**
@@ -1583,10 +1653,12 @@ async function modelListContent(): Promise<string | null> {
 }
 
 /**
- * Maker lookup by catalog id (issue #710): the model list's Provider cell;
- * a stated silence (`unstated`) for an id the list names with no Provider
- * (Seedance, Seedream); nothing at all for an id the list does not name.
- * A list that fails to load or parse keeps the stored maker.
+ * Maker lookup by catalog id (issue #710): the model list's Provider cell,
+ * else the Provider a release announcement names beside the id; a stated
+ * silence (`unstated`) for an id the list names with no Provider and no
+ * release names; nothing at all for an id none of them names. A page that
+ * fails to load or parse keeps the stored maker of every id the pages
+ * that did load leave unnamed.
  */
 export async function byteplusModelMakers(
   run: DocsRun,
@@ -1594,40 +1666,65 @@ export async function byteplusModelMakers(
 ): Promise<
   (rawId: string) => Pick<ModelInfo, 'maker' | 'factSources' | 'absent'>
 > {
-  const list = await tryDocs(run, BYTEPLUS_MODEL_LIST_URL, (cached) =>
-    // `#makers` keeps this shape off byteplusServerTools' entry for the
-    // same page: sharing one key crashed every cached poll (2026-11-21).
-    cached(kv, `${BYTEPLUS_MODEL_LIST_URL}#makers`, async () => {
-      const content = pricingContent(
-        await fetchByteplusDoc(BYTEPLUS_MODEL_LIST_URL),
-        'byteplus model list',
-      )
-      const { makers, named } = parseByteplusMakers(
-        JSON.parse(content) as ByteplusDoc,
-      )
-      return {
-        makers: Object.fromEntries(makers),
-        named: [...named],
-        hash: await sha256Text(content),
-      }
-    }),
-  )
-  return (rawId) => {
-    if (!list) return unavailable('maker')
-    const maker = list.makers[rawId] ?? null
-    // Absent from every table is not a statement about this id.
-    if (maker === null && !list.named.includes(rawId)) return {}
-    return {
-      maker,
-      factSources: {
-        maker: {
-          derivation: 'docs-derived',
-          sourceUrl: BYTEPLUS_MODEL_LIST_URL,
-          sourceHash: list.hash,
-          path: maker === null ? 'unstated' : 'Provider',
-        },
+  const [list, ...releases] = await Promise.all([
+    tryDocs(run, BYTEPLUS_MODEL_LIST_URL, (cached) =>
+      // `#makers` keeps this shape off byteplusServerTools' entry for the
+      // same page: sharing one key crashed every cached poll (2026-11-21).
+      cached(kv, `${BYTEPLUS_MODEL_LIST_URL}#makers`, async () => {
+        const content = pricingContent(
+          await fetchByteplusDoc(BYTEPLUS_MODEL_LIST_URL),
+          'byteplus model list',
+        )
+        const { makers, named } = parseByteplusMakers(
+          JSON.parse(content) as ByteplusDoc,
+        )
+        return {
+          makers: Object.fromEntries(makers),
+          named: [...named],
+          hash: await sha256Text(content),
+        }
+      }),
+    ),
+    ...BYTEPLUS_RELEASE_URLS.map((url) =>
+      tryDocs(run, url, (cached) =>
+        cached(kv, `${url}#makers`, async () => {
+          const markdown = await fetchText(url)
+          return {
+            makers: Object.fromEntries(parseByteplusReleaseMakers(markdown)),
+            hash: await sha256Text(markdown),
+          }
+        }),
+      ),
+    ),
+  ])
+  const stated = (
+    maker: string | null,
+    sourceUrl: string,
+    sourceHash: string,
+  ): Pick<ModelInfo, 'maker' | 'factSources'> => ({
+    maker,
+    factSources: {
+      maker: {
+        derivation: 'docs-derived',
+        sourceUrl,
+        sourceHash,
+        path: maker === null ? 'unstated' : 'Provider',
       },
+    },
+  })
+  return (rawId) => {
+    const listed = list?.makers[rawId]
+    if (list && listed)
+      return stated(listed, BYTEPLUS_MODEL_LIST_URL, list.hash)
+    for (const [at, page] of releases.entries()) {
+      const maker = page?.makers[rawId]
+      const url = BYTEPLUS_RELEASE_URLS[at]
+      if (page && maker && url) return stated(maker, url, page.hash)
     }
+    if (!list || releases.some((page) => !page)) return unavailable('maker')
+    // Absent from every table is not a statement about this id.
+    if (!list.named.includes(rawId)) return {}
+    return stated(null, BYTEPLUS_MODEL_LIST_URL, list.hash)
   }
 }
 

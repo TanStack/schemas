@@ -23,6 +23,13 @@ value. A stated OpenRouter variant (`:batch`) links to its base model with
 `variant` in the evidence. Needs D1 migration `0021`: migrate first, then
 deploy.
 
+**Added (0.1.x):** `factSources.maker.path` gains `third-party` (#710):
+`maker` is null, the host says another company makes the model and does
+not name it, and `firstParty` is `false` (Mistral `zai-glm-5-4`). BytePlus
+rows its model list dropped take `maker` from the release announcements
+(`gpt-oss-120b-250805` is `Open AI`, as written), and Groq `gpt-oss` rows
+gain `openWeights: true` from their model pages. No migration.
+
 **Added (0.1.x):** model rows gain `maker` (#710), the model's maker as
 its provider names it, and `factSources` gains `maker`. Gemma rows on
 Gemini gain `openWeights` and `weightsUrl` from the Gemma 4 card. Needs D1

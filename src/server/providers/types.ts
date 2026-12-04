@@ -296,8 +296,9 @@ export interface ModelFactSources {
   aliases?: FactSource
   /**
    * Where `maker` was read. With `maker` null, `path: 'unstated'`: the
-   * host's source lists this id and names no maker. An id the source does
-   * not list gets no entry.
+   * host's source lists this id and names no maker; `path: 'third-party'`:
+   * the source says another company makes it and does not name it. An id
+   * the source does not list gets no entry.
    */
   maker?: FactSource
 }

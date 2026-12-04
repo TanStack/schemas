@@ -193,14 +193,23 @@ It is never read from an id's shape.
   model name.
 - `maker` (`string | null`): the maker as the host names it (#710).
   `null` with a `factSources.maker` of `path: "unstated"` when the host's
-  page lists the model and names no maker; `null` with no
-  `factSources.maker` when the page does not list the model (or no maker
-  source is read for that provider). Sources: Groq `owned_by` on
+  page lists the model and names no maker; `null` with
+  `path: "third-party"` when the page says another company makes it and
+  does not name that company (`firstParty` is then `false`); `null` with
+  no `factSources.maker` when the page does not list the model (or no
+  maker source is read for that provider). Sources: Groq `owned_by` on
   `GET /openai/v1/models`; BytePlus the Provider column of the
-  [model list](https://docs.byteplus.com/en/docs/ModelArk/1330310);
-  Mistral an overview Summary that opens "A third-party ... model from
-  Z.ai" ([models](https://docs.mistral.ai/models)), copied onto the
-  listing's alias group; Gemini the Authors line of the
+  [model list](https://docs.byteplus.com/en/docs/ModelArk/1330310), else
+  of its release announcements
+  ([2026](https://docs.byteplus.com/docs/en/modelark/model-release-announcement.md),
+  [2025](https://docs.byteplus.com/docs/en/modelark/model-release-announcement-2025.md)),
+  where an older table's Model Name and Model Version are joined into the
+  id (`GPT-OSS-120B` + `250805`); Mistral an overview Summary that opens
+  "A third-party ... model from Z.ai"
+  ([models](https://docs.mistral.ai/models)), copied onto the listing's
+  alias group, and the record's `third-party` tag when the Summary names
+  no one; Groq model pages that call the model open-weight fill
+  `openWeights` (no `weightsUrl`); Gemini the Authors line of the
   [Gemma 4 card](https://ai.google.dev/gemma/docs/core/model_card_4), which
   also fills `openWeights` and `weightsUrl` for the sizes it binds. Never
   read from an id prefix and never copied from another provider; resolving
