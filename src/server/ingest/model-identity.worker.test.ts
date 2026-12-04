@@ -646,6 +646,27 @@ describe('name-inferred links and chain roots (#719)', () => {
     ).toHaveLength(1)
   })
 
+  it("keeps a row in its host's own namespace out of the name tier (#746)", async () => {
+    const d = deps()
+    await pollProviderModels(
+      d,
+      stub('identity-auto-maker', [{ rawId: 'auto' }], maker),
+    )
+    await pollFixture(d, openrouterProvider, [{ rawId: 'openrouter/auto' }])
+    // The control: a bare `auto` at a host with no namespace still links.
+    await pollProviderModels(d, stub('identity-auto-host', [{ rawId: 'auto' }]))
+    await reconcileSameAs(d.db, NOW)
+
+    expect(await row(d, 'openrouter', 'openrouter/auto')).toMatchObject({
+      upstreamProvider: null,
+      sameAsModelId: null,
+      sameAsInference: null,
+    })
+    expect(await row(d, 'identity-auto-host', 'auto')).toMatchObject({
+      sameAsModelId: modelDbId('identity-auto-maker', 'auto'),
+    })
+  })
+
   it('never falls through to the name tier when stated evidence resolves to nothing', async () => {
     const d = deps()
     await pollProviderModels(
