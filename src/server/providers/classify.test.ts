@@ -257,6 +257,16 @@ describe('elevenlabs classify', () => {
       }),
     ).toBe('audio')
     expect(
+      elevenlabsProvider.classify('/v1/voice-changer/{voice_id}', {
+        tags: ['voice-changer'],
+      }),
+    ).toBe('audio')
+    expect(
+      elevenlabsProvider.classify('/v1/speech-to-speech/{voice_id}', {
+        tags: ['speech-to-speech'],
+      }),
+    ).toBe('audio')
+    expect(
       elevenlabsProvider.classify('/v1/voices', { tags: ['voices'] }),
     ).toBe('audio')
     expect(

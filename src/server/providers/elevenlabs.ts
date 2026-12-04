@@ -5,8 +5,18 @@
 import type { Activity } from '#/db/schema.ts'
 import { ELEVENLABS_RELEASE_DATES, curatedReleasedAt } from './release-dates.ts'
 import { headerApiKeyConnect } from './connect.ts'
-import { elevenLabsSpeechPricing } from './elevenlabs-pricing.ts'
-import { cachedDocs } from './model-facts.ts'
+import {
+  ELEVENLABS_ISOLATOR_ID,
+  ELEVENLABS_PRICING_URL,
+  elevenLabsModelPricing,
+} from './elevenlabs-pricing.ts'
+import {
+  cachedDocs,
+  docsReport,
+  docsRun,
+  tryDocs,
+  unavailable,
+} from './model-facts.ts'
 import { fetchJson, fetchText, sha256Text, skippedResult } from './types.ts'
 import type {
   ListModelsResult,
@@ -42,6 +52,9 @@ const ELEVENLABS_AUDIO_TAGS = new Set([
   'dubbing',
   'music-generation',
   'music',
+  // The speech-to-speech route was renamed. The old tag stays so a spec
+  // that still publishes it is not dropped.
+  'voice-changer',
 ])
 
 function classify(_path: string, op: OpenApiOperation): Activity | null {
@@ -127,6 +140,42 @@ export function elevenlabsEnumModels(spec: OpenApiDocument): Array<EnumModel> {
   })
 }
 
+const ELEVENLABS_STT_ENDPOINT = 'v1/speech-to-text'
+
+/**
+ * Scribe ids the speech-to-text body names as examples. `GET /v1/models`
+ * does not list them, and the field is not an enum. Throws when the
+ * examples name no scribe id, so a moved list cannot drop the rows quietly.
+ */
+export function elevenlabsSpeechToTextModels(
+  spec: OpenApiDocument,
+): Array<string> {
+  const op = spec.paths?.[`/${ELEVENLABS_STT_ENDPOINT}`]?.post as
+    | { requestBody?: { content?: Record<string, { schema?: unknown }> } }
+    | undefined
+  const body = deref(
+    spec,
+    op?.requestBody?.content?.['multipart/form-data']?.schema,
+  )
+  const properties = (body.properties ?? {}) as Record<string, unknown>
+  const modelId = deref(spec, properties.model_id)
+  const values = Array.isArray(modelId.examples) ? modelId.examples : []
+  const ids = [
+    ...new Set(
+      values.filter(
+        (value): value is string =>
+          typeof value === 'string' && value.startsWith('scribe_'),
+      ),
+    ),
+  ]
+  if (ids.length === 0) {
+    throw new Error(
+      `elevenlabs spec: no scribe model examples on ${ELEVENLABS_STT_ENDPOINT}`,
+    )
+  }
+  return ids
+}
+
 async function listModels(
   env: ProviderSecrets,
   kv?: KVNamespace,
@@ -141,13 +190,28 @@ async function listModels(
   const body = (await fetchJson(ELEVENLABS_MODELS_URL, {
     headers: { 'xi-api-key': key },
   })) as Array<ElevenLabsModel>
-  const enumModels = await cachedDocs(kv, ELEVENLABS_OPENAPI_URL, async () =>
-    elevenlabsEnumModels(
-      JSON.parse(await fetchText(ELEVENLABS_OPENAPI_URL)) as OpenApiDocument,
-    ),
+  // Own cache key: the value is the enum rows plus the scribe examples.
+  // The unhashed OpenAPI key still holds the older enum-only array.
+  const catalog = await cachedDocs(
+    kv,
+    `${ELEVENLABS_OPENAPI_URL}#catalog-models`,
+    async () => {
+      const spec = JSON.parse(
+        await fetchText(ELEVENLABS_OPENAPI_URL),
+      ) as OpenApiDocument
+      return {
+        enumModels: elevenlabsEnumModels(spec),
+        sttModels: elevenlabsSpeechToTextModels(spec),
+      }
+    },
   )
   const speechIds = new Set(body.map((m) => m.model_id))
-  const speechPrice = await elevenLabsSpeechPricing(kv)
+  const docs = docsRun()
+  const priceOf = await tryDocs(docs, ELEVENLABS_PRICING_URL, (cached) =>
+    elevenLabsModelPricing(kv, cached),
+  )
+  const priced = (rawId: string) =>
+    priceOf ? priceOf(rawId) : unavailable('pricing')
   const speech: Array<ModelInfo> = body.map((m) => ({
     rawId: m.model_id,
     displayName: m.name ?? null,
@@ -159,11 +223,10 @@ async function listModels(
       canDoVoiceConversion: m.can_do_voice_conversion,
       languages: m.languages?.map((l) => l.language_id),
     },
-    // Speech-to-speech-only rows are not the Text to Speech product.
-    ...(m.can_do_text_to_speech === false ? {} : speechPrice(m.model_id)),
+    ...priced(m.model_id),
   }))
   // A speech id that also sits in an enum keeps its speech row.
-  const extra: Array<ModelInfo> = enumModels
+  const extra: Array<ModelInfo> = catalog.enumModels
     .filter((m) => !speechIds.has(m.rawId))
     .map((m) => ({
       rawId: m.rawId,
@@ -172,8 +235,38 @@ async function listModels(
       releasedAt: curatedReleasedAt(ELEVENLABS_RELEASE_DATES, m.rawId),
       schemaEndpointId: m.schemaEndpointId,
       deprecated: m.deprecated,
+      ...priced(m.rawId),
     }))
-  return { models: [...speech, ...extra] }
+  const listed = new Set([
+    ...speechIds,
+    ...catalog.enumModels.map((model) => model.rawId),
+  ])
+  const stt: Array<ModelInfo> = catalog.sttModels
+    .filter((rawId) => !listed.has(rawId))
+    .map((rawId) => ({
+      rawId,
+      displayName: null,
+      activity: 'audio',
+      releasedAt: curatedReleasedAt(ELEVENLABS_RELEASE_DATES, rawId),
+      schemaEndpointId: ELEVENLABS_STT_ENDPOINT,
+      ...priced(rawId),
+    }))
+  // Voice Isolator has no model id. The row exists so estimate has a card.
+  const isolator: Array<ModelInfo> = speechIds.has(ELEVENLABS_ISOLATOR_ID)
+    ? []
+    : [
+        {
+          rawId: ELEVENLABS_ISOLATOR_ID,
+          displayName: 'Voice Isolator',
+          activity: 'audio',
+          schemaEndpointId: 'v1/audio-isolation',
+          ...priced(ELEVENLABS_ISOLATOR_ID),
+        },
+      ]
+  return {
+    models: [...speech, ...extra, ...stt, ...isolator],
+    docsFailures: docsReport(docs),
+  }
 }
 
 export const elevenlabsProvider: ProviderConfig = {
@@ -187,5 +280,16 @@ export const elevenlabsProvider: ProviderConfig = {
   fetchSpec,
   listModels,
   classify,
-  generationEndpointId: () => 'v1/text-to-speech/{voice_id}',
+  generationEndpointId: ({ rawId }) => {
+    if (rawId.startsWith('scribe_')) return ELEVENLABS_STT_ENDPOINT
+    if (
+      rawId === 'eleven_multilingual_sts_v2' ||
+      rawId === 'eleven_english_sts_v2'
+    ) {
+      // Live spec path. The old `/v1/speech-to-speech/{voice_id}` is gone.
+      return 'v1/voice-changer/{voice_id}'
+    }
+    if (rawId === ELEVENLABS_ISOLATOR_ID) return 'v1/audio-isolation'
+    return 'v1/text-to-speech/{voice_id}'
+  },
 }
