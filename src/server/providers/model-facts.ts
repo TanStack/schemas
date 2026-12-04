@@ -313,7 +313,9 @@ export const DOCS_TTL_SECONDS = 6 * 60 * 60
 // to the sibling record with that id (#783). A model page that never
 // embeds the successor no longer throws. A v52 entry was parsed before
 // that lookup, and a failed model-page load was not cached.
-const DOCS_CACHE_VERSION = 'v53'
+// v54: the Mistral overview's maker entry gained `thirdParty` (#710); a
+// v53 entry has none and `mistralMakerFacts` reads it.
+const DOCS_CACHE_VERSION = 'v54'
 
 /** Fresh-window key for one parsed docs page. Shared with the stale copy. */
 export function docsCacheKey(url: string): string {

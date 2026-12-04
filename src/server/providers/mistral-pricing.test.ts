@@ -1328,6 +1328,7 @@ function catalogModel(
       },
     ],
     isFree: false,
+    thirdParty: false,
     ...overrides,
   } as MistralCatalogModel
 }
@@ -1384,6 +1385,70 @@ describe('mistral catalog records', () => {
         catalogHtml([catalogModel({ shortDescription: null })]),
       )[0]?.shortDescription,
     ).toBe('')
+  })
+
+  it('marks a third-party record whose Summary names no maker (GLM-5.4, 2026-12-04)', () => {
+    const { makers, named, thirdParty } = parseMistralMakers(
+      catalogHtml([
+        catalogModel({
+          slug: 'zai-glm-5-4',
+          modelIds: ['zai-glm-5-4'],
+          shortDescription: null,
+          tags: ['third-party'],
+        }),
+        catalogModel({
+          slug: 'zai-glm-5-3',
+          modelIds: ['zai-glm-5-3'],
+          shortDescription: 'A third-party model from Z.ai.',
+          tags: ['third-party'],
+        }),
+        catalogModel({ tags: [] }),
+      ]),
+    )
+    expect([...thirdParty]).toEqual(['zai-glm-5-4'])
+    expect(named.has('zai-glm-5-4')).toBe(true)
+    expect(makers.has('zai-glm-5-4')).toBe(false)
+    expect(makers.get('zai-glm-5-3')).toBe('Z.ai')
+  })
+
+  it('reads the cached meter the payload names by direction (2026-12-01)', () => {
+    const cached = (label: string, direction = 'inputCached') =>
+      mistralCatalogPrice(
+        parseMistralCatalog(
+          catalogHtml([
+            catalogModel({
+              pricing: [
+                {
+                  direction: 'input',
+                  label: 'Input',
+                  unit: '/M Tokens',
+                  priceUsd: 1.4,
+                },
+                { direction, label, unit: '/M Tokens', priceUsd: 0.14 },
+                {
+                  direction: 'output',
+                  label: 'Output',
+                  unit: '/M Tokens',
+                  priceUsd: 4.4,
+                },
+              ],
+            }),
+          ]),
+        )[0] as MistralCatalogModel,
+      )
+    const card = {
+      kind: 'tokens',
+      rates: {
+        input_tokens: 1.4 / 1e6,
+        cache_read_tokens: 0.14 / 1e6,
+        output_tokens: 4.4 / 1e6,
+      },
+    }
+    expect(cached('Cached input')).toEqual(card)
+    expect(cached('Cached')).toEqual(card)
+    expect(() => cached('Input')).toThrow(/disagrees with inputCached/)
+    expect(() => cached('Cached', 'input')).toThrow(/unknown label/)
+    expect(() => cached('Cached input', 'outputCached')).toThrow(/pricing row/)
   })
 
   it('reads modalities, a token card, and a unit written inside the label', () => {

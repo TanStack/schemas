@@ -167,21 +167,27 @@ const MISTRAL_MAKERS_KEY = `${MISTRAL_DEPRECATIONS_URL}#makers`
  * The maker an overview Summary names for this id. `unstated` only when
  * the overview's API name column lists the id, or a mutual listing alias
  * of it, and no Summary in that group names a maker (Mistral's own
- * models). An alias of a third-party row is left for
- * `copyMistralAliasFacts`. An id the overview never lists gets nothing:
- * absence from the table is not a statement.
+ * models). `third-party` when the record is tagged third-party and names
+ * no maker: not Mistral's own, maker unnamed. An alias of a third-party
+ * row is left for `copyMistralAliasFacts`. An id the overview never lists
+ * gets nothing: absence from the table is not a statement.
  */
 export function mistralMakerFacts(
   rawId: string,
-  makers: { byId: Record<string, string>; named: Array<string>; hash: string },
+  makers: {
+    byId: Record<string, string>
+    named: Array<string>
+    thirdParty: Array<string>
+    hash: string
+  },
   mutualAliases: ReadonlyArray<string> = [],
 ): Partial<ModelInfo> {
   const maker = makers.byId[rawId] ?? null
+  const elsewhere = (id: string) =>
+    id in makers.byId || makers.thirdParty.includes(id)
   if (maker === null && !makers.named.includes(rawId)) {
     const listed = mutualAliases.filter((id) => makers.named.includes(id))
-    if (listed.length === 0 || listed.some((id) => id in makers.byId)) {
-      return {}
-    }
+    if (listed.length === 0 || listed.some(elsewhere)) return {}
   }
   return {
     maker,
@@ -190,7 +196,12 @@ export function mistralMakerFacts(
         derivation: 'docs-derived',
         sourceUrl: MISTRAL_DEPRECATIONS_URL,
         sourceHash: makers.hash,
-        path: maker === null ? 'unstated' : 'Summary',
+        path:
+          maker !== null
+            ? 'Summary'
+            : makers.thirdParty.includes(rawId)
+              ? 'third-party'
+              : 'unstated',
       },
     },
   }
@@ -280,10 +291,15 @@ export const provider: ProviderConfig = {
       tryDocs(docs, MISTRAL_MAKERS_KEY, (cached) =>
         cached(kv, MISTRAL_MAKERS_KEY, async () => {
           const markdown = await fetchText(MISTRAL_DEPRECATIONS_URL)
-          const { makers: byId, named } = parseMistralMakers(markdown)
+          const {
+            makers: byId,
+            named,
+            thirdParty,
+          } = parseMistralMakers(markdown)
           return {
             byId: Object.fromEntries(byId),
             named: [...named],
+            thirdParty: [...thirdParty],
             hash: await sha256Text(markdown),
           }
         }),

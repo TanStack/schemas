@@ -9,8 +9,13 @@ import {
   classifyOpenAiCompat,
   listOpenAiCompatibleModels,
 } from '../openai-compat.ts'
-import { GROQ_PRICING_URL, groqModelPricing } from '../groq-pricing.ts'
+import {
+  GROQ_PRICING_URL,
+  groqModelPageUrl,
+  groqModelPricing,
+} from '../groq-pricing.ts'
 import { docsReport, docsRun, tryDocs, unavailable } from '../model-facts.ts'
+import type { DocsRun } from '../model-facts.ts'
 import {
   GROQ_DEPRECATIONS_URL,
   loadDeprecations,
@@ -23,7 +28,7 @@ import {
 } from '../reasoning-config.ts'
 import { groqModelServerTools } from '../server-tools.ts'
 import { groqGenerationEndpointId, groqModelActivity } from '../model-meta.ts'
-import { fetchText, parseGzippedOpenApi } from '../types.ts'
+import { fetchText, parseGzippedOpenApi, sha256Text } from '../types.ts'
 import { bearerConnect } from '../connect.ts'
 import { namespacedUpstreamIdentity } from '../upstream-model.ts'
 import type {
@@ -83,6 +88,59 @@ export function groqMakerFacts(
   }
 }
 
+/**
+ * A model page that calls the model open-weight (issue #710): "OpenAI's
+ * flagship open-weight MoE model", "first open weight reasoning model".
+ * The phrase and "model" must share a sentence. No such sentence states
+ * nothing; a page never states closed weights.
+ */
+// ponytail: phrase match, not a parse. If a page ever says "unlike
+// open-weight models", read only the paragraph under the maker line.
+export function groqPageOpenWeights(markdown: string): true | null {
+  return /\bopen[- ]weights?\b[^.\n]*\bmodel\b/i.test(markdown) ? true : null
+}
+
+/** `openWeights` per listed id, from its own model page. */
+async function groqOpenWeights(
+  kv: KVNamespace | undefined,
+  run: DocsRun,
+  rawIds: Array<string>,
+): Promise<(rawId: string) => Partial<ModelInfo>> {
+  const pages = new Map(
+    await Promise.all(
+      rawIds.map(async (id) => {
+        const url = groqModelPageUrl(id)
+        const page = await tryDocs(run, `${url}#open-weights`, (cached) =>
+          cached(kv, `${url}#open-weights`, async () => {
+            const body = await fetchText(url)
+            return {
+              openWeights: groqPageOpenWeights(body),
+              hash: await sha256Text(body),
+            }
+          }),
+        )
+        return [id, { url, page }] as const
+      }),
+    ),
+  )
+  return (rawId) => {
+    const entry = pages.get(rawId)
+    if (!entry?.page) return unavailable('openWeights')
+    if (!entry.page.openWeights) return {}
+    return {
+      openWeights: true,
+      factSources: {
+        openWeights: {
+          derivation: 'docs-derived',
+          sourceUrl: entry.url,
+          sourceHash: entry.page.hash,
+          path: 'open-weight model',
+        },
+      },
+    }
+  }
+}
+
 async function listModels(
   env: ProviderSecrets,
   kv?: KVNamespace,
@@ -98,7 +156,7 @@ async function listModels(
   if (listed.models.length === 0) return listed
   const docs = docsRun()
   // Pricing reads several docs pages; one failing keeps the stored cards.
-  const [pricing, reasoning, tools] = await Promise.all([
+  const [pricing, reasoning, tools, weights] = await Promise.all([
     tryDocs(docs, GROQ_PRICING_URL, (cached) => groqModelPricing(kv, cached)),
     groqModelReasoning(
       kv,
@@ -106,6 +164,11 @@ async function listModels(
       listed.models.map((model) => model.rawId),
     ),
     groqModelServerTools(kv, docs),
+    groqOpenWeights(
+      kv,
+      docs,
+      listed.models.map((model) => model.rawId),
+    ),
   ])
   const deprecations = await loadDeprecations(
     docs,
@@ -121,6 +184,7 @@ async function listModels(
         pricing ? pricing(model.rawId) : unavailable('pricing'),
         reasoning(model.rawId, listsReasoning(model.capabilities)),
         tools(model.rawId),
+        weights(model.rawId),
       ),
     ),
     ...(deprecations ? { deprecations } : {}),

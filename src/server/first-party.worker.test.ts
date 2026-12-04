@@ -40,7 +40,8 @@ const docs = (path: string): FactSource => ({
 
 const makers = {
   byId: { 'zai-glm-5-3': 'Z.ai' },
-  named: ['zai-glm-5-3', 'mistral-large-latest'],
+  named: ['zai-glm-5-3', 'zai-glm-5-4', 'mistral-large-latest'],
+  thirdParty: ['zai-glm-5-4'],
   hash: 'h',
 }
 
@@ -76,6 +77,8 @@ describe('firstParty (#719)', () => {
     ])
     await poll(d, mistral, [
       { rawId: 'zai-glm-5-3', ...mistralMakerFacts('zai-glm-5-3', makers) },
+      // Tagged third-party with an empty Summary: not Mistral's, unnamed.
+      { rawId: 'zai-glm-5-4', ...mistralMakerFacts('zai-glm-5-4', makers) },
       {
         rawId: 'mistral-large-latest',
         ...mistralMakerFacts('mistral-large-latest', makers),
@@ -137,6 +140,13 @@ describe('firstParty (#719)', () => {
       source: { decidedBy: 'provider-declared' },
     })
     expect((await party('mistral', 'zai-glm-5-3')).value).toBe(false)
+    expect(await party('mistral', 'zai-glm-5-4')).toMatchObject({
+      value: false,
+      source: { decidedBy: 'maker', source: { path: 'third-party' } },
+    })
+    expect(
+      (await getModelDetail(d.db, 'mistral', 'zai-glm-5-4'))?.maker,
+    ).toBeNull()
     expect(await party('mistral', 'mistral-large-latest')).toMatchObject({
       value: true,
       source: { decidedBy: 'maker', source: { path: 'unstated' } },

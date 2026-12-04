@@ -12,7 +12,8 @@ const SLUG = /^[a-z0-9-]+$/
 const STATUSES = new Set(['ga', 'publicPreview', 'deprecated', 'retired'])
 
 export interface MistralCatalogPrice {
-  direction: 'input' | 'output'
+  /** `inputCached` is the cached-input meter (the payload's own name, since 2026-12-01). */
+  direction: 'input' | 'inputCached' | 'output'
   label: string
   /** Null when the unit is written inside the label, `Input (/M tokens)`. */
   unit: string | null
@@ -36,6 +37,8 @@ export interface MistralCatalogModel {
   releasedAt: string | null
   pricing: Array<MistralCatalogPrice>
   isFree: boolean
+  /** The record's `tags` include `third-party`: another company's model. */
+  thirdParty: boolean
 }
 
 const REQUIRED = [
@@ -133,7 +136,9 @@ function prices(value: unknown, slug: string): Array<MistralCatalogPrice> {
   return value.map((row) => {
     if (
       !isRecord(row) ||
-      (row.direction !== 'input' && row.direction !== 'output') ||
+      (row.direction !== 'input' &&
+        row.direction !== 'inputCached' &&
+        row.direction !== 'output') ||
       typeof row.label !== 'string' ||
       row.label.length === 0 ||
       (row.unit !== null && typeof row.unit !== 'string') ||
@@ -234,6 +239,9 @@ function readModel(node: Record<string, unknown>): CatalogDraft | null {
     releasedAt: instant(node.releasedAt, slug, 'releasedAt'),
     pricing: prices(node.pricing, slug),
     isFree: node.isFree,
+    thirdParty:
+      'tags' in node &&
+      strings(node.tags, slug, 'tags').includes('third-party'),
   }
 }
 
