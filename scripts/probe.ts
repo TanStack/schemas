@@ -2,11 +2,9 @@
 // provider; writes nothing (no file, no D1). Never prints the key.
 //
 //   pnpm run probe -- <provider> <rawId> [rawId...]   chat probe (#717)
-//   pnpm run probe -- opencode-go                     legacy route records
 //
-// Chat probe: prints what each check would observe, decided or not. The
-// Worker's probe cron is what records observations (probe_observations);
-// nothing here can. Route records: prints whether each still matches.
+// Prints what each check would observe, decided or not. The Worker's probe
+// cron is what records observations (probe_observations); nothing here can.
 import { spawnSync } from 'node:child_process'
 
 import {
@@ -17,41 +15,29 @@ import {
   sendProbe,
 } from '../src/server/providers/probes/chat-completions.ts'
 import type { ChatCompletionsProbe } from '../src/server/providers/probes/chat-completions.ts'
-import { observationMatches } from '../src/server/providers/probes/compare.ts'
 import {
   chatProbeFor,
   chatProbes,
-  probesFor,
 } from '../src/server/providers/probes/index.ts'
-import type { ProbeRecord } from '../src/server/providers/probes/types.ts'
 
 /** Local cap: a dry run never sends more than this many requests. */
 const MAX_DRY_RUN_REQUESTS = 12
-
-const ROUTE_PROBES: Record<string, { origin: string; keyEnv: string }> = {
-  'opencode-go': {
-    origin: 'https://opencode.ai',
-    keyEnv: 'OPENCODE_GO_API_KEY',
-  },
-}
 
 // pnpm 11 passes the `--` through.
 const args = process.argv.slice(2).filter((arg) => arg !== '--')
 const [providerId, ...modelIds] = args
 const chat = providerId ? chatProbeFor(providerId) : null
-const known = [
-  ...Object.keys(ROUTE_PROBES),
-  ...chatProbes.filter((probe) => !probe.gateway).map((p) => p.provider),
-]
-if (!providerId || !known.includes(providerId)) {
+const known = chatProbes
+  .filter((probe) => !probe.gateway)
+  .map((p) => p.provider)
+if (!chat || chat.gateway) {
   console.error(
     `usage: pnpm run probe -- <provider> [rawId...]\nproviders: ${known.join(', ')}`,
   )
   process.exit(1)
 }
 
-if (chat) await dryRunChat(chat, modelIds)
-else await checkRouteRecords()
+await dryRunChat(chat, modelIds)
 
 async function dryRunChat(
   probe: ChatCompletionsProbe,
@@ -92,18 +78,6 @@ async function dryRunChat(
   console.log('dry run: nothing written')
 }
 
-async function checkRouteRecords(): Promise<void> {
-  const config = ROUTE_PROBES[providerId!]!
-  const key = readKey(config.keyEnv)
-  let failed = false
-  for (const record of probesFor(providerId!)) {
-    const mismatch = await runRecord(record, config, key)
-    if (mismatch) failed = true
-    console.log(`${record.id}: ${mismatch ?? 'match'}`)
-  }
-  if (failed) process.exit(1)
-}
-
 function readKey(keyEnv: string): string {
   const fromEnv = process.env[keyEnv]?.trim()
   if (fromEnv) return fromEnv
@@ -129,42 +103,4 @@ function readKey(keyEnv: string): string {
     process.exit(1)
   }
   return value
-}
-
-async function runRecord(
-  record: ProbeRecord,
-  config: { origin: string; keyEnv: string },
-  secret: string,
-): Promise<string | null> {
-  const headers: Record<string, string> = {}
-  for (const [name, value] of Object.entries(record.request.headers)) {
-    headers[name] = value.replaceAll(`$${config.keyEnv}`, secret)
-  }
-  const response = await fetch(`${config.origin}${record.request.path}`, {
-    method: record.request.method,
-    headers,
-    body: JSON.stringify(record.request.body),
-  })
-  const text = await response.text()
-  const payloads = record.expect.sse ? ssePayloads(text) : [parseJson(text)]
-  return observationMatches(record.expect, {
-    status: response.status,
-    payloads: payloads.filter((payload) => payload !== undefined),
-  })
-}
-
-function parseJson(text: string): unknown {
-  try {
-    return JSON.parse(text) as unknown
-  } catch {
-    return undefined
-  }
-}
-
-function ssePayloads(text: string): Array<unknown> {
-  return text
-    .split('\n')
-    .filter((line) => line.startsWith('data:'))
-    .map((line) => parseJson(line.slice('data:'.length).trim()))
-    .filter((payload) => payload !== undefined)
 }

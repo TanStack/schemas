@@ -318,7 +318,11 @@ export const DOCS_TTL_SECONDS = 6 * 60 * 60
 // v55: the dashscope-cn compat scope names the families a third party
 // also supplies (#716). A v54 entry has none, so `siliconflow/deepseek-*`
 // and `vanchin/deepseek-*` would stay unbound for six hours.
-const DOCS_CACHE_VERSION = 'v55'
+// v56: an OpenAI model page with a long-context tier stated as amounts
+// (GPT-6 Cyber, #750) now prices; a v55 entry holds `pricing: null`.
+// v57: a Grok model page keeps its Aliases line (#707). A v56 entry has
+// none, so a multi-agent sample cannot bind through that alias.
+const DOCS_CACHE_VERSION = 'v57'
 
 /** Fresh-window key for one parsed docs page. Shared with the stale copy. */
 export function docsCacheKey(url: string): string {

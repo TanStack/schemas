@@ -4,7 +4,14 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { requestUrl } from '#/lib/text.ts'
 
-import { GROK_FILES_DOC_URL, grokProvider, parseGrokFileTool } from './grok.ts'
+import {
+  GROK_FILES_DOC_URL,
+  GROK_MULTI_AGENT_URL,
+  grokProvider,
+  parseGrokFileTool,
+  parseGrokMultiAgentTools,
+  parseGrokPageAliases,
+} from './grok.ts'
 import {
   OPENAI_MODELS_INDEX_URL,
   OPENAI_MODEL_PAGE,
@@ -130,6 +137,45 @@ describe('server tools from docs (issue #123)', () => {
         files.replace('`attachment_search` [server', '`doc_search` [server'),
       ),
     ).toThrow('no single attachment tool id')
+  })
+
+  it('binds multi-agent sample tool types and ignores the e.g. sentence', () => {
+    const page = [
+      '## Getting started',
+      '',
+      '```python',
+      'model="grok-4.20-multi-agent"',
+      'tools=[{"type": "web_search"}, {"type": "x_search"}]',
+      '```',
+      '',
+      '### Supported models',
+      '',
+      '* `grok-4.20-multi-agent`',
+      '',
+      'e.g., `web_search`, `x_search`, `code_execution`, `collections_search`.',
+    ].join('\n')
+    expect(parseGrokMultiAgentTools(page)).toEqual({
+      'grok-4.20-multi-agent': {
+        tools: ['web_search', 'x_search'],
+        heading: 'Getting started',
+      },
+    })
+    expect(
+      parseGrokPageAliases(
+        '- **Aliases:** `grok-4.20-multi-agent`, `grok-4.20-multi-agent-latest`',
+      ),
+    ).toEqual(['grok-4.20-multi-agent', 'grok-4.20-multi-agent-latest'])
+    expect(() =>
+      parseGrokMultiAgentTools(page.replace('{"type": "web_search"}, ', '')),
+    ).not.toThrow()
+    expect(() =>
+      parseGrokMultiAgentTools(
+        page.replace(
+          'tools=[{"type": "web_search"}, {"type": "x_search"}]',
+          'tools=[]',
+        ),
+      ),
+    ).toThrow('no sample pairs a listed model')
   })
 
   it('leaves OpenRouter null', () => {
@@ -476,18 +522,86 @@ describe('a read page that names no tool is source-silent (#707)', () => {
         '| Model | Context |\n| --- | --- |\n| grok-4.7 | 500k |\n| grok-4.3 | 1M |',
     }
     const env = { XAI_API_KEY: 'test' }
-    serve({ ...api, [GROK_FILES_DOC_URL]: files })
+    const multi = [
+      '## Getting started',
+      '',
+      '```python',
+      'model="grok-4.20-multi-agent"',
+      'tools=[{"type": "web_search"}, {"type": "x_search"}]',
+      '```',
+      '',
+      '### Supported models',
+      '',
+      '* `grok-4.20-multi-agent`',
+    ].join('\n')
+    serve({
+      ...api,
+      [GROK_FILES_DOC_URL]: files,
+      [GROK_MULTI_AGENT_URL]: multi,
+    })
     const read = await grokProvider.listModels(env)
     const byId = new Map(read.models.map((m) => [m.rawId, m]))
     expect(byId.get('grok-4.7')?.serverTools).toEqual(['attachment_search'])
     expect(byId.get('grok-4.3')?.serverTools).toBeUndefined()
     // The bullet is "e.g.": not being named states nothing.
     expect(byId.get('grok-4.3')?.factSources?.serverTools).toBeUndefined()
+    expect(byId.get('grok-4.3')?.absent?.serverTools).toBeUndefined()
+
+    serve({ ...api, [GROK_FILES_DOC_URL]: files })
+    const missed = await grokProvider.listModels(env)
+    const missed43 = missed.models.find((m) => m.rawId === 'grok-4.3')
+    expect(missed43?.absent?.serverTools).toBe('unavailable')
+    expect(
+      missed.models.find((m) => m.rawId === 'grok-4.7')?.serverTools,
+    ).toEqual(['attachment_search'])
 
     serve(api)
     const failed = await grokProvider.listModels(env)
     const grok43 = failed.models.find((m) => m.rawId === 'grok-4.3')
     expect(grok43?.absent?.serverTools).toBe('unavailable')
     expect(grok43?.factSources?.serverTools).toBeUndefined()
+  })
+
+  it('binds multi-agent sample tools through the model card Aliases line', async () => {
+    const files = [
+      'When you attach files to a chat message, the xAI API automatically activates the `attachment_search` [server-side tool](/developers/tools/overview).',
+      '* **Agentic models only**: Requires models that support agentic tool calling (e.g., `grok-4.7`)',
+    ].join('\n')
+    const multi = [
+      '## Getting started',
+      '',
+      '```python',
+      'model="grok-4.20-multi-agent"',
+      'tools=[{"type": "web_search"}, {"type": "x_search"}]',
+      '```',
+      '',
+      '### Supported models',
+      '',
+      '* `grok-4.20-multi-agent`',
+      '',
+      'e.g., `code_execution`, `collections_search`.',
+    ].join('\n')
+    const dated = 'grok-4.20-multi-agent-0309'
+    serve({
+      'https://api.x.ai/v1/models': JSON.stringify({ data: [{ id: dated }] }),
+      'https://api.x.ai/v1/language-models': JSON.stringify({
+        models: [{ id: dated }],
+      }),
+      'https://api.x.ai/v1/image-generation-models': '{"models":[]}',
+      'https://api.x.ai/v1/video-generation-models': '{"models":[]}',
+      'https://docs.x.ai/docs/models.md':
+        '| Model | Context |\n| --- | --- |\n| grok-4.20 | 1M |',
+      [`https://docs.x.ai/developers/models/${dated}.md`]:
+        '- **Aliases:** `grok-4.20-multi-agent`\n- **Reasoning:** Yes',
+      [GROK_FILES_DOC_URL]: files,
+      [GROK_MULTI_AGENT_URL]: multi,
+    })
+    const read = await grokProvider.listModels({ XAI_API_KEY: 'test' })
+    const row = read.models.find((model) => model.rawId === dated)
+    expect(row?.serverTools).toEqual(['web_search', 'x_search'])
+    expect(row?.factSources?.serverTools).toMatchObject({
+      web_search: { path: 'Getting started (sample)' },
+      x_search: { path: 'Getting started (sample)' },
+    })
   })
 })

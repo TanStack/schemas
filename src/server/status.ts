@@ -18,7 +18,6 @@ import type {
   UpdateStorm,
 } from '#/server/ingest/docs-failing.ts'
 import { providerRegistry } from '#/server/providers/index.ts'
-import { staleRouteRecordCount } from '#/server/providers/probes/index.ts'
 import { readStaleProbes } from '#/server/ingest/probe-facts.ts'
 import { sourceSilentLedger } from '#/server/source-silent.ts'
 
@@ -278,12 +277,9 @@ async function readCompleteness(db: Db): Promise<{
  */
 function staleProbeField(
   providerId: string,
-  nowSeconds: number,
   served: Map<string, number>,
 ): { staleProbes?: number } {
-  const stale =
-    staleRouteRecordCount(providerId, new Date(nowSeconds * 1000)) +
-    (served.get(providerId) ?? 0)
+  const stale = served.get(providerId) ?? 0
   return stale > 0 ? { staleProbes: stale } : {}
 }
 
@@ -368,7 +364,7 @@ export async function getServiceStatus(
       lastPolledAt: p.lastPolledAt,
       lastSyncedAt: p.lastSyncedAt,
       ...records.get(p.id),
-      ...staleProbeField(p.id, now, staleServed),
+      ...staleProbeField(p.id, staleServed),
       completeness: completeness(p.id),
       counts: {
         models: modelsBy.get(p.id)?.models ?? 0,
@@ -390,7 +386,7 @@ export async function getServiceStatus(
       status: 'pending',
       lastPolledAt: null,
       lastSyncedAt: null,
-      ...staleProbeField(config.id, now, staleServed),
+      ...staleProbeField(config.id, staleServed),
       completeness: completeness(config.id),
       counts: {
         models: 0,

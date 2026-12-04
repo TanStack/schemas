@@ -228,8 +228,7 @@ It is never read from an id's shape.
 - `trainsOnRequestData` (`true | null`): true when that model's own source
   states it trains on request data. OpenCode Go reads `go.training` on
   `GET https://opencode.ai/inference/go/v1/models` (the boolean the console
-  privacy view shows). An id that list does not name can still be true from
-  that id's probe record. Null when `go.training` is false, or no source
+  privacy view shows). Null when `go.training` is false, or no source
   states it. Never inferred from an id suffix or from a retention period.
 
 `knowledgeCutoff` and `openWeights` are null on every row until provider

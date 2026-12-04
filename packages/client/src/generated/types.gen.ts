@@ -890,7 +890,7 @@ export type Model = {
     description: string
   }> | null
   /**
-   * true when this model's own source states it trains on request data and the workspace must opt in. OpenCode Go reads go.training on https://opencode.ai/inference/go/v1/models (the boolean the console privacy view shows). An id that list does not name can still be true from that id's probe record. null when go.training is false, or no source states it for this id. Never inferred from an id suffix or from a retention period. factSources.trainsOnRequestData is the source.
+   * true when this model's own source states it trains on request data and the workspace must opt in. OpenCode Go reads go.training on https://opencode.ai/inference/go/v1/models (the boolean the console privacy view shows). null when go.training is false, or no source states it for this id. Never inferred from an id suffix or from a retention period. factSources.trainsOnRequestData is the source.
    */
   trainsOnRequestData: boolean | null
   /**
@@ -1034,7 +1034,7 @@ export type ExportModel = {
     description: string
   }> | null
   /**
-   * true when this model's own source states it trains on request data and the workspace must opt in. OpenCode Go reads go.training on https://opencode.ai/inference/go/v1/models (the boolean the console privacy view shows). An id that list does not name can still be true from that id's probe record. null when go.training is false, or no source states it for this id. Never inferred from an id suffix or from a retention period. factSources.trainsOnRequestData is the source.
+   * true when this model's own source states it trains on request data and the workspace must opt in. OpenCode Go reads go.training on https://opencode.ai/inference/go/v1/models (the boolean the console privacy view shows). null when go.training is false, or no source states it for this id. Never inferred from an id suffix or from a retention period. factSources.trainsOnRequestData is the source.
    */
   trainsOnRequestData: boolean | null
   /**
@@ -1564,7 +1564,7 @@ export type GetSchemaError = GetSchemaErrors[keyof GetSchemaErrors]
 
 export type GetSchemaResponses = {
   /**
-   * Self-contained JSON Schema ($defs-bundled) — or, with format=types, a TypeScript module — served with ETag. JSON responses carry `provenance` (upstream sourceUrl, sourceHash, fetchedAt, extractorVersion) so derivations are independently verifiable. `provenance.derivation` grades how the content was arrived at — `upstream-spec` and `generated` are re-derived every sync and self-heal. `probe-verified` is a live API call dated `provenance.verifiedAt` (`YYYY-MM-DD`): a route record in `src/server/providers/probes/<provider>.ts`, or, for a model fact, two agreeing observations the Worker recorded from its own requests. A probe older than 90 days is still served; `GET /v1/status` counts those on `staleProbes`. `docs-derived` was never confirmed against the API. Both are point-in-time claims that can go stale.
+   * Self-contained JSON Schema ($defs-bundled) — or, with format=types, a TypeScript module — served with ETag. JSON responses carry `provenance` (upstream sourceUrl, sourceHash, fetchedAt, extractorVersion) so derivations are independently verifiable. `provenance.derivation` grades how the content was arrived at — `upstream-spec` and `generated` are re-derived every sync and self-heal. `probe-verified` is a live API call dated `provenance.verifiedAt` (`YYYY-MM-DD`): a hand-ported endpoint checked by hand, or, for a model fact, two agreeing observations the Worker recorded from its own requests. A probe older than 90 days is still served; `GET /v1/status` counts those on `staleProbes`. `docs-derived` was never confirmed against the API. Both are point-in-time claims that can go stale.
    */
   200: {
     [key: string]: unknown
