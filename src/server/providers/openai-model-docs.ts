@@ -14,7 +14,9 @@ import {
  */
 import { compileTokenCard, compileUnitCard } from '@modelschemas/rate-card'
 import type {
+  Expr,
   RateCard,
+  Table,
   TokenRateTier,
   UnitCardSpec,
 } from '@modelschemas/rate-card'
@@ -198,6 +200,12 @@ export interface DocsPricing {
   session?: { activeSeconds: number; standbySeconds: number }
   /** A Cached input cell was "-" or blank. Not a rate. */
   cacheReadNotOffered?: true
+  /**
+   * Short-context 12-hour cache write, USD per token. The table's
+   * `cache_write_tokens` stays the 30-minute rate. Absent when the page
+   * does not state a 12-hour price.
+   */
+  cacheWrite12h?: number
 }
 
 /** Unit a price is quoted in → the lever it bills, and units per quote. */
@@ -443,6 +451,10 @@ export function parseModelPricing(markdown: string): DocsPricing | null {
     tiers: [],
     ...(cacheReadNotOffered ? { cacheReadNotOffered: true as const } : {}),
   }
+  // The table's cache write is 30 minutes. A stated 12-hour price is the
+  // opt-in rate, recorded once and applied to tiers after this loop so
+  // bullet order cannot quote it twice.
+  let cacheWrite12h: number | undefined
 
   // Rate-adding bullets first: a tier re-quotes whatever levers exist.
   for (const bullet of bullets) {
@@ -525,34 +537,37 @@ export function parseModelPricing(markdown: string): DocsPricing | null {
     }
     // "Cache-write prices shown use 30-minute retention. Standard cache
     // writes cost $1.25 … for 30-minute retention and $2.50 for 12-hour
-    // retention." The table's Cache writes cell is the 30-minute rate.
-    // A 12-hour retention is a second TTL this card does not model, so it
-    // is prose when the 30-minute amount matches and a refusal when it
-    // does not.
+    // retention." The 30-minute amount must be the table cell. The
+    // 12-hour amount is the opt-in rate (`ttl: "12h"`).
     const cacheRetention = bullet.match(
-      /cache-write prices shown use 30-minute retention\. standard cache writes cost \$([\d.]+) per million tokens for 30-minute retention and \$[\d.]+ for 12-hour retention/i,
+      /cache-write prices shown use 30-minute retention\. standard cache writes cost \$([\d.]+) per million tokens for 30-minute retention and \$([\d.]+) for 12-hour retention/i,
     )
-    if (cacheRetention?.[1]) {
+    if (cacheRetention?.[1] && cacheRetention[2]) {
+      const twelve = statedTwelveHourWrite(rates, cacheRetention[2])
       const written = rates.cache_write_tokens
       const thirty = Number(cacheRetention[1]) / 1e6
       if (
+        twelve === null ||
         written === undefined ||
         !Number.isFinite(thirty) ||
         Math.abs(written - thirty) > Math.abs(thirty) * 1e-9
       ) {
         return null
       }
+      if (cacheWrite12h !== undefined) return null
+      cacheWrite12h = twelve
       continue
     }
     // GPT-6.2: "The cache write price is for 30 minutes of retention. A
-    // 12-hour cache write costs $20 per million tokens …". The table's Cache
-    // writes cell is the 30-minute rate; the 12-hour TTL is not modelled.
-    if (
-      rates.cache_write_tokens !== undefined &&
-      /^the cache write price is for 30 minutes of retention\. a 12-hour cache write costs \$[\d.]+ per million tokens for short-context requests at standard pricing\.$/i.test(
-        bullet,
-      )
-    ) {
+    // 12-hour cache write costs $20 per million tokens …". The table cell
+    // is the 30-minute rate; the sentence's amount is the 12-hour rate.
+    const stated12h = bullet.match(
+      /^the cache write price is for 30 minutes of retention\. a 12-hour cache write costs \$([\d.]+) per million tokens for short-context requests at standard pricing\.$/i,
+    )
+    if (stated12h?.[1]) {
+      const twelve = statedTwelveHourWrite(rates, stated12h[1])
+      if (twelve === null || cacheWrite12h !== undefined) return null
+      cacheWrite12h = twelve
       continue
     }
     if (PROSE_BULLETS.test(bullet)) continue
@@ -563,7 +578,23 @@ export function parseModelPricing(markdown: string): DocsPricing | null {
       return null
     }
   }
+  if (cacheWrite12h !== undefined) out.cacheWrite12h = cacheWrite12h
   return out
+}
+
+/**
+ * USD per token for a stated 12-hour cache write. Null when the page
+ * has no 30-minute cache-write rate to select against, or the amount
+ * is not a positive price.
+ */
+function statedTwelveHourWrite(
+  rates: Record<string, number>,
+  perMillion: string,
+): number | null {
+  const written = rates.cache_write_tokens
+  const twelve = Number(perMillion) / 1e6
+  if (written === undefined || !(written > 0) || !(twelve > 0)) return null
+  return twelve
 }
 
 const MONTH_ABBR = [
@@ -893,6 +924,158 @@ const PAGE_FACTS = [
   'aliasOf',
 ] as const
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function isList(value: unknown): value is readonly unknown[] {
+  return Array.isArray(value)
+}
+
+function isVar(value: unknown, name: string): boolean {
+  return isRecord(value) && value.var === name
+}
+
+/**
+ * One request `ttl` prices every cache write: `30m` (the table, the
+ * default) or `12h` (the stated opt-in). A long-context tier scales the
+ * 12-hour rate by the same factor it applied to the 30-minute write.
+ * Mixed breakpoint lifetimes in one request are not split.
+ * Null when the compiled token card is not the shape this attaches to,
+ * so the caller keeps no card rather than one that drops the stated rate.
+ */
+function withTwelveHourCacheWrite(
+  card: RateCard,
+  perToken: number,
+): RateCard | null {
+  if (!(perToken > 0) || card.inputs.ttl) return null
+  const rates = twelveHourRates(card, perToken)
+  const price = rates && retargetCacheWrite(card.price)
+  if (!rates || !price) return null
+  return {
+    ...card,
+    inputs: {
+      ...card.inputs,
+      ttl: {
+        param: 'ttl',
+        bound: 'request',
+        kind: 'enum',
+        values: ['30m', '12h'],
+        default: '30m',
+      },
+    },
+    tables: { ...card.tables, cache_write_12h: rates },
+    price,
+  }
+}
+
+/** `cache_write_12h` table: one USD-per-token rate per prompt tier. */
+function twelveHourRates(card: RateCard, perToken: number): Table | null {
+  const rate = card.tables.rate
+  if (!rate) return null
+  const baseRow = rate.base
+  if (!isRecord(baseRow)) return null
+  const baseWrite = baseRow.cache_write_tokens
+  if (typeof baseWrite !== 'number' || !(baseWrite > 0)) return null
+  const table: Table = {}
+  for (const [key, row] of Object.entries(rate)) {
+    if (!isRecord(row)) return null
+    const write = row.cache_write_tokens
+    if (typeof write !== 'number' || write < 0) return null
+    table[key] = perToken * (write / baseWrite)
+  }
+  return Object.keys(table).length > 0 ? table : null
+}
+
+/**
+ * Replace the cache-write lookup with a `ttl == "12h"` branch. The tier
+ * key expression is the one `compileTokenCard` already built.
+ */
+function retargetCacheWrite(price: RateCard['price']): Expr | null {
+  // Through `unknown` so the predicate replaces the expression union.
+  // Indexing `+` on that union is not a property of every member.
+  const root: unknown = price
+  if (!isRecord(root) || !isList(root['+'])) return null
+  let rewritten = false
+  const terms: Expr[] = []
+  for (const term of root['+']) {
+    const next = rewriteCacheWriteTerm(term)
+    if (next) {
+      if (rewritten) return null
+      rewritten = true
+      terms.push(next)
+      continue
+    }
+    if (!isExpr(term)) return null
+    terms.push(term)
+  }
+  return rewritten ? { '+': terms } : null
+}
+
+function rewriteCacheWriteTerm(term: unknown): Expr | null {
+  if (!isRecord(term) || !isList(term.if) || term.if.length !== 3) {
+    return null
+  }
+  const [cond, product, elseZero] = term.if
+  if (elseZero !== 0 || !isRecord(cond) || !isList(cond['>'])) {
+    return null
+  }
+  const [left, zero] = cond['>']
+  if (!isVar(left, 'cache_write_tokens') || zero !== 0) return null
+  if (!isRecord(product) || !isList(product['*'])) return null
+  const [count, lookup] = product['*']
+  if (
+    !isVar(count, 'cache_write_tokens') ||
+    !isExpr(count) ||
+    !isRecord(lookup) ||
+    !isExpr(cond)
+  ) {
+    return null
+  }
+  const spec = lookup.lookup
+  if (!isRecord(spec) || spec.table !== 'rate' || !isList(spec.keys)) {
+    return null
+  }
+  const [tierKey, lever] = spec.keys
+  if (lever !== 'cache_write_tokens' || !isExpr(tierKey) || !isExpr(lookup)) {
+    return null
+  }
+  const selected: Expr = {
+    if: [
+      { '==': [{ var: 'ttl' }, '12h'] },
+      { lookup: { table: 'cache_write_12h', keys: [tierKey] } },
+      lookup,
+    ],
+  }
+  return { if: [cond, { '*': [count, selected] }, 0] }
+}
+
+function isExpr(value: unknown): value is Expr {
+  return (
+    typeof value === 'number' ||
+    typeof value === 'string' ||
+    typeof value === 'boolean' ||
+    isRecord(value)
+  )
+}
+
+/**
+ * A model page's parsed pricing as a card. A stated 12-hour cache write
+ * becomes a request `ttl` (`30m` default, `12h` opt-in). Null when a
+ * stated 12-hour rate cannot be attached, so the poll does not store a
+ * card that prices that write at the 30-minute rate.
+ */
+export function compileModelPricingCard(
+  pricing: DocsPricing,
+  source: RateCard['source'],
+): RateCard | null {
+  if (pricing.session) return compileLiveSessionCard(pricing.session, source)
+  if (pricing.unit) return compileUnitCard(pricing.unit, source)
+  const card = compileTokenCard(pricing.rates, pricing.tiers, source)
+  if (!card || pricing.cacheWrite12h === undefined) return card
+  return withTwelveHourCacheWrite(card, pricing.cacheWrite12h)
+}
+
 /**
  * Facts for the listed ids. Pages are fetched once per slug and memoised;
  * a page's snapshot list also seeds ids the index alone couldn't resolve.
@@ -996,18 +1179,14 @@ export async function openaiModelFacts(
               extractedAt: loaded.page.extractedAt,
             })
           : loaded.page.pricing
-            ? compileTokenCard(
-                loaded.page.pricing.rates,
-                loaded.page.pricing.tiers,
-                {
-                  url,
-                  hash: loaded.page.hash,
-                  extractedAt: loaded.page.extractedAt,
-                  ...(loaded.page.pricing.expiresAt && {
-                    expiresAt: loaded.page.pricing.expiresAt,
-                  }),
-                },
-              )
+            ? compileModelPricingCard(loaded.page.pricing, {
+                url,
+                hash: loaded.page.hash,
+                extractedAt: loaded.page.extractedAt,
+                ...(loaded.page.pricing.expiresAt && {
+                  expiresAt: loaded.page.pricing.expiresAt,
+                }),
+              })
             : null,
     }
     const facts: OpenAiDocsFacts = {
