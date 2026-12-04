@@ -717,10 +717,28 @@ export const BYTEPLUS_RELEASE_URLS = [
  * "Model Name" cell; an older table splits it into "Model Name" and
  * "Model Version" (`GPT-OSS-120B` + `250805`), joined with a hyphen. Ids
  * are lowercased with dots as hyphens, the way Ark writes them. A cell
- * that is not an id that way is skipped. One id given two providers
- * throws, as does a provider table with no model column or a page that
- * names no id.
+ * that is not an id that way is skipped. A versioned id with a leading
+ * `bytedance-` is also recorded without it (`bytedance-seed-1.6` +
+ * `250615` fills `seed-1-6-250615`, #751): that prefix is BytePlus's own
+ * namespace on the release table, and the catalog id drops it. The
+ * prefixed id stays. An unversioned name is not rewritten, and no other
+ * maker's prefix is dropped. One id given two providers throws, as does
+ * a provider table with no model column or a page that names no id.
  */
+function rememberReleaseMaker(
+  out: Map<string, string>,
+  id: string,
+  maker: string,
+): void {
+  const prior = out.get(id)
+  if (prior === undefined) out.set(id, maker)
+  else if (prior.toLowerCase() !== maker.toLowerCase()) {
+    throw new Error(
+      `byteplus model releases: ${id} has providers ${prior} and ${maker}`,
+    )
+  }
+}
+
 export function parseByteplusReleaseMakers(
   markdown: string,
 ): Map<string, string> {
@@ -759,16 +777,72 @@ export function parseByteplusReleaseMakers(
       .toLowerCase()
       .replace(/\./g, '-')
     if (!/^[a-z0-9]+(?:-[a-z0-9]+)+$/.test(id)) continue
-    const prior = out.get(id)
-    if (prior === undefined) out.set(id, maker)
-    else if (prior.toLowerCase() !== maker.toLowerCase()) {
-      throw new Error(
-        `byteplus model releases: ${id} has providers ${prior} and ${maker}`,
-      )
+    rememberReleaseMaker(out, id, maker)
+    if (version !== '' && id.startsWith('bytedance-')) {
+      const catalog = id.slice('bytedance-'.length)
+      if (
+        /^[a-z0-9]+(?:-[a-z0-9]+)+$/.test(catalog) &&
+        /-\d{6,8}$/.test(catalog)
+      ) {
+        rememberReleaseMaker(out, catalog, maker)
+      }
     }
   }
   assertParsed(out, 'byteplus model releases')
   return out
+}
+
+/**
+ * Public model-square detail page (no login). `Id` is the family, not a
+ * dated snapshot. Issue #751: `ListFoundationModels` and `arkcli models`
+ * are the same login-gated catalogue, and this page embeds that
+ * catalogue's `vendor` for one family.
+ */
+export const BYTEPLUS_SQUARE_DETAIL =
+  'https://ai.byteplus.com/ark/region:ap-southeast-1/model/detail?Id='
+
+const SQUARE_FAMILY = /^[a-z0-9][a-z0-9.-]*$/
+
+/**
+ * Family a square detail page is keyed by. A trailing `YYMMDD` or
+ * `YYYYMMDD` snapshot comes off (`seed-1-6-250915` → `seed-1-6`,
+ * `seed-1-6-flash-250715` → `seed-1-6-flash`). An id with no such suffix
+ * is its own family (`seed-audio-1.0`).
+ */
+export function byteplusSquareFamily(rawId: string): string | null {
+  const dated = /^(.+)-\d{6,8}$/.exec(rawId)
+  const family = dated?.[1] ?? rawId
+  return SQUARE_FAMILY.test(family) ? family : null
+}
+
+/**
+ * `vendor.displayName` of the card whose `model.name` is `family`, as the
+ * page writes it. The page naming the family and no vendor is a silence
+ * (`null`), not a maker. A page that never mentions the family throws:
+ * a shell is not a statement.
+ */
+export function parseByteplusSquareMaker(
+  html: string,
+  family: string,
+): string | null {
+  const cardAt = html.indexOf(`"model":{"name":"${family}"`)
+  if (cardAt < 0) {
+    if (
+      html.includes(`"modelName":"${family}"`) ||
+      html.includes(`"name":"${family}"`)
+    ) {
+      return null
+    }
+    throw new Error(`byteplus model square ${family}: model not on the page`)
+  }
+  const vendor = /"vendor":\{"name":"[^"]*","displayName":"([^"]*)"/.exec(
+    html.slice(cardAt, cardAt + 600),
+  )
+  const display = vendor?.[1]
+  if (!display) return null
+  const parsed: unknown = JSON.parse(`"${display}"`)
+  if (typeof parsed !== 'string' || parsed === '') return null
+  return parsed
 }
 
 /**
@@ -1725,6 +1799,77 @@ export async function byteplusModelMakers(
     // Absent from every table is not a statement about this id.
     if (!list.named.includes(rawId)) return {}
     return stated(null, BYTEPLUS_MODEL_LIST_URL, list.hash)
+  }
+}
+
+interface CachedSquareMaker {
+  maker: string | null
+  hash: string
+}
+
+/**
+ * Maker for ids the model list and the release pages leave unnamed
+ * (#751). One detail page per family. `displayName` is the maker; a page
+ * that names the family and no vendor leaves the id unnamed (not
+ * `unstated`: the page is one family, so a blank vendor does not say the
+ * id was listed beside other makers). A page that fails to load, or that
+ * never mentions the family, keeps the stored maker of that family's ids.
+ * Ids outside `rawIds` get nothing, so a dated sibling the docs already
+ * named keeps that spelling.
+ */
+export async function byteplusSquareMakers(
+  run: DocsRun,
+  kv: KVNamespace | undefined,
+  rawIds: ReadonlyArray<string>,
+): Promise<
+  (rawId: string) => Pick<ModelInfo, 'maker' | 'factSources' | 'absent'>
+> {
+  const wanted = new Set(rawIds)
+  const byFamily = new Map<string, Array<string>>()
+  for (const rawId of wanted) {
+    const family = byteplusSquareFamily(rawId)
+    if (!family) continue
+    const ids = byFamily.get(family)
+    if (ids) ids.push(rawId)
+    else byFamily.set(family, [rawId])
+  }
+  const pages = new Map<
+    string,
+    { maker: string | null; hash: string; url: string } | null
+  >()
+  await Promise.all(
+    [...byFamily.keys()].map(async (family) => {
+      const url = `${BYTEPLUS_SQUARE_DETAIL}${encodeURIComponent(family)}`
+      const page = await tryDocs(run, url, (cached) =>
+        cached<CachedSquareMaker>(kv, url, async () => {
+          const html = await fetchText(url)
+          return {
+            maker: parseByteplusSquareMaker(html, family),
+            hash: await sha256Text(html),
+          }
+        }),
+      )
+      pages.set(family, page === null ? null : { ...page, url })
+    }),
+  )
+  return (rawId) => {
+    if (!wanted.has(rawId)) return {}
+    const family = byteplusSquareFamily(rawId)
+    if (!family || !pages.has(family)) return {}
+    const page = pages.get(family)
+    if (!page) return unavailable('maker')
+    if (page.maker === null) return {}
+    return {
+      maker: page.maker,
+      factSources: {
+        maker: {
+          derivation: 'docs-derived',
+          sourceUrl: page.url,
+          sourceHash: page.hash,
+          path: 'vendor.displayName',
+        },
+      },
+    }
   }
 }
 

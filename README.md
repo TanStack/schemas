@@ -204,7 +204,12 @@ It is never read from an id's shape.
   ([2026](https://docs.byteplus.com/docs/en/modelark/model-release-announcement.md),
   [2025](https://docs.byteplus.com/docs/en/modelark/model-release-announcement-2025.md)),
   where an older table's Model Name and Model Version are joined into the
-  id (`GPT-OSS-120B` + `250805`); Mistral an overview Summary that opens
+  id (`GPT-OSS-120B` + `250805`) and a leading `bytedance-` on a versioned
+  id is also the catalog id (`bytedance-seed-1.6` + `250615` is
+  `seed-1-6-250615`); else `vendor.displayName` on the public
+  [model-square detail page](https://ai.byteplus.com/ark/region:ap-southeast-1/model/detail?Id=seed-1-6)
+  for the family (a trailing `YYMMDD` or `YYYYMMDD` comes off the catalog
+  id) when those pages name none; Mistral an overview Summary that opens
   "A third-party ... model from Z.ai"
   ([models](https://docs.mistral.ai/models)), copied onto the listing's
   alias group, and the record's `third-party` tag when the Summary names

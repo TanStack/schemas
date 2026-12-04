@@ -52,6 +52,7 @@ import {
 import {
   byteplusModelMakers,
   byteplusModelPricing,
+  byteplusSquareMakers,
 } from './byteplus-pricing.ts'
 import { byteplusSpeechPricing } from './byteplus-speech-pricing.ts'
 import { byteplusServerTools } from './byteplus-tools.ts'
@@ -667,8 +668,19 @@ async function listModels(
         makers(model.rawId),
       )
     })
+  // Square vendors only for ids the list and the releases leave unnamed.
+  // A dated sibling those pages already named keeps their spelling.
+  const withMakers = async (
+    models: Array<ModelInfo>,
+  ): Promise<Array<ModelInfo>> => {
+    const open = models
+      .filter((model) => Object.keys(makers(model.rawId)).length === 0)
+      .map((model) => model.rawId)
+    const square = await byteplusSquareMakers(docs, kv, open)
+    return models.map((model) => overlayModelFacts(model, square(model.rawId)))
+  }
   if (!key) {
-    const models = withPricing(curatedModels())
+    const models = await withMakers(withPricing(curatedModels()))
     noteMissingSeedanceDurations(models)
     return {
       models,
@@ -691,7 +703,7 @@ async function listModels(
   // Ark serves but does not enumerate.
   const liveIds = new Set(live.map((m) => m.rawId))
   const gapFillers = curatedModels().filter((m) => !liveIds.has(m.rawId))
-  const models = withPricing([...live, ...gapFillers])
+  const models = await withMakers(withPricing([...live, ...gapFillers]))
   noteMissingSeedanceDurations(models)
   return {
     models,

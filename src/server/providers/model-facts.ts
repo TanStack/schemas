@@ -315,7 +315,9 @@ export const DOCS_TTL_SECONDS = 6 * 60 * 60
 // that lookup, and a failed model-page load was not cached.
 // v54: the Mistral overview's maker entry gained `thirdParty` (#710); a
 // v53 entry has none and `mistralMakerFacts` reads it.
-const DOCS_CACHE_VERSION = 'v54'
+// v55: a BytePlus release maker is also stored on the catalog id under a
+// leading `bytedance-` (#751). A v54 `#makers` entry lacks that alias.
+const DOCS_CACHE_VERSION = 'v55'
 
 /** Fresh-window key for one parsed docs page. Shared with the stale copy. */
 export function docsCacheKey(url: string): string {
