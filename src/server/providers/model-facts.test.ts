@@ -581,6 +581,71 @@ Model ID: \`gpt-4o\`
     }
   })
 
+  it('reads a long-context tier stated as amounts, cache writes included (#750)', () => {
+    const page = (bullets: string) =>
+      pricing(`### Text tokens
+
+| Metric | Price | Unit |
+| --- | ---: | --- |
+| Input | $20 | 1M tokens |
+| Cached input | $2 | 1M tokens |
+| Cache writes | $25 | 1M tokens |
+| Output | $100 | 1M tokens |
+
+- The table shows Standard prices for requests with up to 272K input tokens.
+- For requests with more than 272K input tokens, Standard prices per 1M tokens are $40 for input, $4 for cached input, and $150 for output.
+${bullets}
+`)
+    const short =
+      '- Short-context cache writes cost $25 per 1M tokens for 30 minutes or $50 per 1M tokens for 12 hours.'
+    const long = (twelve: number) =>
+      `- For requests with more than 272K input tokens, cache writes cost $50 per 1M tokens for 30 minutes or $${twelve} per 1M tokens for 12 hours.`
+    const parsed = parseModelPricing(page(`${short}\n${long(100)}`))
+    expect(parsed).toEqual({
+      rates: {
+        input_tokens: 20e-6,
+        cache_read_tokens: 2e-6,
+        cache_write_tokens: 25e-6,
+        output_tokens: 100e-6,
+      },
+      cacheWrite12h: 50e-6,
+      tiers: [
+        {
+          minPromptTokens: 272_000,
+          rates: {
+            input_tokens: 40e-6,
+            cache_read_tokens: 4e-6,
+            cache_write_tokens: 50e-6,
+            output_tokens: 150e-6,
+          },
+        },
+      ],
+    })
+    if (!parsed) throw new Error('did not parse')
+    const card = compileModelPricingCard(parsed, {
+      url: 'https://developers.openai.com/api/docs/models/gpt-6-cyber.md',
+      hash: 'a'.repeat(64),
+      extractedAt: '2026-12-04T00:00:00.000Z',
+    })
+    if (!card) throw new Error('did not compile')
+    const usage = {
+      input_tokens: 300_000,
+      output_tokens: 0,
+      cache_write_tokens: 100_000,
+    }
+    // Above 272K: $40/M input, cache writes $50/M (30m) or $100/M (12h).
+    expect(priceDetailed(card, {}, usage).amount).toBeCloseTo(12 + 5, 10)
+    expect(priceDetailed(card, { ttl: '12h' }, usage).amount).toBeCloseTo(
+      12 + 10,
+      10,
+    )
+    // The page as #750 found it: no long-context cache write. Refused.
+    expect(parseModelPricing(page(short))).toBeNull()
+    expect(parseModelPricing(page(''))).toBeNull()
+    // A tier 12-hour amount the card's scaling would not reproduce.
+    expect(parseModelPricing(page(`${short}\n${long(90)}`))).toBeNull()
+  })
+
   it('prices a 12-hour cache write when the request sets ttl (#745)', async () => {
     const id = 'gpt-6.2-astra'
     const url = `https://developers.openai.com/api/docs/models/${id}.md`

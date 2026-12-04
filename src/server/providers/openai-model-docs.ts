@@ -455,6 +455,16 @@ export function parseModelPricing(markdown: string): DocsPricing | null {
   // opt-in rate, recorded once and applied to tiers after this loop so
   // bullet order cannot quote it twice.
   let cacheWrite12h: number | undefined
+  // A long-context tier the page states as amounts (GPT-6 Cyber), by
+  // threshold. Its cache write is a second bullet, so the tier is checked
+  // and added after the loop.
+  const statedTiers = new Map<number, Record<string, number>>()
+  const statedTier12h = new Map<number, number>()
+  const statedTier = (threshold: number) => {
+    const tier = statedTiers.get(threshold) ?? {}
+    statedTiers.set(threshold, tier)
+    return tier
+  }
 
   // Rate-adding bullets first: a tier re-quotes whatever levers exist.
   for (const bullet of bullets) {
@@ -500,6 +510,54 @@ export function parseModelPricing(markdown: string): DocsPricing | null {
       } else if (Math.abs(cached - expected) > Math.abs(expected) * 1e-9) {
         return null
       }
+      continue
+    }
+    // GPT-6 Cyber: "For requests with more than 272K input tokens,
+    // Standard prices per 1M tokens are $40 for input, $4 for cached
+    // input, and $150 for output."
+    const longAmounts = bullet.match(
+      /^for requests with more than ([\d,.]+\s*[km]?) input tokens, standard prices per 1m tokens are (\$[\d,.]+) for input, (\$[\d,.]+) for cached input, and (\$[\d,.]+) for output\.$/i,
+    )
+    if (longAmounts) {
+      const threshold = tokenCount(longAmounts[1])
+      const [input, cached, output] = longAmounts.slice(2).map(usd)
+      if (threshold === null || !input || !cached || !output) return null
+      const tier = statedTier(threshold)
+      if ('input_tokens' in tier) return null
+      tier.input_tokens = input / 1e6
+      tier.cache_read_tokens = cached / 1e6
+      tier.output_tokens = output / 1e6
+      continue
+    }
+    // "Short-context cache writes cost $25 per 1M tokens for 30 minutes or
+    // $50 per 1M tokens for 12 hours." With a threshold in front, the same
+    // sentence is the tier's cache write. The short-context 30-minute
+    // amount must be the table cell.
+    const writes = bullet.match(
+      /^(?:short-context cache writes|for requests with more than ([\d,.]+\s*[km]?) input tokens, cache writes) cost (\$[\d,.]+) per 1m tokens for 30 minutes or (\$[\d,.]+) per 1m tokens for 12 hours\.$/i,
+    )
+    if (writes) {
+      const thirty = usd(writes[2])
+      const twelve = usd(writes[3])
+      if (!thirty || !twelve) return null
+      if (writes[1] === undefined) {
+        const written = rates.cache_write_tokens
+        if (
+          written === undefined ||
+          !near(written, thirty / 1e6) ||
+          cacheWrite12h !== undefined
+        ) {
+          return null
+        }
+        cacheWrite12h = twelve / 1e6
+        continue
+      }
+      const threshold = tokenCount(writes[1])
+      if (threshold === null) return null
+      const tier = statedTier(threshold)
+      if ('cache_write_tokens' in tier) return null
+      tier.cache_write_tokens = thirty / 1e6
+      statedTier12h.set(threshold, twelve / 1e6)
       continue
     }
     // "Prompts with >272K input tokens are priced at 2x input and 1.5x
@@ -578,8 +636,42 @@ export function parseModelPricing(markdown: string): DocsPricing | null {
       return null
     }
   }
+  for (const [threshold, tier] of statedTiers) {
+    // A tier that leaves a base rate unstated (the page before it priced
+    // long-context cache writes, #750) would bill that lever at a guess.
+    const levers = Object.keys(rates)
+    if (
+      Object.keys(tier).length !== levers.length ||
+      levers.some((lever) => !(lever in tier))
+    ) {
+      return null
+    }
+    // The card scales the 12-hour write by the tier's 30-minute factor
+    // (`twelveHourRates`). The page's own tier amount must be that number.
+    const twelve = statedTier12h.get(threshold)
+    const write = tier.cache_write_tokens
+    const baseWrite = rates.cache_write_tokens
+    if (twelve !== undefined) {
+      if (
+        cacheWrite12h === undefined ||
+        write === undefined ||
+        baseWrite === undefined ||
+        !near(twelve, (cacheWrite12h * write) / baseWrite)
+      ) {
+        return null
+      }
+    } else if (cacheWrite12h !== undefined) {
+      return null
+    }
+    out.tiers.push({ minPromptTokens: threshold, rates: tier })
+  }
   if (cacheWrite12h !== undefined) out.cacheWrite12h = cacheWrite12h
   return out
+}
+
+/** Equal prices, allowing for float error in a per-token division. */
+function near(a: number, b: number): boolean {
+  return Math.abs(a - b) <= Math.abs(b) * 1e-9
 }
 
 /**
