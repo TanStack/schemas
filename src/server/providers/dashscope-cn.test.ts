@@ -41,11 +41,14 @@ describe('DashScope CN public native adapter', () => {
       sourceUrl:
         'https://help.aliyun.com/zh/model-studio/compatibility-of-openai-with-dashscope.md',
     })
-    // Qwen-Audio is named as not compatible; QwQ and supplier-prefixed ids
-    // are not matched by the line's family names, so they stay unbound.
+    // Qwen-Audio is named as not compatible; QwQ is not matched by the
+    // line's family names, so they stay unbound.
     expect(route('qwen-audio-turbo')).toBeFalsy()
     expect(route('qwq-plus')).toBeFalsy()
-    expect(route('siliconflow/deepseek-v3.2')).toBeFalsy()
+    // The line names third-party DeepSeek suppliers (硅基流动直供).
+    expect(route('siliconflow/deepseek-v3.2')).toBe(
+      'compatible-mode/v1/chat/completions',
+    )
     // Qwen-Audio with version digits; realtime.md (WebSocket/WebRTC) and
     // qwen-deep-research.md (no OpenAI-compatible interface) name these.
     expect(route('qwen2-audio-instruct')).toBeFalsy()
@@ -58,7 +61,7 @@ describe('DashScope CN public native adapter', () => {
     )
     const chat = listed.models.filter((model) => model.activity === 'chat')
     const bound = chat.filter((model) => model.schemaEndpointId)
-    expect(bound).toHaveLength(159)
+    expect(bound).toHaveLength(171)
     expect(
       listed.models.some(
         (model) => model.activity !== 'chat' && model.schemaEndpointId,

@@ -32,7 +32,16 @@ export function parseDashscopeCnCompat(markdown: string): DashscopeCnCompat {
 
   const line = /^支持的模型：(.+)$/m.exec(markdown)?.[1]
   if (!line) fail('no 支持的模型 line')
-  // Drop the 直供 (supplier) notes, then split the list on 、.
+  // A family with a supplier other than Alibaba (`DeepSeek（阿里云直供、
+  // 硅基流动直供…）`) is also listed under supplier namespaces.
+  const thirdParty = [...line.matchAll(/([A-Za-z][\w-]*)（([^）]*)）/g)]
+    .filter(([, , notes = '']) =>
+      notes
+        .split('、')
+        .some((note) => note.endsWith('直供') && note !== '阿里云直供'),
+    )
+    .map(([, family = '']) => family.toLowerCase())
+  // Drop the notes, then split the list on 、.
   const items = line
     .replace(/（[^）]*）/g, '')
     .replace(/。\s*$/, '')
@@ -45,6 +54,7 @@ export function parseDashscopeCnCompat(markdown: string): DashscopeCnCompat {
     qwenKinds: [],
     families: [],
     deny: [],
+    thirdParty,
   }
   for (const item of items) {
     if (item === 'Qwen 大语言模型') {

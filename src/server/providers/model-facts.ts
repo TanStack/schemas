@@ -315,7 +315,10 @@ export const DOCS_TTL_SECONDS = 6 * 60 * 60
 // that lookup, and a failed model-page load was not cached.
 // v54: the Mistral overview's maker entry gained `thirdParty` (#710); a
 // v53 entry has none and `mistralMakerFacts` reads it.
-const DOCS_CACHE_VERSION = 'v54'
+// v55: the dashscope-cn compat scope names the families a third party
+// also supplies (#716). A v54 entry has none, so `siliconflow/deepseek-*`
+// and `vanchin/deepseek-*` would stay unbound for six hours.
+const DOCS_CACHE_VERSION = 'v55'
 
 /** Fresh-window key for one parsed docs page. Shared with the stale copy. */
 export function docsCacheKey(url: string): string {
