@@ -1,4 +1,5 @@
 import hostDocs from '../fixtures/host-native-reasoning.json'
+import { HF_REASONING_GUIDES } from '../native-host-reasoning.ts'
 import { readFileSync } from 'node:fs'
 
 import { afterEach, describe, expect, it } from 'vitest'
@@ -723,8 +724,8 @@ describe('huggingface spec', () => {
       urls.push(String(url))
       const body: Record<string, string> = {
         [HUGGINGFACE_MODELS_URL]: JSON.stringify(FIXTURE),
-        ['https://huggingface.co/docs/inference-providers/tasks/chat-completion']:
-          hostDocs.hf,
+        [HF_REASONING_GUIDES[0]]: hostDocs.hf,
+        [HF_REASONING_GUIDES[1]]: hostDocs.hf,
         [`${HUGGINGFACE_SPEC_RAW_URL}/input.json`]: INPUT,
         [`${HUGGINGFACE_SPEC_RAW_URL}/output.json`]: OUTPUT,
       }
@@ -741,22 +742,97 @@ describe('huggingface spec', () => {
     expect(listed.docsFailures).toEqual({ failed: 0, skipped: 0, first: [] })
     expect(spec.specs).toHaveLength(1)
     expect(spec.sources[0]?.hash).toMatch(/^[0-9a-f]{64}$/)
-    expect(urls).toHaveLength(4)
+    expect(urls).toEqual(
+      expect.arrayContaining([
+        HUGGINGFACE_MODELS_URL,
+        ...HF_REASONING_GUIDES,
+        `${HUGGINGFACE_SPEC_RAW_URL}/input.json`,
+        `${HUGGINGFACE_SPEC_RAW_URL}/output.json`,
+      ]),
+    )
+    expect(urls).toHaveLength(5)
   })
 
-  it('lists models when the chat guide has no recommended-models section', async () => {
+  it('reads reasoning from the text and vision task pages', async () => {
+    const text = `<h3><a id="recommended-models"></a></h3><ul>
+      <li><a href="https://huggingface.co/Qwen/Qwen3-4B-Thinking-2507">Qwen/Qwen3-4B-Thinking-2507</a>: A powerful small model with reasoning capabilities.</li>
+      <li><a href="https://huggingface.co/deepseek-ai/DeepSeek-R1">deepseek-ai/DeepSeek-R1</a>: Powerful reasoning based open large language model.</li>
+      <li><a href="https://huggingface.co/google/gemma-2-2b-it">google/gemma-2-2b-it</a>: A text-generation model trained to follow instructions.</li>
+    </ul>`
+    const vision = `<h3><a id="recommended-models"></a></h3><ul>
+      <li><a href="https://huggingface.co/zai-org/GLM-4.5V">zai-org/GLM-4.5V</a>: Cutting-edge reasoning vision language model.</li>
+    </ul>`
+    const priced = [
+      host('novita', {
+        pricing: { input: 0.1, output: 0.2 },
+        throughput: 10,
+      }),
+    ]
+    const payload = {
+      data: [
+        model('Qwen/Qwen3-4B-Thinking-2507', priced),
+        model('deepseek-ai/DeepSeek-R1', priced),
+        model('zai-org/GLM-4.5V', priced),
+        model('google/gemma-2-2b-it', priced),
+      ],
+    }
+    globalThis.fetch = ((url: string) => {
+      const body: Record<string, string> = {
+        [HUGGINGFACE_MODELS_URL]: JSON.stringify(payload),
+        [HF_REASONING_GUIDES[0]]: text,
+        [HF_REASONING_GUIDES[1]]: vision,
+      }
+      const page = body[String(url)]
+      return page === undefined
+        ? Promise.reject(new Error(`unexpected fetch: ${String(url)}`))
+        : Promise.resolve(new Response(page))
+    }) as typeof fetch
+
+    const listed = await provider.listModels({})
+    const byId = Object.fromEntries(
+      listed.models.map((row) => [row.rawId, row]),
+    )
+    const flags = (rawId: string): Array<string> => {
+      const caps = byId[rawId]?.capabilities
+      if (!Array.isArray(caps)) return []
+      const out: Array<string> = []
+      for (const flag of caps) {
+        if (typeof flag !== 'string') return []
+        out.push(flag)
+      }
+      return out
+    }
+
+    expect(listed.docsFailures).toEqual({ failed: 0, skipped: 0, first: [] })
+    expect(flags('Qwen/Qwen3-4B-Thinking-2507')).toContain('reasoning')
+    expect(flags('deepseek-ai/DeepSeek-R1')).toContain('reasoning')
+    expect(flags('zai-org/GLM-4.5V')).toContain('reasoning')
+    expect(flags('google/gemma-2-2b-it')).not.toContain('reasoning')
+    expect(
+      byId['deepseek-ai/DeepSeek-R1']?.factSources?.capabilities?.reasoning,
+    ).toMatchObject({ sourceUrl: HF_REASONING_GUIDES[0] })
+    expect(
+      byId['zai-org/GLM-4.5V']?.factSources?.capabilities?.reasoning,
+    ).toMatchObject({ sourceUrl: HF_REASONING_GUIDES[1] })
+    expect(byId['google/gemma-2-2b-it']?.absent?.reasoning).toBeUndefined()
+  })
+
+  it('lists models when a recommendation page has no recommended-models section', async () => {
     const guide =
       '<h1>Chat Completion</h1><p>reasoning_effort support is provider and model-dependent.</p>'
+    const text = `<h3><a id="recommended-models"></a></h3><ul>
+      <li><a href="https://huggingface.co/deepseek-ai/DeepSeek-R1">deepseek-ai/DeepSeek-R1</a>: Powerful reasoning based open large language model.</li>
+    </ul>`
     globalThis.fetch = ((url: string) => {
       const body: Record<string, string> = {
         [HUGGINGFACE_MODELS_URL]: JSON.stringify(FIXTURE),
-        ['https://huggingface.co/docs/inference-providers/tasks/chat-completion']:
-          guide,
+        [HF_REASONING_GUIDES[0]]: text,
+        [HF_REASONING_GUIDES[1]]: guide,
       }
-      const text = body[String(url)]
-      return text === undefined
+      const page = body[String(url)]
+      return page === undefined
         ? Promise.reject(new Error(`unexpected fetch: ${String(url)}`))
-        : Promise.resolve(new Response(text))
+        : Promise.resolve(new Response(page))
     }) as typeof fetch
 
     const listed = await provider.listModels({})
@@ -766,8 +842,7 @@ describe('huggingface spec', () => {
     )
     expect(listed.docsFailures?.failed).toBe(1)
     expect(listed.docsFailures?.first[0]).toMatchObject({
-      source:
-        'https://huggingface.co/docs/inference-providers/tasks/chat-completion',
+      source: HF_REASONING_GUIDES[1],
       error: 'huggingface: native recommendation section missing',
     })
     for (const row of listed.models) {

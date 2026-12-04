@@ -28,7 +28,7 @@
  * router schema does not show that every routed model accepts every field.
  */
 import {
-  HF_CHAT_GUIDE,
+  HF_REASONING_GUIDES,
   nativeReasoningCapability,
   parseHfHostedReasoning,
 } from '../native-host-reasoning.ts'
@@ -342,49 +342,59 @@ async function listModels(
     signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
   })
   const catalog = await parseHuggingFaceModels(payload)
-  // The listing above is never wrapped. This guide is the only native
+  // The listing above is never wrapped. The two task pages are the native
   // statement of which hosted models reason. A missing section throws
-  // inside the parser; `tryDocs` keeps that throw off the poll, reports
-  // it, and the rows keep the stored reasoning object.
+  // inside the parser; `tryDocs` keeps that throw off the poll. A page
+  // that fails marks reasoning unavailable on rows the pages that did
+  // load did not name, so a stored value stays until both pages parse.
   const guide = docsRun()
-  const doc = await tryDocs(guide, HF_CHAT_GUIDE, (cached) =>
-    cached(kv, HF_CHAT_GUIDE, async () => {
-      const html = await fetchText(HF_CHAT_GUIDE, {
-        signal: AbortSignal.timeout(30_000),
-      })
-      return { ids: parseHfHostedReasoning(html), hash: await sha256Text(html) }
-    }),
-  )
+  const named = new Map<string, { url: string; hash: string }>()
+  let unread = false
+  for (const url of HF_REASONING_GUIDES) {
+    const doc = await tryDocs(guide, url, (cached) =>
+      cached(kv, url, async () => {
+        const html = await fetchText(url, {
+          signal: AbortSignal.timeout(30_000),
+        })
+        return {
+          ids: parseHfHostedReasoning(html),
+          hash: await sha256Text(html),
+        }
+      }),
+    )
+    if (!doc) {
+      unread = true
+      continue
+    }
+    for (const id of doc.ids) {
+      if (!named.has(id)) named.set(id, { url, hash: doc.hash })
+    }
+  }
   const reported = docsReport(guide)
   const docsFailures = {
     failed: catalog.docsFailures.failed + reported.failed,
     skipped: catalog.docsFailures.skipped + reported.skipped,
     first: [...catalog.docsFailures.first, ...reported.first].slice(0, 5),
   }
-  if (!doc) {
-    return {
-      ...catalog,
-      docsFailures,
-      models: catalog.models.map((model) => ({
-        ...model,
-        absent: { ...model.absent, ...unavailable('reasoning').absent },
-      })),
-    }
-  }
-  const ids = new Set(doc.ids)
   return {
     ...catalog,
     docsFailures,
-    models: catalog.models.map((model) =>
-      ids.has(model.rawId)
-        ? nativeReasoningCapability(model, {
-            derivation: 'docs-derived',
-            sourceUrl: HF_CHAT_GUIDE,
-            sourceHash: doc.hash,
-            path: 'Recommended models; explicit reasoning description',
-          })
-        : model,
-    ),
+    models: catalog.models.map((model) => {
+      const source = named.get(model.rawId)
+      if (source) {
+        return nativeReasoningCapability(model, {
+          derivation: 'docs-derived',
+          sourceUrl: source.url,
+          sourceHash: source.hash,
+          path: 'Recommended models; explicit reasoning description',
+        })
+      }
+      if (!unread) return model
+      return {
+        ...model,
+        absent: { ...model.absent, ...unavailable('reasoning').absent },
+      }
+    }),
   }
 }
 

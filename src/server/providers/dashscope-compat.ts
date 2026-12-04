@@ -47,6 +47,11 @@ export interface DashscopeCompatScope {
   qwenKinds: Array<string>
   families: Array<string>
   deny: Array<string>
+  /**
+   * Families the Chinese page says a third party also supplies (直供), so
+   * a `supplier/model` id of that family is covered too (#716).
+   */
+  thirdParty?: Array<string>
 }
 
 /** Supported-models sentences from the compat page, checked 2026-10-08. */
@@ -109,7 +114,15 @@ export function dashscopeCompatCovers(
   ) {
     return true
   }
-  return scope.families.some((family) => id.startsWith(family))
+  if (scope.families.some((family) => id.startsWith(family))) return true
+  // ponytail: any namespace counts once the page names a third-party
+  // supplier for the family; the page gives suppliers in Chinese, not as
+  // listing namespaces. Add a supplier → namespace read if one must not bind.
+  const model = id.split('/')[1]
+  return (
+    model !== undefined &&
+    (scope.thirdParty ?? []).some((family) => model.startsWith(family))
+  )
 }
 
 interface CompatParam {

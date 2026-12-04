@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
+import { dashscopeCompatCovers } from './dashscope-compat.ts'
 import {
   dashscopeFamilyMatches,
   parseDashscopeCnCompat,
@@ -25,8 +26,17 @@ describe('parseDashscopeCnCompat (issue #716)', () => {
         qwenKinds: ['vl', 'coder', 'omni', 'math'],
         families: ['deepseek', 'kimi', 'glm', 'minimax'],
         deny: ['audio'],
+        thirdParty: ['deepseek', 'kimi', 'minimax'],
       },
     })
+  })
+  it('covers a supplier-namespaced id only for a family with a third-party supplier', () => {
+    const { scope } = parseDashscopeCnCompat(page)
+    expect(dashscopeCompatCovers('siliconflow/deepseek-v3.2', scope)).toBe(true)
+    expect(dashscopeCompatCovers('vanchin/deepseek-v4-pro', scope)).toBe(true)
+    // GLM is 阿里云直供 only; StepFun is not on the line.
+    expect(dashscopeCompatCovers('ZHIPU/GLM-5.3', scope)).toBe(false)
+    expect(dashscopeCompatCovers('stepfun/step-5', scope)).toBe(false)
   })
   it('throws when the Beijing endpoint is gone', () => {
     expect(() =>
