@@ -20,6 +20,7 @@ import {
 import {
   MISTRAL_PRICING_URL,
   copyMistralAliasFacts,
+  copyMistralUnlistedAliasTools,
   mistralModelPricing,
   parseMistralMakers,
 } from '../mistral-pricing.ts'
@@ -275,13 +276,21 @@ export const provider: ProviderConfig = {
     // model pages and web search guide; a failing docs page keeps the
     // stored facts instead of failing the poll. Ids the migration guide
     // names are probed at their old slugs: a 404 keeps the stored card.
+    const listedIds = listed.models.map((model) => model.rawId)
+    const listedSet = new Set(listedIds)
+    const unlistedAliases = [
+      ...new Set(
+        [...aliases.values()].flat().filter((id) => !listedSet.has(id)),
+      ),
+    ]
     const [pricing, reasoning, wire, makers] = await Promise.all([
       tryDocs(docs, MISTRAL_PRICING_URL, (cached) =>
         mistralModelPricing(
           kv,
-          listed.models.map((model) => model.rawId),
+          listedIds,
           cached,
           migration?.map((move) => move.from) ?? [],
+          unlistedAliases,
         ),
       ),
       tryDocs(docs, MISTRAL_REASONING_URL, (cached) =>
@@ -326,6 +335,7 @@ export const provider: ProviderConfig = {
       ),
     )
     copyMistralAliasFacts(models, aliases, namedAs)
+    if (pricing) copyMistralUnlistedAliasTools(models, aliases, pricing)
     if (wire) {
       for (const model of models) {
         if (model.activity !== 'chat') continue

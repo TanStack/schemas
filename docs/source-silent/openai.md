@@ -55,3 +55,11 @@
 - `openai/gpt-5-search-api`: serverTools — always searches; takes no tool type. No model page; the web search guide says Chat Completions search models always search before responding (#707), https://developers.openai.com/api/docs/guides/tools-web-search.md, checked 2026-11-21
 
 - `openai/gpt-5-search-api-2025-10-14`: serverTools — always searches; takes no tool type. No model page; the web search guide says Chat Completions search models always search before responding (#707), https://developers.openai.com/api/docs/guides/tools-web-search.md, checked 2026-11-21
+
+- `openai/gpt-6-astra-healthcare`: serverTools — no model page (the URL 404s) and the models index does not list this id, so no tool statement exists for it (#707), https://developers.openai.com/api/docs/models/all.md, checked 2026-12-04
+
+- `openai/gpt-6.1-sol-healthcare`: serverTools — no model page (the URL 404s) and the models index does not list this id, so no tool statement exists for it (#707), https://developers.openai.com/api/docs/models/all.md, checked 2026-12-04
+
+- `openai/gpt-6.2-astra-healthcare`: serverTools — no model page (the URL 404s) and the models index does not list this id, so no tool statement exists for it (#707), https://developers.openai.com/api/docs/models/all.md, checked 2026-12-04
+
+- `openai/gpt-6.2-sol-healthcare`: serverTools — no model page (the URL 404s) and the models index does not list this id, so no tool statement exists for it (#707), https://developers.openai.com/api/docs/models/all.md, checked 2026-12-04

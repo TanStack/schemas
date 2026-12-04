@@ -1574,6 +1574,12 @@ export async function mistralModelPricing(
   listedIds: ReadonlyArray<string> = [],
   cached: typeof cachedDocs = cachedDocs,
   retiredIds: ReadonlyArray<string> = [],
+  /**
+   * Listing aliases that are not themselves listed rows. Their pages are
+   * loaded so a tool statement can be copied onto the listed id (#707).
+   * A page that does not exist is left unread; it does not clear a price.
+   */
+  aliasIds: ReadonlyArray<string> = [],
 ): Promise<MistralPricingLookup> {
   const table = await cached(kv, MISTRAL_PRICING_URL, async () => {
     const [html, changelog] = await Promise.all([
@@ -1679,8 +1685,12 @@ export async function mistralModelPricing(
   const tablePages = await mapConcurrent([...bySlug.keys()], 6, loadPage)
   const covered = new Set(tablePages.flatMap((page) => page.ids))
   const missing = listedIds.filter((id) => !covered.has(id))
+  const unresolved = [
+    ...missing,
+    ...aliasIds.filter((id) => !covered.has(id) && !listedIds.includes(id)),
+  ]
   let extraSlugs: Array<string> = []
-  if (missing.length > 0) {
+  if (unresolved.length > 0) {
     const overview = await cached(
       kv,
       `${MISTRAL_DEPRECATIONS_URL}#api-slugs`,
@@ -1690,11 +1700,11 @@ export async function mistralModelPricing(
       },
     )
     const apiSlugs = new Map(Object.entries(overview))
-    const fromOverview = missing.flatMap((id) => {
+    const fromOverview = unresolved.flatMap((id) => {
       const slug = apiSlugs.get(id)
       return slug && !bySlug.has(slug) ? [slug] : []
     })
-    const stillMissing = missing.filter((id) => {
+    const stillMissing = unresolved.filter((id) => {
       const slug = apiSlugs.get(id)
       return !(slug && !bySlug.has(slug))
     })
@@ -2032,5 +2042,65 @@ export function copyMistralAliasFacts(
         target.factSources = { ...target.factSources, [fact]: source }
       }
     }
+    // Source-silent keeps serverTools null, so the loop above skips it.
+    // Copy it only when no member has a tool list and every silent
+    // statement agrees (#707). A member that already has one keeps it.
+    if (group.some((id) => byId.get(id)?.serverTools != null)) continue
+    const silent = group.flatMap((id) => {
+      const source = byId.get(id)?.factSources?.serverTools
+      return source?.derivation === 'source-silent' ? [source] : []
+    })
+    const agreed = silent[0]
+    if (!agreed) continue
+    const serialized = JSON.stringify(agreed)
+    if (!silent.every((source) => JSON.stringify(source) === serialized)) {
+      continue
+    }
+    for (const id of group) {
+      const target = byId.get(id)
+      if (!target || target.factSources?.serverTools) continue
+      target.factSources = { ...target.factSources, serverTools: agreed }
+    }
+  }
+}
+
+/**
+ * Copy a tool statement from a listing alias that is not a listed row,
+ * once that alias's page has been read (#707). Listed mutual aliases are
+ * `copyMistralAliasFacts`. Nothing is copied when the pages disagree, or
+ * when this row already has a tool statement.
+ */
+export function copyMistralUnlistedAliasTools(
+  models: Array<ModelInfo>,
+  aliases: ReadonlyMap<string, ReadonlyArray<string>>,
+  lookup: (rawId: string) => {
+    serverTools?: Array<string> | null
+    factSources?: ModelInfo['factSources']
+  },
+): void {
+  const listed = new Set(models.map((model) => model.rawId))
+  for (const model of models) {
+    if (model.serverTools != null || model.factSources?.serverTools) continue
+    const stated: Array<{
+      serverTools?: Array<string>
+      source: NonNullable<ModelInfo['factSources']>['serverTools']
+    }> = []
+    for (const id of aliases.get(model.rawId) ?? []) {
+      if (listed.has(id)) continue
+      const facts = lookup(id)
+      const source = facts.factSources?.serverTools
+      if (!source) continue
+      if (facts.serverTools != null && facts.serverTools.length > 0) {
+        stated.push({ serverTools: facts.serverTools, source })
+      } else if (source.derivation === 'source-silent') {
+        stated.push({ source })
+      }
+    }
+    const donor = stated[0]
+    if (!donor) continue
+    const serialized = JSON.stringify(donor)
+    if (!stated.every((row) => JSON.stringify(row) === serialized)) continue
+    if (donor.serverTools) model.serverTools = donor.serverTools
+    model.factSources = { ...model.factSources, serverTools: donor.source }
   }
 }

@@ -132,10 +132,120 @@ function listingMaxOutput(m: GrokExtrasModel): number | null {
  * tool, and its "Agentic models only" bullet names the models that can.
  * xAI's other server-side tools (web_search, x_search, code_execution, …)
  * are documented per provider, with no per-model list, so they are not
- * assigned (#409). The bullet is "e.g.", so a model it does not name
- * stays null with no source (#707).
+ * assigned from this page (#409). The bullet is "e.g.", so a model it
+ * does not name stays null with no source (#707). The multi-agent guide
+ * is the exception: its samples name tool types for the models its
+ * Supported models list names.
  */
 export const GROK_FILES_DOC_URL = 'https://docs.x.ai/developers/files.md'
+
+/** docs.x.ai redirects here to docs.grok.com. Fetch follows it. */
+export const GROK_MULTI_AGENT_URL =
+  'https://docs.x.ai/developers/model-capabilities/text/multi-agent.md'
+
+/** Model ids on a model card's `**Aliases:**` bullet. No bullet is none. */
+export function parseGrokPageAliases(markdown: string): Array<string> {
+  const line = /^[*-] \*\*Aliases:\*\*(.*)$/m.exec(markdown)?.[1] ?? ''
+  return [...line.matchAll(/`([a-z0-9][a-z0-9.-]*)`/g)].map(
+    (match) => match[1] ?? '',
+  )
+}
+
+const GROK_FENCE_MODEL =
+  /\b(?:model\b["']?\s*[:=]\s*["']|xai\(\s*["'])([a-z0-9][a-z0-9.-]+)["']/g
+const GROK_FENCE_TOOL_TYPE = /"type"\s*:\s*"([a-z][a-z0-9_]*)"/g
+const GROK_FENCE_SDK_TOOL = /\b([a-z][a-z0-9_]*)\s*:\s*xai\.tools\./g
+
+/**
+ * Tool types a multi-agent sample passes for a model the Supported models
+ * list names. The "e.g." sentence is not a list: `code_execution` and
+ * `collections_search` there are not bound unless a sample passes them.
+ * A sample that names two models, a missing list, or no paired sample throws.
+ */
+export function parseGrokMultiAgentTools(
+  markdown: string,
+): Record<string, { tools: Array<string>; heading: string }> {
+  const heading = markdown.match(/^### Supported models\s*$/m)
+  if (!heading) {
+    throw new Error('xai multi-agent page: no Supported models list')
+  }
+  const rest = markdown.slice((heading.index ?? 0) + heading[0].length)
+  const next = /^#{2,4} /m.exec(rest)
+  const section = next ? rest.slice(0, next.index) : rest
+  const listed = [
+    ...new Set(
+      [...section.matchAll(/`([a-z0-9][a-z0-9.-]*)`/g)].map(
+        (match) => match[1] ?? '',
+      ),
+    ),
+  ].filter((id) => id.length > 0)
+  if (listed.length === 0) {
+    throw new Error('xai multi-agent page: no Supported models list')
+  }
+  const allowed = new Set(listed)
+  const found = new Map<string, { tools: Set<string>; heading: string }>()
+  let title = ''
+  let fence: Array<string> | null = null
+  const take = (block: string) => {
+    const tools = [
+      ...new Set([
+        ...[...block.matchAll(GROK_FENCE_TOOL_TYPE)].map(
+          (match) => match[1] ?? '',
+        ),
+        ...[...block.matchAll(GROK_FENCE_SDK_TOOL)].map(
+          (match) => match[1] ?? '',
+        ),
+      ]),
+    ].filter((id) => id.length > 0)
+    if (tools.length === 0) return
+    const models = [
+      ...new Set(
+        [...block.matchAll(GROK_FENCE_MODEL)].map((match) => match[1] ?? ''),
+      ),
+    ].filter((id) => id.length > 0)
+    if (models.length > 1) {
+      throw new Error(
+        `xai multi-agent page: one sample names ${models.join(', ')}`,
+      )
+    }
+    const model = models[0]
+    if (!model || !allowed.has(model)) return
+    if (!title) {
+      throw new Error('xai multi-agent page: sample has no heading')
+    }
+    const row = found.get(model) ?? { tools: new Set<string>(), heading: title }
+    for (const tool of tools) row.tools.add(tool)
+    found.set(model, row)
+  }
+  for (const line of markdown.split('\n')) {
+    if (fence) {
+      if (!line.startsWith('```')) {
+        fence.push(line)
+        continue
+      }
+      take(fence.join('\n'))
+      fence = null
+      continue
+    }
+    if (line.startsWith('```')) {
+      fence = []
+      continue
+    }
+    const nextTitle = /^#{2,3} (.+)$/.exec(line)?.[1]?.trim()
+    if (nextTitle) title = nextTitle
+  }
+  if (found.size === 0) {
+    throw new Error(
+      'xai multi-agent page: no sample pairs a listed model with a tool type',
+    )
+  }
+  return Object.fromEntries(
+    [...found].map(([model, row]) => [
+      model,
+      { tools: [...row.tools].sort(), heading: row.heading },
+    ]),
+  )
+}
 
 /**
  * The files page's statement: the tool id it says attachments activate,
@@ -504,6 +614,27 @@ interface GrokHostedTools {
   hash: string
 }
 
+interface GrokMultiAgentTools {
+  byModel: Record<string, { tools: Array<string>; heading: string }>
+  hash: string
+}
+
+/** The multi-agent guide, or null (a failure is in `docsFailures`). */
+function grokMultiAgentTools(
+  kv: KVNamespace | undefined,
+  run: DocsRun,
+): Promise<GrokMultiAgentTools | null> {
+  return tryDocs(run, GROK_MULTI_AGENT_URL, (cached) =>
+    cached(kv, GROK_MULTI_AGENT_URL, async () => {
+      const markdown = await fetchText(GROK_MULTI_AGENT_URL)
+      return {
+        byModel: parseGrokMultiAgentTools(markdown),
+        hash: await sha256Text(markdown),
+      }
+    }),
+  )
+}
+
 /** The files page, or null (a failure is in `docsFailures`). */
 function grokHostedTools(
   kv: KVNamespace | undefined,
@@ -525,29 +656,31 @@ async function grokModelFacts(
 ): Promise<(rawId: string) => ModelFacts & Pick<ModelInfo, 'absent'>> {
   const extras = (url: string) =>
     fetchJson(url, { headers }) as Promise<{ models?: Array<GrokExtrasModel> }>
-  const [language, image, video, docs, hosted, videoRates] = await Promise.all([
-    extras(GROK_LANGUAGE_MODELS_URL),
-    extras(GROK_IMAGE_MODELS_URL),
-    extras(GROK_VIDEO_MODELS_URL),
-    cachedDocs(kv, GROK_DOCS_MODELS_URL, async () => {
-      const markdown = await fetchText(GROK_DOCS_MODELS_URL)
-      const parsed = parseGrokContextWindows(markdown)
-      assertParsed(parsed, 'xai models docs')
-      return { contexts: Object.fromEntries(parsed) }
-    }),
-    grokHostedTools(kv, run),
-    // Null when the page fails to load or parse: video rows keep their
-    // stored card and the failure is in `docsFailures`.
-    tryDocs(run, GROK_MODELS_PAGE_URL, (cached) =>
-      cached(kv, GROK_MODELS_PAGE_URL, async () => {
-        const parsed = parseGrokVideoPrices(
-          await fetchText(GROK_MODELS_PAGE_URL),
-        )
-        assertParsed(parsed, 'xai models page video prices')
-        return Object.fromEntries(parsed)
+  const [language, image, video, docs, hosted, videoRates, multi] =
+    await Promise.all([
+      extras(GROK_LANGUAGE_MODELS_URL),
+      extras(GROK_IMAGE_MODELS_URL),
+      extras(GROK_VIDEO_MODELS_URL),
+      cachedDocs(kv, GROK_DOCS_MODELS_URL, async () => {
+        const markdown = await fetchText(GROK_DOCS_MODELS_URL)
+        const parsed = parseGrokContextWindows(markdown)
+        assertParsed(parsed, 'xai models docs')
+        return { contexts: Object.fromEntries(parsed) }
       }),
-    ),
-  ])
+      grokHostedTools(kv, run),
+      // Null when the page fails to load or parse: video rows keep their
+      // stored card and the failure is in `docsFailures`.
+      tryDocs(run, GROK_MODELS_PAGE_URL, (cached) =>
+        cached(kv, GROK_MODELS_PAGE_URL, async () => {
+          const parsed = parseGrokVideoPrices(
+            await fetchText(GROK_MODELS_PAGE_URL),
+          )
+          assertParsed(parsed, 'xai models page video prices')
+          return Object.fromEntries(parsed)
+        }),
+      ),
+      grokMultiAgentTools(kv, run),
+    ])
   const byId = new Map<string, GrokExtrasModel>()
   const listedAt = new Map<string, string>()
   for (const [url, list] of [
@@ -568,6 +701,7 @@ async function grokModelFacts(
       value: ModelReasoning | null
       reasons?: boolean
       maxOutput: number | null
+      aliases: Array<string>
       hash: string
     }
   >()
@@ -579,11 +713,21 @@ async function grokModelFacts(
           value: parseGrokReasoning(markdown),
           reasons: grokReasons(markdown),
           maxOutput: parseGrokMaxOutput(markdown),
+          aliases: parseGrokPageAliases(markdown),
           hash: await sha256Text(markdown),
         }
       })
-      if (!page.value && !page.reasons && page.maxOutput == null) return
-      for (const id of [m.id, ...(m.aliases ?? [])]) pages.set(id, page)
+      if (
+        !page.value &&
+        !page.reasons &&
+        page.maxOutput == null &&
+        page.aliases.length === 0
+      ) {
+        return
+      }
+      for (const id of [m.id, ...(m.aliases ?? []), ...page.aliases]) {
+        pages.set(id, page)
+      }
     } catch {
       // A missing page leaves reasoning and maxOutput unknown, never a guess.
     }
@@ -623,13 +767,50 @@ async function grokModelFacts(
       pricing: cards.get(rawId) ?? null,
       reasoning: page?.value ?? null,
     }
-    // Only a language model the files page names (by id or alias) runs
-    // the server-side tools; any other row is left unknown.
-    const agentic =
-      hosted !== null &&
+    const names = [
+      m.id,
+      ...(m.aliases ?? []),
+      ...(pages.get(rawId)?.aliases ?? []),
+    ]
+    const toolSources: Record<
+      string,
+      {
+        derivation: 'docs-derived'
+        sourceUrl: string
+        sourceHash: string
+        path: string
+      }
+    > = {}
+    if (
+      hosted &&
       language.models?.includes(m) === true &&
-      [m.id, ...(m.aliases ?? [])].some((id) => hosted.models.includes(id))
-    if (agentic) facts.serverTools = hosted.tools
+      names.some((id) => hosted.models.includes(id))
+    ) {
+      for (const tool of hosted.tools) {
+        toolSources[tool] = {
+          derivation: 'docs-derived',
+          sourceUrl: GROK_FILES_DOC_URL,
+          sourceHash: hosted.hash,
+          path: 'Limitations: Agentic models only',
+        }
+      }
+    }
+    if (multi && hosted !== null) {
+      for (const id of names) {
+        const stated = multi.byModel[id]
+        if (!stated) continue
+        for (const tool of stated.tools) {
+          toolSources[tool] = {
+            derivation: 'docs-derived',
+            sourceUrl: GROK_MULTI_AGENT_URL,
+            sourceHash: multi.hash,
+            path: `${stated.heading} (sample)`,
+          }
+        }
+      }
+    }
+    const serverTools = Object.keys(toolSources).sort()
+    if (serverTools.length > 0) facts.serverTools = serverTools
     const sources: ModelFacts['factSources'] = {}
     if (modalities) {
       // No `file`: xAI reads attached files through the `attachment_search`
@@ -682,22 +863,15 @@ async function grokModelFacts(
         },
       }
     }
-    if (agentic) {
-      sources.serverTools = Object.fromEntries(
-        hosted.tools.map((tool) => [
-          tool,
-          {
-            derivation: 'docs-derived' as const,
-            sourceUrl: GROK_FILES_DOC_URL,
-            sourceHash: hosted.hash,
-            path: 'Limitations: Agentic models only',
-          },
-        ]),
-      )
-    }
+    if (serverTools.length > 0) sources.serverTools = toolSources
     if (Object.keys(sources).length > 0) facts.factSources = sources
     const failed: Array<ModelFact> = []
-    if (hosted === null) failed.push('serverTools')
+    // A files-page miss keeps every stored tool list. A multi-agent miss
+    // does the same only for rows the files page did not name, so a stored
+    // multi-agent list survives and a files-page list is still written.
+    if (hosted === null || (multi === null && serverTools.length === 0)) {
+      failed.push('serverTools')
+    }
     if (videoRates === null && video.models?.includes(m)) failed.push('pricing')
     return failed.length > 0 ? { ...facts, ...unavailable(...failed) } : facts
   }
