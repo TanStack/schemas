@@ -3,8 +3,15 @@ import type { DocsRun } from './model-facts.ts'
 import { fetchText, sha256Text } from './types.ts'
 import type { ModelInfo, FactSource } from './types.ts'
 
-export const HF_CHAT_GUIDE =
-  'https://huggingface.co/docs/inference-providers/tasks/chat-completion'
+/**
+ * Chat completion is a subtask of these two task pages. Hugging Face moved
+ * the Recommended models lists off the chat guide and onto them (checked
+ * 2026-12-04). Each list is a native statement of which hosted models reason.
+ */
+export const HF_REASONING_GUIDES = [
+  'https://huggingface.co/docs/inference-providers/tasks/text-generation',
+  'https://huggingface.co/docs/inference-providers/tasks/image-text-to-text',
+] as const
 function reasoningStatement(text: string): boolean {
   // A negation elsewhere in a description can qualify a later positive
   // phrase or describe a different model. Ambiguous prose remains unknown.
