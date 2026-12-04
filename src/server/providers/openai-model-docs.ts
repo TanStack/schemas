@@ -20,6 +20,7 @@ import type {
   TokenRateTier,
   UnitCardSpec,
 } from '@modelschemas/rate-card'
+import { z } from 'zod'
 
 import { serverToolsSilent, tagDocsFacts } from './fact-sources.ts'
 import {
@@ -41,7 +42,11 @@ import {
   undatedId,
 } from './model-facts.ts'
 import type { DocsRun, ModelFacts } from './model-facts.ts'
+import { MODEL_FACTS, MODEL_INFO } from './model-info-shape.ts'
 import {
+  GPT51_NONE_GUIDE,
+  GPT5_FAMILY_GUIDE,
+  GPT5_SAMPLING_GUIDE,
   OPENAI_GPT51_GUIDE_URL,
   OPENAI_GPT52_GUIDE_URL,
   OPENAI_GPT5_GUIDE_URL,
@@ -57,6 +62,7 @@ import type {
   ModelInfo,
   ModelReasoning,
 } from './types.ts'
+import { UNIT_CARD_SPEC } from './unit-card-shape.ts'
 import type { Fetcher } from './us-egress.ts'
 
 export const OPENAI_MODELS_INDEX_URL =
@@ -1168,6 +1174,41 @@ export function compileModelPricingCard(
   return withTwelveHourCacheWrite(card, pricing.cacheWrite12h)
 }
 
+const MODEL_INDEX = z.array(z.string())
+
+const RATES = z.record(z.string(), z.number())
+
+const SEARCH_PRICING = z.object({
+  rates: z.record(z.string(), RATES),
+  cacheReadNotOffered: z.array(z.string()),
+  hash: z.string(),
+  extractedAt: z.string(),
+})
+
+const MODEL_PAGE = z.object({
+  ids: z.array(z.string()),
+  pricedIds: z.array(z.string()),
+  facts: MODEL_FACTS.extend({
+    knowledgeCutoff: MODEL_INFO.shape.knowledgeCutoff,
+  }),
+  pricing: z
+    .object({
+      rates: RATES,
+      tiers: z.array(z.object({ minPromptTokens: z.number(), rates: RATES })),
+      expiresAt: z.string().optional(),
+      unit: UNIT_CARD_SPEC.optional(),
+      session: z
+        .object({ activeSeconds: z.number(), standbySeconds: z.number() })
+        .optional(),
+      cacheReadNotOffered: z.literal(true).optional(),
+      cacheWrite12h: z.number().optional(),
+    })
+    .nullable(),
+  toolsSilent: z.literal(true).optional(),
+  hash: z.string(),
+  extractedAt: z.string(),
+})
+
 /**
  * Facts for the listed ids. Pages are fetched once per slug and memoised;
  * a page's snapshot list also seeds ids the index alone couldn't resolve.
@@ -1189,17 +1230,22 @@ export async function openaiModelFacts(
   fetcher: Fetcher = fetch,
 ): Promise<(rawId: string) => OpenAiDocsFacts> {
   const indexed = await tryDocs(run, OPENAI_MODELS_INDEX_URL, (cached) =>
-    cached(kv, OPENAI_MODELS_INDEX_URL, async () => {
-      const parsed = [
-        ...parseModelIndex(
-          await fetchText(OPENAI_MODELS_INDEX_URL, undefined, fetcher),
-        ),
-      ]
-      if (parsed.length === 0) {
-        throw new Error('openai models index: parsed 0 page slugs')
-      }
-      return parsed
-    }),
+    cached(
+      kv,
+      OPENAI_MODELS_INDEX_URL,
+      async () => {
+        const parsed = [
+          ...parseModelIndex(
+            await fetchText(OPENAI_MODELS_INDEX_URL, undefined, fetcher),
+          ),
+        ]
+        if (parsed.length === 0) {
+          throw new Error('openai models index: parsed 0 page slugs')
+        }
+        return parsed
+      },
+      MODEL_INDEX,
+    ),
   )
   const slugs = new Set(indexed)
   const needed = [
@@ -1211,38 +1257,48 @@ export async function openaiModelFacts(
   ]
   const searchDoc = await tryDocs(run, OPENAI_PRICING_URL, (cached) =>
     // v2: the cached value gained `cacheReadNotOffered`; a v1 value lacks it.
-    cached(kv, `${OPENAI_PRICING_URL}#search-v2`, async () => {
-      const markdown = await fetchText(OPENAI_PRICING_URL, undefined, fetcher)
-      const parsed = parseOpenAiSearchPricing(markdown)
-      assertParsed(parsed, 'openai pricing page search rows')
-      return {
-        rates: Object.fromEntries(parsed),
-        cacheReadNotOffered: [...parsed.cacheReadNotOffered],
-        hash: await sha256Text(markdown),
-        extractedAt: new Date().toISOString(),
-      }
-    }),
-  )
-  const pageLoads = await mapConcurrent(needed, 8, async (slug) => {
-    const page = await tryDocs(run, OPENAI_MODEL_PAGE(slug), (cached) =>
-      cached(kv, OPENAI_MODEL_PAGE(slug), async () => {
-        const markdown = await fetchText(
-          OPENAI_MODEL_PAGE(slug),
-          undefined,
-          fetcher,
-        )
-        const parsed = parseModelPage(markdown)
-        if (!parsed) {
-          throw new Error(`openai model page ${slug}: no Model ID`)
-        }
-        // The card's provenance hashes the page as served, so an unchanged
-        // page keeps the stored card (and its `extractedAt`) on re-parse.
+    cached(
+      kv,
+      `${OPENAI_PRICING_URL}#search-v2`,
+      async () => {
+        const markdown = await fetchText(OPENAI_PRICING_URL, undefined, fetcher)
+        const parsed = parseOpenAiSearchPricing(markdown)
+        assertParsed(parsed, 'openai pricing page search rows')
         return {
-          ...parsed,
+          rates: Object.fromEntries(parsed),
+          cacheReadNotOffered: [...parsed.cacheReadNotOffered],
           hash: await sha256Text(markdown),
           extractedAt: new Date().toISOString(),
         }
-      }),
+      },
+      SEARCH_PRICING,
+    ),
+  )
+  const pageLoads = await mapConcurrent(needed, 8, async (slug) => {
+    const page = await tryDocs(run, OPENAI_MODEL_PAGE(slug), (cached) =>
+      cached(
+        kv,
+        OPENAI_MODEL_PAGE(slug),
+        async () => {
+          const markdown = await fetchText(
+            OPENAI_MODEL_PAGE(slug),
+            undefined,
+            fetcher,
+          )
+          const parsed = parseModelPage(markdown)
+          if (!parsed) {
+            throw new Error(`openai model page ${slug}: no Model ID`)
+          }
+          // The card's provenance hashes the page as served, so an unchanged
+          // page keeps the stored card (and its `extractedAt`) on re-parse.
+          return {
+            ...parsed,
+            hash: await sha256Text(markdown),
+            extractedAt: new Date().toISOString(),
+          }
+        },
+        MODEL_PAGE,
+      ),
     )
     return page ? { slug, page } : null
   })
@@ -1351,6 +1407,7 @@ export async function openaiModelFacts(
             kv,
             OPENAI_GPT5_GUIDE_URL,
             parseGpt5FamilyGuide,
+            GPT5_FAMILY_GUIDE,
             fetcher,
           ),
         ),
@@ -1360,6 +1417,7 @@ export async function openaiModelFacts(
             kv,
             OPENAI_GPT51_GUIDE_URL,
             parseGpt51NoneGuide,
+            GPT51_NONE_GUIDE,
             fetcher,
           ),
         ),
@@ -1369,6 +1427,7 @@ export async function openaiModelFacts(
             kv,
             OPENAI_GPT52_GUIDE_URL,
             parseGpt52SamplingGuide,
+            GPT5_SAMPLING_GUIDE,
             fetcher,
           ),
         ),

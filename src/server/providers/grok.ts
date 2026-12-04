@@ -3,10 +3,13 @@
  * (public). Provider id `grok` matches the @tanstack/ai-grok adapter even
  * though xAI titles the spec "xAI's REST API".
  */
+import { z } from 'zod'
+
 import { compileTokenCard, compileUnitCard } from '@modelschemas/rate-card'
 import type { RateCard, UnitCardSpec } from '@modelschemas/rate-card'
 
 import type { Activity } from '#/db/schema.ts'
+import { modelReasoningSchema } from '#/server/api-schemas.ts'
 import { bearerConnect } from './connect.ts'
 import {
   displayNameFromRawId,
@@ -619,6 +622,20 @@ interface GrokMultiAgentTools {
   hash: string
 }
 
+const GROK_HOSTED_TOOLS = z.object({
+  tools: z.array(z.string()),
+  models: z.array(z.string()),
+  hash: z.string(),
+})
+
+const GROK_MULTI_AGENT_TOOLS = z.object({
+  byModel: z.record(
+    z.string(),
+    z.object({ tools: z.array(z.string()), heading: z.string() }),
+  ),
+  hash: z.string(),
+})
+
 /** The multi-agent guide, or null (a failure is in `docsFailures`). */
 function grokMultiAgentTools(
   kv: KVNamespace | undefined,
@@ -631,7 +648,7 @@ function grokMultiAgentTools(
         byModel: parseGrokMultiAgentTools(markdown),
         hash: await sha256Text(markdown),
       }
-    }),
+    }, GROK_MULTI_AGENT_TOOLS),
   )
 }
 
@@ -641,13 +658,32 @@ function grokHostedTools(
   run: DocsRun,
 ): Promise<GrokHostedTools | null> {
   return tryDocs(run, GROK_FILES_DOC_URL, (cached) =>
-    cached(kv, GROK_FILES_DOC_URL, async () => {
-      const markdown = await fetchText(GROK_FILES_DOC_URL)
-      const { tool, models } = parseGrokFileTool(markdown)
-      return { tools: [tool], models, hash: await sha256Text(markdown) }
-    }),
+    cached(
+      kv,
+      GROK_FILES_DOC_URL,
+      async () => {
+        const markdown = await fetchText(GROK_FILES_DOC_URL)
+        const { tool, models } = parseGrokFileTool(markdown)
+        return { tools: [tool], models, hash: await sha256Text(markdown) }
+      },
+      GROK_HOSTED_TOOLS,
+    ),
   )
 }
+
+const GROK_CONTEXT_WINDOWS = z.object({
+  contexts: z.record(z.string(), z.number()),
+})
+
+const GROK_VIDEO_PRICES = z.record(z.string(), z.record(z.string(), z.number()))
+
+const GROK_MODEL_PAGE_FACTS = z.object({
+  value: modelReasoningSchema.nullable(),
+  reasons: z.boolean(),
+  maxOutput: z.number().nullable(),
+  aliases: z.array(z.string()),
+  hash: z.string(),
+})
 
 async function grokModelFacts(
   headers: HeadersInit,
@@ -666,7 +702,7 @@ async function grokModelFacts(
         const parsed = parseGrokContextWindows(markdown)
         assertParsed(parsed, 'xai models docs')
         return { contexts: Object.fromEntries(parsed) }
-      }),
+      }, GROK_CONTEXT_WINDOWS),
       grokHostedTools(kv, run),
       // Null when the page fails to load or parse: video rows keep their
       // stored card and the failure is in `docsFailures`.
@@ -677,7 +713,7 @@ async function grokModelFacts(
           )
           assertParsed(parsed, 'xai models page video prices')
           return Object.fromEntries(parsed)
-        }),
+        }, GROK_VIDEO_PRICES),
       ),
       grokMultiAgentTools(kv, run),
     ])
@@ -716,7 +752,7 @@ async function grokModelFacts(
           aliases: parseGrokPageAliases(markdown),
           hash: await sha256Text(markdown),
         }
-      })
+      }, GROK_MODEL_PAGE_FACTS)
       if (
         !page.value &&
         !page.reasons &&

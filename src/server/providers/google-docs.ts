@@ -124,7 +124,7 @@ async function staleOrThrow<T>(
   url: string,
   error: unknown,
   elapsedMs: number,
-  shape?: z.ZodType<T>,
+  shape: z.ZodType<T>,
 ): Promise<T> {
   if (kv) {
     const stale = await readDocs(kv, staleKey(url), shape)
@@ -145,7 +145,7 @@ export async function cachedGoogleDocs<T>(
   kv: KVNamespace | undefined,
   url: string,
   load: () => Promise<T>,
-  shape?: z.ZodType<T>,
+  shape: z.ZodType<NoInfer<T>>,
 ): Promise<T> {
   if (!isDocsHost(url)) return cachedDocs(kv, url, load, shape)
   const freshKey = docsCacheKey(url)

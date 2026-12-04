@@ -1,4 +1,6 @@
 /** Model Studio's own model scopes; code samples never seed the catalog. */
+import { z } from 'zod'
+
 import { isCapabilityMap } from '#/lib/capabilities.ts'
 
 import {
@@ -130,20 +132,39 @@ export function parseDashscopeThinking(
     throw new Error('dashscope thinking: empty replay scope')
   return { models, replay, budgetScope: budgetScope !== undefined }
 }
+const THINKING_DOC = z.object({
+  models: z.record(
+    z.string(),
+    z.object({
+      hybrid: z.boolean(),
+      budget: z.boolean().optional(),
+      mandatory: z.boolean().nullable().optional(),
+    }),
+  ),
+  replay: z.array(z.string()).nullable(),
+  budgetScope: z.boolean(),
+  hash: z.string(),
+})
+
 export async function dashscopeThinking(
   kv?: KVNamespace,
   cached: typeof cachedDocs = cachedDocs,
 ) {
-  return cached(kv, `${DASHSCOPE_THINKING_URL}#model-thinking`, async () => {
-    const markdown = dashscopeDocText(
-      await fetchText(DASHSCOPE_THINKING_URL, DASHSCOPE_DOCS_INIT),
-      'dashscope thinking',
-    )
-    return {
-      ...parseDashscopeThinking(markdown),
-      hash: await sha256Text(markdown),
-    }
-  })
+  return cached(
+    kv,
+    `${DASHSCOPE_THINKING_URL}#model-thinking`,
+    async () => {
+      const markdown = dashscopeDocText(
+        await fetchText(DASHSCOPE_THINKING_URL, DASHSCOPE_DOCS_INIT),
+        'dashscope thinking',
+      )
+      return {
+        ...parseDashscopeThinking(markdown),
+        hash: await sha256Text(markdown),
+      }
+    },
+    THINKING_DOC,
+  )
 }
 export function applyDashscopeThinking(
   model: ModelInfo,

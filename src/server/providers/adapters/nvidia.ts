@@ -11,9 +11,12 @@
  * is stored only when a label or the model's own request schema states the
  * control. NVIDIA publishes no per-token price for the hosted trial API.
  */
+import { z } from 'zod'
+
 import { getJson, putJson } from '#/server/kv.ts'
 import { explicitCardReplay, replayRequestMap } from '../provider-replay.ts'
 import {
+  NVIDIA_INFER_URLS,
   NVIDIA_SITEMAP_URL,
   parseNvidiaInferSitemap,
   nvidiaSitemapCandidates,
@@ -23,6 +26,7 @@ import type { Activity } from '#/db/schema.ts'
 import { tagDocsFacts } from '../fact-sources.ts'
 import {
   assertParsed,
+  DOCS_TEXT,
   DOCS_TTL_SECONDS,
   docsRun,
   mapConcurrent,
@@ -453,6 +457,11 @@ function cardSlugs(rawId: string): Array<string> {
   ]
 }
 
+const NVIDIA_CARD = z.union([
+  z.object({ url: z.string(), markdown: z.string(), hash: z.string() }),
+  z.object({ url: z.null() }),
+])
+
 async function fetchCard(
   rawId: string,
 ): Promise<{ url: string; markdown: string; hash: string } | { url: null }> {
@@ -481,6 +490,8 @@ async function fetchCard(
   }
   return { url: null }
 }
+
+const NVIDIA_BUILD_PAGE = z.object({ html: z.string(), absent: z.boolean() })
 
 async function readBuildPage(url: string) {
   const response = await fetch(url, {
@@ -521,7 +532,7 @@ async function loadBuildContract(
       }
     })
   const page = await tryDocs(run, url, (cached) =>
-    cached(undefined, key, () => readBuildPage(url)),
+    cached(undefined, key, () => readBuildPage(url), NVIDIA_BUILD_PAGE),
   )
   if (page === null) return null
   const contract = await tryDocs(run, url, async () => ({
@@ -706,7 +717,9 @@ async function loadIndex(
   docs: DocsRun,
 ): Promise<{ rows: Array<NvidiaIndexRow>; failed: boolean }> {
   const loaded = await mapConcurrent(NVIDIA_REFERENCE_INDEXES, 1, async (url) =>
-    tryDocs(docs, url, (cached) => cached(kv, url, () => fetchNvidiaText(url))),
+    tryDocs(docs, url, (cached) =>
+      cached(kv, url, () => fetchNvidiaText(url), DOCS_TEXT),
+    ),
   )
   const rows: Array<NvidiaIndexRow> = []
   const seen = new Set<string>()
@@ -774,8 +787,12 @@ async function chooseNativeContracts(
   const missing = models.filter((row) => !indexed.has(row.rawId))
   const sitemap = missing.length
     ? await tryDocs(run, NVIDIA_SITEMAP_URL, (cached) =>
-        cached(kv, NVIDIA_SITEMAP_URL, async () =>
-          parseNvidiaInferSitemap(await fetchNvidiaText(NVIDIA_SITEMAP_URL)),
+        cached(
+          kv,
+          NVIDIA_SITEMAP_URL,
+          async () =>
+            parseNvidiaInferSitemap(await fetchNvidiaText(NVIDIA_SITEMAP_URL)),
+          NVIDIA_INFER_URLS,
         ),
       )
     : []
@@ -805,23 +822,28 @@ async function chooseNativeContracts(
         return
       }
       const markdown = await tryDocs(run, page, (cached) =>
-        cached(kv, page, async () => {
-          try {
-            return await fetchNvidiaText(page)
-          } catch (error) {
-            if (
-              linked &&
-              error instanceof NvidiaFetchError &&
-              error.status === 404
-            ) {
-              await rememberMissingSpec(kv, page)
-              throw new Error(
-                `nvidia: ${model.rawId} has no published spec: ${page} returned 404`,
-              )
+        cached(
+          kv,
+          page,
+          async () => {
+            try {
+              return await fetchNvidiaText(page)
+            } catch (error) {
+              if (
+                linked &&
+                error instanceof NvidiaFetchError &&
+                error.status === 404
+              ) {
+                await rememberMissingSpec(kv, page)
+                throw new Error(
+                  `nvidia: ${model.rawId} has no published spec: ${page} returned 404`,
+                )
+              }
+              throw error
             }
-            throw error
-          }
-        }),
+          },
+          DOCS_TEXT,
+        ),
       )
       if (markdown === null) {
         unavailableIds.add(model.rawId)
@@ -905,7 +927,7 @@ async function listModels(
     async (model): Promise<ModelInfo> => {
       const source = `${NVIDIA_CARD_BASE}${model.rawId}.md`
       const card = await tryDocs(cardDocs, source, (cached) =>
-        cached(kv, source, () => fetchCard(model.rawId)),
+        cached(kv, source, () => fetchCard(model.rawId), NVIDIA_CARD),
       )
       // A throw keeps stored card facts. A missing card is not a failure.
       if (card === null) return { ...model, ...unavailable(...CARD_FACTS) }

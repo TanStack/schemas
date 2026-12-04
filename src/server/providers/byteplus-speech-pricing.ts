@@ -17,6 +17,8 @@
  * is loaded through `tryDocs`: one that fails or stops parsing keeps the
  * stored card and is reported in `docsFailures`.
  */
+import { z } from 'zod'
+
 import { compileUnitCard } from '@modelschemas/rate-card'
 import type { RateCard } from '@modelschemas/rate-card'
 
@@ -142,6 +144,12 @@ interface CachedNumber {
   extractedAt: string
 }
 
+const PAGE_NUMBER = z.object({
+  value: z.number(),
+  hash: z.string(),
+  extractedAt: z.string(),
+})
+
 /** One number read off one voice docs page, or null (counted in `run`). */
 function pageNumber(
   run: DocsRun,
@@ -150,17 +158,22 @@ function pageNumber(
   read: (doc: ByteplusDoc) => number,
 ): Promise<CachedNumber | null> {
   return tryDocs(run, url, (cached) =>
-    cached<CachedNumber>(kv, url, async () => {
-      const content = pricingContent(
-        await fetchByteplusDoc(url),
-        `byteplus speech page ${url}`,
-      )
-      return {
-        value: read(JSON.parse(content) as ByteplusDoc),
-        hash: await sha256Text(content),
-        extractedAt: new Date().toISOString(),
-      }
-    }),
+    cached<CachedNumber>(
+      kv,
+      url,
+      async () => {
+        const content = pricingContent(
+          await fetchByteplusDoc(url),
+          `byteplus speech page ${url}`,
+        )
+        return {
+          value: read(JSON.parse(content) as ByteplusDoc),
+          hash: await sha256Text(content),
+          extractedAt: new Date().toISOString(),
+        }
+      },
+      PAGE_NUMBER,
+    ),
   )
 }
 
