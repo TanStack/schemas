@@ -343,7 +343,8 @@ export async function readDocs<T>(
   if (hit === null) return null
   if (!shape) return hit as T
   const read = shape.safeParse(hit)
-  if (read.success) return read.data
+  // The entry itself, not `read.data`: zod drops a key the schema omits.
+  if (read.success) return hit as T
   noteIngest(
     ingestFailedEvent(
       'models-poll',
@@ -362,7 +363,8 @@ export async function readDocs<T>(
  */
 export function docsValue<T>(loaded: T, shape?: z.ZodType<T>): T {
   const value = JSON.parse(JSON.stringify(loaded)) as T
-  return shape ? shape.parse(value) : value
+  shape?.parse(value)
+  return value
 }
 
 /**

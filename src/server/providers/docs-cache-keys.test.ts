@@ -92,6 +92,14 @@ describe('docs cache keys', () => {
     },
   )
 
+  it('keeps a field the schema does not list, fresh and cached', async () => {
+    const kv = memoryKv()
+    const url = 'https://example.com/extra'
+    const value = { mcp: { a: true }, hash: 'h' }
+    expect(await helper(cachedDocs, kv, url, value, tools)).toEqual(value)
+    expect(await helper(cachedDocs, kv, url, value, tools)).toEqual(value)
+  })
+
   it('does not store a load that is not the declared shape', async () => {
     const kv = memoryKv()
     const bad = { mcp: new Map([['a', true]]) } as unknown as z.infer<
