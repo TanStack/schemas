@@ -15,6 +15,8 @@ import {
 } from './byteplus.ts'
 import {
   BYTEPLUS_MODEL_LIST_URL,
+  BYTEPLUS_RELEASE_URLS,
+  parseByteplusReleaseMakers,
   BYTEPLUS_PRICING_URL,
   BYTEPLUS_VIDEO_GUIDE_URL,
   compileSeedreamProCard,
@@ -89,8 +91,20 @@ function modelListFixtureHtml(): string {
   return `<script>window._ROUTER_DATA = ${JSON.stringify(router)}</script>`
 }
 
+const releasePage = (year: string) => () =>
+  readFileSync(
+    new URL(
+      `./fixtures/byteplus-model-releases-${year}.md.txt`,
+      import.meta.url,
+    ),
+    'utf8',
+  )
+const [RELEASES_2026 = '', RELEASES_2025 = ''] = BYTEPLUS_RELEASE_URLS
+
 /** Pages the provider fetches besides the Ark listing, by URL. */
 const DOC_FIXTURES: Record<string, () => string> = {
+  [RELEASES_2026]: releasePage('2026'),
+  [RELEASES_2025]: releasePage('2025'),
   [BYTEPLUS_PRICING_URL]: pricingFixtureHtml,
   [BYTEPLUS_VIDEO_GUIDE_URL]: guideFixtureHtml,
   [BYTEPLUS_REASONING_URL]: reasoningFixtureHtml,
@@ -565,16 +579,49 @@ describe('byteplus maker (#710)', () => {
       maker: null,
       factSources: { maker: { path: 'unstated' } },
     })
-    // The list never names gpt-oss: no maker and no source either way.
-    expect(read['gpt-oss-120b-250805']?.maker).toBeUndefined()
-    expect(
-      (read['gpt-oss-120b-250805'] as { factSources?: { maker?: unknown } })
-        .factSources?.maker,
-    ).toBeUndefined()
+    // The list never names gpt-oss; the 2025 release table does.
+    expect(read['gpt-oss-120b-250805']).toMatchObject({
+      maker: 'Open AI',
+      factSources: { maker: { sourceUrl: RELEASES_2025, path: 'Provider' } },
+    })
     const down = await listWith({ [BYTEPLUS_MODEL_LIST_URL]: null })
+    const facts = (id: string) => down.models.find((m) => m.rawId === id)
+    expect(facts('glm-5-2-260617')?.maker).toBe('Z.ai')
+    expect(facts('seedance-1-0-pro-250528')?.absent).toMatchObject({
+      maker: 'unavailable',
+    })
+    // A release page down: an id only it could name keeps its stored maker.
+    const partial = await listWith({ [RELEASES_2025]: null })
     expect(
-      down.models.find((m) => m.rawId === 'glm-5-2-260617')?.absent,
+      partial.models.find((m) => m.rawId === 'gpt-oss-120b-250805')?.absent,
     ).toMatchObject({ maker: 'unavailable' })
+  })
+
+  it('reads the Provider column of the release tables (live, 2026-12-04)', () => {
+    const recent = parseByteplusReleaseMakers(releasePage('2026')())
+    expect(recent.get('glm-4-7-251222')).toBe('Z.ai')
+    expect(recent.get('seed-1-8-251228')).toBe('ByteDance')
+    const older = parseByteplusReleaseMakers(releasePage('2025')())
+    expect(older.get('deepseek-v3-2-251201')).toBe('DeepSeek')
+    // "Model Name" + "Model Version", lowercased, dots as hyphens.
+    expect(older.get('gpt-oss-120b-250805')).toBe('Open AI')
+    expect(older.get('deepseek-v3-1-250821')).toBe('DeepSeek')
+    expect(older.get('kimi-k2-250711')).toBe('Moonshot AI')
+    // No id prefix is dropped: `bytedance-seed-1.6` is not `seed-1-6`.
+    expect(older.has('seed-1-6-250615')).toBe(false)
+    expect(() => parseByteplusReleaseMakers('# Model releases\n')).toThrow(
+      /parsed 0 model rows/,
+    )
+    expect(() =>
+      parseByteplusReleaseMakers(
+        '|Provider |Model ID |\n|---|---|\n|Z.ai |glm-9-1 |\n|DeepSeek |glm-9-1 |\n',
+      ),
+    ).toThrow(/glm-9-1 has providers Z.ai and DeepSeek/)
+    expect(() =>
+      parseByteplusReleaseMakers(
+        '|Provider |Change |\n|---|---|\n|Z.ai |New |\n',
+      ),
+    ).toThrow(/no model column/)
   })
 })
 

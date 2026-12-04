@@ -965,10 +965,13 @@ function catalogMeter(row: MistralCatalogModel['pricing'][number]): {
   const embedded = /^(input|output|cached input) \(([^)]+)\)$/i.exec(
     row.label.trim(),
   )
+  // The payload names the cached meter by direction (`inputCached`, label
+  // "Cached input" or "Cached"); older records said it in the label alone.
+  const cachedSide = row.direction === 'inputCached'
   if (row.unit === null) {
     const name = embedded?.[1]?.toLowerCase()
     const denominator = embedded?.[2]
-    if (!name || !denominator) {
+    if (!name || !denominator || (cachedSide && name !== 'cached input')) {
       throw new Error(
         `mistral model page pricing: unreadable catalog meter ${JSON.stringify(row.label)}`,
       )
@@ -981,22 +984,23 @@ function catalogMeter(row: MistralCatalogModel['pricing'][number]): {
     }
   }
   const name = row.label.trim().toLowerCase()
-  if (name !== 'input' && name !== 'output' && name !== 'cached input') {
+  const cached = name === 'cached input' || (cachedSide && name === 'cached')
+  if (name !== 'input' && name !== 'output' && !cached) {
     throw new Error(
       `mistral model page pricing: unknown label ${JSON.stringify(row.label)}`,
     )
   }
   if (
-    (name === 'output' && row.direction !== 'output') ||
-    (name !== 'output' && row.direction !== 'input')
+    (name === 'output') !== (row.direction === 'output') ||
+    (cachedSide && !cached)
   ) {
     throw new Error(
       `mistral model page pricing: label ${JSON.stringify(row.label)} disagrees with ${row.direction}`,
     )
   }
   return {
-    side: row.direction,
-    ...(name === 'cached input' ? { label: 'Cached input' } : {}),
+    side: row.direction === 'output' ? 'output' : 'input',
+    ...(cached ? { label: 'Cached input' } : {}),
     denominator: row.unit,
     amount: row.priceUsd,
   }
@@ -1217,22 +1221,30 @@ export function mistralSummaryMaker(summary: string): string | null {
  * The overview's third-party makers (issue #710): API name → maker as
  * written (`mistralSummaryMaker`). `named` is every id in an API name
  * column, current or deprecated: only those can be said to name no maker.
+ * `thirdParty` is every id of a record tagged `third-party` whose Summary
+ * names no maker (GLM-5.4 shipped with an empty Summary, 2026-12-02): made
+ * elsewhere, by a company the page does not name.
  * Throws when the overview names no API ids: the table moved.
  */
 export function parseMistralMakers(markdown: string): {
   makers: Map<string, string>
   named: Set<string>
+  thirdParty: Set<string>
 } {
   const catalog = parseMistralCatalog(markdown)
+  const makers = new Map<string, string>()
+  const named = new Set<string>()
+  const thirdParty = new Set<string>()
   if (catalog.length > 0) {
     parseMistralApiSlugs(markdown)
-    const makers = new Map<string, string>()
-    const named = new Set<string>()
     for (const model of catalog) {
       const maker = mistralSummaryMaker(model.shortDescription)
       for (const id of model.modelIds) {
         named.add(id)
-        if (!maker) continue
+        if (!maker) {
+          if (model.thirdParty) thirdParty.add(id)
+          continue
+        }
         const prior = makers.get(id)
         if (prior && prior !== maker) {
           throw new Error(`mistral models overview: ${id} names two makers`)
@@ -1240,11 +1252,10 @@ export function parseMistralMakers(markdown: string): {
         makers.set(id, maker)
       }
     }
-    return { makers, named }
+    for (const id of makers.keys()) thirdParty.delete(id)
+    return { makers, named, thirdParty }
   }
   parseMistralApiSlugs(markdown)
-  const makers = new Map<string, string>()
-  const named = new Set<string>()
   for (const match of markdown.matchAll(
     /^\|\s*\[[^\]]*\]\([^)]*\)\s*\|\s*`([^`]+)`\s*\|[^|]*\|[^|]*\|\s*([^|]*)\|/gm,
   )) {
@@ -1254,7 +1265,7 @@ export function parseMistralMakers(markdown: string): {
     const maker = mistralSummaryMaker(match[2] ?? '')
     if (maker) makers.set(id, maker)
   }
-  return { makers, named }
+  return { makers, named, thirdParty }
 }
 
 export interface MistralModelPage {

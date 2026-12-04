@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import listing from '../fixtures/groq-models-owned-by.json'
-import { groqMakerFacts, provider } from './groq.ts'
+import { groqMakerFacts, groqPageOpenWeights, provider } from './groq.ts'
 
 describe('groq classify', () => {
   it('maps generation paths and drops platform surfaces', () => {
@@ -139,5 +139,29 @@ describe('groq maker (#710)', () => {
       maker: null,
       factSources: { maker: { path: 'unstated' } },
     })
+  })
+})
+
+describe('groq open weights (#710)', () => {
+  it('reads a page that calls the model open-weight (live pages, 2026-12-04)', () => {
+    expect(
+      groqPageOpenWeights(
+        "OpenAI's flagship open-weight MoE model with 120B total parameters. Designed for high-capability agentic use.",
+      ),
+    ).toBe(true)
+    expect(
+      groqPageOpenWeights(
+        "OpenAI's first open weight reasoning model specifically trained for safety classification tasks.",
+      ),
+    ).toBe(true)
+  })
+
+  it('states nothing for a page with no such sentence', () => {
+    expect(
+      groqPageOpenWeights(
+        'Model card for ALLaM-2-7B: 7B parameter bilingual Arabic-English instruction-tuned model from SDAIA.',
+      ),
+    ).toBeNull()
+    expect(groqPageOpenWeights('Open-weight.\nA model.')).toBeNull()
   })
 })
