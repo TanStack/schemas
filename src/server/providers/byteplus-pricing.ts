@@ -32,6 +32,8 @@
  * output sizes from the video generation tutorial; if that page fails, the
  * cards publish without an estimate rather than failing the lookup.
  */
+import { z } from 'zod'
+
 import { compileTokenCard, compileUnitCard } from '@modelschemas/rate-card'
 import type {
   Expr,
@@ -1660,6 +1662,12 @@ async function modelListContent(): Promise<string | null> {
  * fails to load or parse keeps the stored maker of every id the pages
  * that did load leave unnamed.
  */
+const MODEL_LIST_MAKERS = z.object({
+  makers: z.record(z.string(), z.string()),
+  named: z.array(z.string()),
+  hash: z.string(),
+})
+
 export async function byteplusModelMakers(
   run: DocsRun,
   kv?: KVNamespace,
@@ -1670,20 +1678,25 @@ export async function byteplusModelMakers(
     tryDocs(run, BYTEPLUS_MODEL_LIST_URL, (cached) =>
       // `#makers` keeps this shape off byteplusServerTools' entry for the
       // same page: sharing one key crashed every cached poll (2026-11-21).
-      cached(kv, `${BYTEPLUS_MODEL_LIST_URL}#makers`, async () => {
-        const content = pricingContent(
-          await fetchByteplusDoc(BYTEPLUS_MODEL_LIST_URL),
-          'byteplus model list',
-        )
-        const { makers, named } = parseByteplusMakers(
-          JSON.parse(content) as ByteplusDoc,
-        )
-        return {
-          makers: Object.fromEntries(makers),
-          named: [...named],
-          hash: await sha256Text(content),
-        }
-      }),
+      cached(
+        kv,
+        `${BYTEPLUS_MODEL_LIST_URL}#makers`,
+        async () => {
+          const content = pricingContent(
+            await fetchByteplusDoc(BYTEPLUS_MODEL_LIST_URL),
+            'byteplus model list',
+          )
+          const { makers, named } = parseByteplusMakers(
+            JSON.parse(content) as ByteplusDoc,
+          )
+          return {
+            makers: Object.fromEntries(makers),
+            named: [...named],
+            hash: await sha256Text(content),
+          }
+        },
+        MODEL_LIST_MAKERS,
+      ),
     ),
     ...BYTEPLUS_RELEASE_URLS.map((url) =>
       tryDocs(run, url, (cached) =>
