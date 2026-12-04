@@ -17,6 +17,7 @@ import type {
   PriceClearsRefused,
   UpdateStorm,
 } from '#/server/ingest/docs-failing.ts'
+import { countUnresolvedStatedUpstreams } from '#/server/ingest/model-identity.ts'
 import { providerRegistry } from '#/server/providers/index.ts'
 import { readStaleProbes } from '#/server/ingest/probe-facts.ts'
 import { sourceSilentLedger } from '#/server/source-silent.ts'
@@ -53,6 +54,13 @@ export interface Completeness {
   activities: Record<string, ActivityCompleteness>
   /** Live models with `sameAs` served. A count, not part of `score`. */
   originLinks: number
+  /**
+   * Live models that state an upstream whose namespace names a catalogued
+   * provider, and whose link is null (#755). A count, not part of `score`.
+   * Written with the score. A record from before that field serves 0 until
+   * the next poll. When the fact score is withheld, this last tally stays.
+   */
+  unresolvedStatedUpstreams: number
 }
 
 export interface ProviderStatus {
@@ -120,8 +128,10 @@ const live = (where = sql`1`) =>
  * it was computed, `last_error` the JSON. Scoring reads every live row
  * as `GET /v1/models?pricing=1` serves it, so the 15-minute poll
  * computes it once (`recordCompleteness`) and requests only read the row.
- * Bump the version when the scorer or the `Completeness` shape changes: the
- * old row then reads as no record, and scores are null until the next poll.
+ * Bump the version when a stored field can no longer be read: the old row
+ * then reads as no record, and scores are null until the next poll.
+ * `unresolvedStatedUpstreams` (#755) is optional on a stored entry: missing
+ * serves as 0 and the score still stands.
  */
 const COMPLETENESS_KEY = 'status:completeness:v4'
 
@@ -135,7 +145,10 @@ async function scoreCompleteness(
 ): Promise<Record<string, Completeness>> {
   // Imported here: the catalog imports this module for its status rows.
   const { listModelsCatalog } = await import('#/server/catalog.ts')
-  const { models: rows } = await listModelsCatalog(db, { pricing: true })
+  const [{ models: rows }, unresolved] = await Promise.all([
+    listModelsCatalog(db, { pricing: true }),
+    countUnresolvedStatedUpstreams(db),
+  ])
   // JSON columns: the scorer checks what it reads of each.
   const report = buildReport(rows as Array<ModelRow>, ledger)
   return Object.fromEntries(
@@ -157,6 +170,7 @@ async function scoreCompleteness(
           silent: provider.silent,
           activities,
           originLinks: provider.originLinks,
+          unresolvedStatedUpstreams: unresolved.get(provider.provider) ?? 0,
         },
       ]
     }),
@@ -172,8 +186,24 @@ const logCompleteness = (error: unknown) => {
 const isCount = (value: unknown) => typeof value === 'number'
 const isScore = (value: unknown) => value === null || isCount(value)
 
+/** A stored score. `unresolvedStatedUpstreams` arrived with #755. */
+type StoredCompleteness = Omit<Completeness, 'unresolvedStatedUpstreams'> & {
+  unresolvedStatedUpstreams?: number
+}
+
+function statedUpstreamCount(entry: StoredCompleteness | undefined): number {
+  return entry?.unresolvedStatedUpstreams ?? 0
+}
+
+function serveCompleteness(entry: StoredCompleteness): Completeness {
+  return {
+    ...entry,
+    unresolvedStatedUpstreams: statedUpstreamCount(entry),
+  }
+}
+
 /** A stored entry is served only if it is wholly a `Completeness`. */
-function isCompleteness(value: unknown): value is Completeness {
+function isCompleteness(value: unknown): value is StoredCompleteness {
   if (typeof value !== 'object' || value === null) return false
   const entry = value as Partial<Record<keyof Completeness, unknown>>
   return (
@@ -197,7 +227,9 @@ function isCompleteness(value: unknown): value is Completeness {
       )
     }) &&
     // The previous `originLink: { have, need }` shape is no record.
-    isCount(entry.originLinks)
+    isCount(entry.originLinks) &&
+    (entry.unresolvedStatedUpstreams === undefined ||
+      isCount(entry.unresolvedStatedUpstreams))
   )
 }
 
@@ -238,7 +270,7 @@ export async function recordCompleteness(
  */
 async function readCompleteness(db: Db): Promise<{
   computedAt: number | null
-  scores: Partial<Record<string, Completeness>>
+  scores: Partial<Record<string, StoredCompleteness>>
 }> {
   try {
     const row = await db.query.cacheMeta.findFirst({
@@ -340,8 +372,11 @@ export async function getServiceStatus(
   // zero.
   const completeness = (providerId: string): Completeness => {
     const scored = scores[providerId]
+    const unresolvedStatedUpstreams = statedUpstreamCount(scored)
     const rows = modelsBy.get(providerId)?.models ?? 0
-    if (rows > 0 && scored?.rows === rows) return scored
+    if (scored && rows > 0 && scored.rows === rows) {
+      return serveCompleteness(scored)
+    }
     return {
       score: null,
       rows: 0,
@@ -352,6 +387,9 @@ export async function getServiceStatus(
       ),
       activities: {},
       originLinks: 0,
+      // The fact score is withheld when the live rows moved. The upstream
+      // tally does not depend on those facts, so the last one stays.
+      unresolvedStatedUpstreams,
     }
   }
 

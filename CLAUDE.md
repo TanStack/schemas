@@ -80,7 +80,7 @@ shares `classifyAndBundle` with the sync engine), `pnpm run gap:report -- --tabl
 (per-provider score for the facts `@tanstack/ai-models` needs: chat, image,
 video and audio rows on their own fact sets, null-activity rows as a gap,
 and an origin-link count (not scored); one
-`/v1/models` request; `docs/source-silent/<provider>.md` lists facts a provider does not
+`/v1/models` request plus `/v1/status` for `unresolvedStatedUpstreams`; `docs/source-silent/<provider>.md` lists facts a provider does not
 publish; `--check` exits 1 below `--target`). Admin sync:
 `curl -X POST localhost:3100/v1/admin/sync/openrouter -H "X-Admin-Key: $ADMIN_KEY"`.
 
@@ -185,7 +185,11 @@ ones).
   (`recordCompleteness`, one `cache_meta` row); requests only read it.
   Origin links are not scored: `originLinks` counts rows with `sameAs`
   served, the links `reconcileSameAs` wrote (pinned by
-  `origin-link-score.worker.test.ts`).
+  `origin-link-score.worker.test.ts`). `unresolvedStatedUpstreams` (#755)
+  counts live rows that state an upstream whose namespace names a
+  catalogued provider and whose link is null. The poll stores it with the
+  score (`countUnresolvedStatedUpstreams`); the gap report copies it from
+  `/v1/status`. A namespace nobody claims is not counted.
   BytePlus chat, Seedance, and Seedream cards come
   from its public ModelArk pricing doc (`byteplus-pricing.ts`; the console
   pricing view and `arkcli pricing` are login-gated). An id that page
@@ -324,7 +328,8 @@ ones).
   `ProviderConfig.modelNamespaces` on each poll by `ensureProviderRow`.
   `reconcileSameAs` runs once per poll run, across all providers, and
   resolves evidence to `same_as_model_id`: exact id, then alias, then
-  dots-as-hyphens; ambiguous or missing → null; then the name tier. Each
+  dots-as-hyphens, each case-insensitive; ambiguous or missing → null;
+  then the name tier. Each
   change to the link or its root emits `model.updated`. The catalog serves
   the link, with the evidence as `factSources.sameAs`, only while the
   row's current evidence still names that target. Cloudflare AI Gateway
