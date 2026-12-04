@@ -3,8 +3,8 @@ import { describe, expect, it } from 'vitest'
 import { elevenlabsEnumModels } from './elevenlabs.ts'
 import type { OpenApiDocument } from './types.ts'
 
-const jsonBody = (schema: unknown) => ({
-  post: { requestBody: { content: { 'application/json': { schema } } } },
+const jsonBody = (schema: unknown, type = 'application/json') => ({
+  post: { requestBody: { content: { [type]: { schema } } } },
 })
 
 const spec = {
@@ -21,6 +21,15 @@ const spec = {
       },
     }),
     '/v1/sound-generation': jsonBody({ $ref: '#/components/schemas/SFX' }),
+    '/v1/speech-to-text': jsonBody(
+      {
+        properties: {
+          model_id: { type: 'string', examples: ['scribe_v2', 'scribe_v3'] },
+        },
+      },
+      'multipart/form-data',
+    ),
+    '/v1/voice-changer/{voice_id}': jsonBody({}, 'multipart/form-data'),
   },
   components: {
     schemas: {
@@ -61,7 +70,24 @@ describe('elevenlabsEnumModels', () => {
         schemaEndpointId: 'v1/sound-generation',
         deprecated: false,
       },
+      {
+        rawId: 'scribe_v2',
+        schemaEndpointId: 'v1/speech-to-text',
+        deprecated: false,
+      },
+      {
+        rawId: 'scribe_v3',
+        schemaEndpointId: 'v1/speech-to-text',
+        deprecated: false,
+      },
     ])
+  })
+
+  it('throws when the speech-to-speech route is gone', () => {
+    const { '/v1/voice-changer/{voice_id}': _gone, ...paths } = spec.paths ?? {}
+    expect(() => elevenlabsEnumModels({ ...spec, paths })).toThrow(
+      'v1/voice-changer/{voice_id}',
+    )
   })
 
   it('throws when a route loses its enum', () => {

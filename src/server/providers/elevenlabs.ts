@@ -31,7 +31,8 @@ const ELEVENLABS_MODELS_URL = 'https://api.elevenlabs.io/v1/models'
 const ELEVENLABS_AUDIO_TAGS = new Set([
   'text-to-speech',
   'text-to-dialogue',
-  'speech-to-speech',
+  // Speech to speech. The spec renamed `/v1/speech-to-speech/*` (#758).
+  'voice-changer',
   'speech-to-text',
   'sound-generation',
   'audio-isolation',
@@ -68,14 +69,19 @@ interface ElevenLabsModel {
 }
 
 /**
- * Routes whose request `model_id` enum names models `GET /v1/models`
- * omits (music, voice design, sound effects).
+ * Routes whose request `model_id` names models `GET /v1/models` omits
+ * (music, voice design, sound effects, transcription). Speech to text
+ * states its ids as `examples`, with no enum.
  */
 const ELEVENLABS_ENUM_MODEL_ROUTES = [
   'v1/music',
   'v1/text-to-voice/design',
   'v1/sound-generation',
+  'v1/speech-to-text',
 ]
+
+/** The route a speech-to-speech model (`can_do_voice_conversion`) runs on. */
+export const ELEVENLABS_VOICE_CHANGER_ROUTE = 'v1/voice-changer/{voice_id}'
 
 interface EnumModel {
   rawId: string
@@ -95,25 +101,37 @@ function deref(spec: OpenApiDocument, node: unknown): Record<string, unknown> {
 }
 
 /**
- * The `model_id` enum values on each enum route's JSON request body. Throws
- * when a route yields none — the enum moving would otherwise silently
- * remove those catalog rows.
+ * The `model_id` values (enum, else examples) on each enum route's JSON or
+ * multipart request body. Throws when a route yields none, or when the
+ * speech-to-speech route is gone: either moving would otherwise silently
+ * remove or misbind those catalog rows.
  */
 export function elevenlabsEnumModels(spec: OpenApiDocument): Array<EnumModel> {
+  if (!spec.paths?.[`/${ELEVENLABS_VOICE_CHANGER_ROUTE}`]?.post) {
+    throw new Error(
+      `elevenlabs spec: no POST /${ELEVENLABS_VOICE_CHANGER_ROUTE}`,
+    )
+  }
   return ELEVENLABS_ENUM_MODEL_ROUTES.flatMap((endpointId) => {
     const op = spec.paths?.[`/${endpointId}`]?.post as
       | { requestBody?: { content?: Record<string, { schema?: unknown }> } }
       | undefined
+    const content = op?.requestBody?.content
     const body = deref(
       spec,
-      op?.requestBody?.content?.['application/json']?.schema,
+      (content?.['application/json'] ?? content?.['multipart/form-data'])
+        ?.schema,
     )
     const properties = (body.properties ?? {}) as Record<string, unknown>
     const modelId = deref(spec, properties.model_id)
-    const values = Array.isArray(modelId.enum) ? modelId.enum : []
+    const values: Array<unknown> = Array.isArray(modelId.enum)
+      ? modelId.enum
+      : Array.isArray(modelId.examples)
+        ? modelId.examples
+        : []
     const ids = values.filter((v): v is string => typeof v === 'string')
     if (ids.length === 0) {
-      throw new Error(`elevenlabs spec: no model_id enum on ${endpointId}`)
+      throw new Error(`elevenlabs spec: no model_id values on ${endpointId}`)
     }
     const meta = (modelId['x-fern-enum'] ?? {}) as Record<
       string,
@@ -159,8 +177,13 @@ async function listModels(
       canDoVoiceConversion: m.can_do_voice_conversion,
       languages: m.languages?.map((l) => l.language_id),
     },
-    // Speech-to-speech-only rows are not the Text to Speech product.
-    ...(m.can_do_text_to_speech === false ? {} : speechPrice(m.model_id)),
+    // Speech-to-speech-only rows are not the Text to Speech product, and
+    // run on the voice changer route, not the provider default.
+    ...(m.can_do_text_to_speech === false
+      ? m.can_do_voice_conversion === true
+        ? { schemaEndpointId: ELEVENLABS_VOICE_CHANGER_ROUTE }
+        : {}
+      : speechPrice(m.model_id)),
   }))
   // A speech id that also sits in an enum keeps its speech row.
   const extra: Array<ModelInfo> = enumModels
