@@ -1,12 +1,12 @@
 /** Native OpenCode routes, with unpublished request/response schemas absent. */
 import { markdownSection, markdownTableRows } from './model-facts.ts'
 import {
+  goListedIds,
   goListingRoutes,
   OPENCODE_GO_MODELS_URL,
   openCodeGoHeaderParameters,
 } from './opencode-go-facts.ts'
-import { probesFor } from './probes/index.ts'
-import { fetchText, PROVENANCE_MARKER, sha256Text } from './types.ts'
+import { fetchText, sha256Text } from './types.ts'
 import type {
   OpenApiDocument,
   OpenApiOperation,
@@ -22,6 +22,7 @@ export const OPENCODE_ROUTE_DOCS_URL = `${DOCS_ROOT}api/inference.mdx`
 const ORIGIN = 'https://opencode.ai'
 
 interface RouteRow {
+  rawId?: string
   schemaEndpointId?: string | null
   activity?: string | null
 }
@@ -41,15 +42,13 @@ export function documentedRoutes(text: string, url: string): Array<string> {
   return routes
 }
 
-/** Go routes from a models-list body. */
-function listingRoutes(text: string, url: string): Array<string> {
-  let payload: unknown
+/** A models-list body as JSON. */
+function listing(text: string, url: string): unknown {
   try {
-    payload = JSON.parse(text) as unknown
+    return JSON.parse(text) as unknown
   } catch {
     throw new Error(`opencode-go: ${url} is not JSON`)
   }
-  return goListingRoutes(payload)
 }
 
 /** A documented path as a matcher for a stored path. A `<placeholder>` matches one path segment. */
@@ -58,50 +57,29 @@ function routePattern(documented: string): RegExp {
   return new RegExp(`^${escaped.replace(/<[^>]+>/g, '[^/:]+')}$`)
 }
 
-/**
- * A probed route stays route-only. The live call shows the method and a
- * response shape; it does not publish the request schema.
- */
-export function probeOperation(record: {
-  verifiedAt: string
-  route: string
-}): OpenApiOperation {
-  return {
-    [ROUTE_ONLY_MARKER]: true,
-    [ROUTE_ACTIVITY]: 'chat',
-    [PROVENANCE_MARKER]: {
-      derivation: 'probe-verified',
-      verifiedAt: record.verifiedAt,
-    },
-    'x-modelschemas-probe': record.route,
-    responses: {},
-  }
-}
-
 export async function openCodeRouteSpec(
   rows: Array<RouteRow>,
   docs: { url: string; text?: string; hash?: string },
   go: boolean,
 ): Promise<SpecFetchResult> {
-  const routes = rows.flatMap((row) =>
-    row.schemaEndpointId && row.activity === 'chat'
-      ? [`/${row.schemaEndpointId.replace(/^\//, '')}`]
-      : [],
-  )
-  const provider = go ? 'opencode-go' : 'opencode'
-  const probed = new Map(
-    probesFor(provider).map((record) => [`/${record.route}`, record]),
-  )
-  for (const path of probed.keys()) {
-    if (!routes.includes(path)) routes.push(path)
-  }
-  if (routes.length === 0)
-    throw new Error('opencode: catalog names no verified chat routes')
   // Zen still publishes an Endpoints table. Go's page points at the models
   // list: each row's `api.<protocol>.base_url` is the route (issue #679).
   const url = go ? OPENCODE_GO_MODELS_URL : OPENCODE_ROUTE_DOCS_URL
   const text = await fetchText(url, { signal: AbortSignal.timeout(30_000) })
-  const stated = go ? listingRoutes(text, url) : documentedRoutes(text, url)
+  const payload = go ? listing(text, url) : null
+  const stated = go ? goListingRoutes(payload) : documentedRoutes(text, url)
+  // models.dev keeps ids Go no longer lists (`gemini-4-argon-contributor`,
+  // deprecated there). Their per-model routes are not Go routes any more.
+  const listed = go ? goListedIds(payload) : null
+  const routes = rows.flatMap((row) =>
+    row.schemaEndpointId &&
+    row.activity === 'chat' &&
+    (!listed || row.rawId === undefined || listed.has(row.rawId))
+      ? [`/${row.schemaEndpointId.replace(/^\//, '')}`]
+      : [],
+  )
+  if (routes.length === 0)
+    throw new Error('opencode: catalog names no verified chat routes')
   const documented = stated.map(routePattern)
   // Hash the route list, not the whole models payload. Cost, limits, and
   // capabilities ride on the same rows and are not part of this document.
@@ -112,13 +90,6 @@ export async function openCodeRouteSpec(
   const headers = go ? openCodeGoHeaderParameters() : undefined
   const paths: NonNullable<OpenApiDocument['paths']> = {}
   for (const path of routes) {
-    const record = probed.get(path)
-    if (record) {
-      paths[path] = {
-        post: { ...probeOperation(record), parameters: headers },
-      }
-      continue
-    }
     if (!documented.some((pattern) => pattern.test(path))) {
       const verb = go ? 'states' : 'documents'
       const tag = go ? 'opencode-go' : 'opencode'

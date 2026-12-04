@@ -29,7 +29,7 @@ spec syncs daily. Responses are JSON unless noted (\`text/typescript\`,
   and an origin-link count, not scored; \`score\` is null when nothing is scored). A provider there carries \`docsFailing\`,
   \`priceClearsRefused\`, \`updateStorm\`, or \`staleProbes\` while its
   stored docs facts or prices may be stale, one poll rewrote most of its
-  live rows, or a probe record is older than 90 days. A model row's
+  live rows, or a probed fact is older than 90 days. A model row's
   \`requiredRequestHeaders\` lists client-supplied connect headers.
   \`trainsOnRequestData: true\` means that id's own source says it trains
   on request data.

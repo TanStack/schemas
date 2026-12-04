@@ -2,10 +2,8 @@
  * Facts OpenCode publishes for every Go request, plus training on request
  * data. The live models list states it as `go.training` (issue #675). The
  * same list states each route as `api.<protocol>.base_url` (issue #679).
- * A probe record still states training for an id the list does not mention.
  */
 import { requiredHeaderParameters } from './connect.ts'
-import { probesFor } from './probes/index.ts'
 import type { FactSource, ModelFactSources, RequiredHeader } from './types.ts'
 
 /** https://opencode.ai/docs/console/go/ (`/docs/go/` 301s here). */
@@ -20,7 +18,7 @@ const OPENCODE_ORIGIN = 'https://opencode.ai'
 /**
  * Path under `api.<protocol>.base_url`. `generate-content` is Google's
  * method: the model id is one path segment, the same shape as
- * `:generateContent` on the probe records. `interactions` is Google's
+ * Google's own `models/<id>:generateContent`. `interactions` is Google's
  * Interactions API: `POST {base}/interactions`, and the model id is a
  * request-body field, not a path segment. `systemone` is OpenCode's
  * decision API (`POST {base}/systemone`) and `embeddings` is OpenAI's
@@ -168,41 +166,28 @@ export function goListingRoutes(payload: unknown): Array<string> {
   return routes
 }
 
-export function openCodeGoFacts(
-  providerId: string,
-  rawId: string,
-): {
+/** Ids the Go models list names. */
+export function goListedIds(payload: unknown): Set<string> {
+  if (!isRecord(payload) || !Array.isArray(payload.data)) {
+    throw new Error('opencode-go: models payload has no data array')
+  }
+  return new Set(
+    payload.data.flatMap((row: unknown) =>
+      isRecord(row) && typeof row.id === 'string' ? [row.id] : [],
+    ),
+  )
+}
+
+/** Headers every Go request needs. Training is on the stored row. */
+export function openCodeGoFacts(providerId: string): {
   requiredRequestHeaders: Array<RequiredHeader> | null
-  trainsOnRequestData: boolean | null
-  factSources: Pick<
-    ModelFactSources,
-    'requiredRequestHeaders' | 'trainsOnRequestData'
-  >
+  factSources: Pick<ModelFactSources, 'requiredRequestHeaders'>
 } {
   if (providerId !== 'opencode-go') {
-    return {
-      requiredRequestHeaders: null,
-      trainsOnRequestData: null,
-      factSources: {},
-    }
+    return { requiredRequestHeaders: null, factSources: {} }
   }
-  const training = probesFor(providerId).find(
-    (record) => record.model === rawId && record.trainsOnRequestData === true,
-  )
   return {
     requiredRequestHeaders: OPENCODE_GO_REQUIRED_HEADERS,
-    trainsOnRequestData: training ? true : null,
-    factSources: {
-      requiredRequestHeaders: HEADER_SOURCE,
-      ...(training
-        ? {
-            trainsOnRequestData: {
-              derivation: 'probe-verified' as const,
-              verifiedAt: training.verifiedAt,
-              sourceUrl: `src/server/providers/probes/opencode-go.ts#${training.id}`,
-            },
-          }
-        : {}),
-    },
+    factSources: { requiredRequestHeaders: HEADER_SOURCE },
   }
 }
