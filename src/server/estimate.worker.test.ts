@@ -13,6 +13,10 @@ import { estimateCost, parseEstimateBody } from './estimate.ts'
 import type { EstimateResult } from './estimate.ts'
 import { anthropicModelPricing } from './providers/anthropic-pricing.ts'
 import {
+  compileModelPricingCard,
+  parseModelPricing,
+} from './providers/openai-model-docs.ts'
+import {
   compilePeriodCard,
   compileSeedanceCard,
 } from './providers/byteplus-pricing.ts'
@@ -21,6 +25,30 @@ import { parseStoredRateCard } from './rate-card.ts'
 
 const NOW = 1_781_150_000
 let db: Db
+
+const ASTRA_PAGE = `# m
+
+## Pricing
+
+### Text tokens
+
+| Metric | Price | Unit |
+| --- | ---: | --- |
+| Input | $8 | 1M tokens |
+| Cached input | $0.4 | 1M tokens |
+| Cache writes | $10 | 1M tokens |
+| Output | $40 | 1M tokens |
+
+- The cache write price is for 30 minutes of retention. A 12-hour cache write costs $20 per million tokens for short-context requests at Standard pricing.
+- For requests with more than 272K input tokens, input and cache rates double and output costs 1.5 times the short-context rate for the full request.
+`
+
+function astraCard(): RateCard {
+  const pricing = parseModelPricing(ASTRA_PAGE)
+  const card = pricing && compileModelPricingCard(pricing, GPT_4O.source)
+  if (!card) throw new Error('gpt-6.2-astra card did not compile')
+  return card
+}
 
 beforeAll(async () => {
   db = getDb(env)
@@ -68,6 +96,15 @@ beforeAll(async () => {
         [],
         GPT_4O.source,
       ),
+      firstSeenAt: NOW,
+      lastSeenAt: NOW,
+    },
+    {
+      id: 'est-openai-gpt-6-2-astra',
+      providerId: 'est-openai',
+      rawId: 'gpt-6.2-astra',
+      activity: 'chat',
+      pricing: astraCard(),
       firstSeenAt: NOW,
       lastSeenAt: NOW,
     },
@@ -241,6 +278,35 @@ describe('estimateCost', () => {
       }
     },
   )
+
+  it('prices gpt-6.2-astra 12-hour cache writes from request.ttl (#745)', async () => {
+    const usage = {
+      input_tokens: 0,
+      output_tokens: 0,
+      cache_write_tokens: 200_000,
+    }
+    const opted = await estimateCost(db, {
+      provider: 'est-openai',
+      model: 'gpt-6.2-astra',
+      request: { ttl: '12h' },
+      usage,
+    })
+    // 200k short-context tokens at the stated $20 per million.
+    expect(opted).toMatchObject({ ok: true, result: { currency: 'USD' } })
+    if (opted.ok && 'amount' in opted.result) {
+      expect(opted.result.amount).toBeCloseTo(4, 10)
+      expect(opted.result.defaulted).not.toContain('ttl')
+    }
+    const assumed = await estimateCost(db, {
+      provider: 'est-openai',
+      model: 'gpt-6.2-astra',
+      usage,
+    })
+    if (assumed.ok && 'amount' in assumed.result) {
+      expect(assumed.result.amount).toBeCloseTo(2, 10)
+      expect(assumed.result.defaulted).toContain('ttl')
+    }
+  })
 
   it.each([
     ['claude-opus-5-5', 0.2],

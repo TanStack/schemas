@@ -44,6 +44,11 @@ const CARD_LEVEL_LEVERS = new Set([
   // World Labs prices one total per published input type. The generate
   // schema's world_prompt is an object, so the label is not a property.
   'world_prompt_kind',
+  // OpenAI cache retention. The pricing table is the 30-minute write;
+  // `ttl: "12h"` selects the 12-hour rate the page also states. The
+  // Responses field is nested (`prompt_cache_options.ttl`), so it is
+  // not a top-level property of the bound schema.
+  'ttl',
 ])
 
 export type { CompactPricing }
@@ -202,6 +207,15 @@ export function reconcilePricingSource(
 function isTokenCard(card: RateCard): boolean {
   let hasInput = false
   for (const input of Object.values(card.inputs)) {
+    // A request choice with a default (OpenAI cache `ttl`) still prices
+    // per token: the probe uses the default, the table rate.
+    if (
+      input.bound !== 'usage' &&
+      (input.kind === 'enum' || input.kind === 'boolean') &&
+      input.default !== undefined
+    ) {
+      continue
+    }
     if (input.bound !== 'usage' || input.kind !== 'number') return false
     if (input.param === 'input_tokens') hasInput = true
   }
