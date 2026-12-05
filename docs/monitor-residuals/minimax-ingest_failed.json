@@ -1,0 +1,8 @@
+[
+  {
+    "providerId": "minimax",
+    "event": "ingest_failed",
+    "errorIncludes": "minimax input modalities",
+    "reason": "The English Anthropic SDK docs page changed its message content-type support table into wording the parser deliberately refuses to guess at, so the fix is a reviewed parser update once the new upstream text is captured."
+  }
+]
