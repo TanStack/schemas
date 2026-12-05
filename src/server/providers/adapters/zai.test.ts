@@ -743,6 +743,19 @@ Prices per 1M tokens.
     ).toThrow(/states no output cap/)
   })
 
+  it('names the variant and quotes the text when max_tokens states no cap', () => {
+    // PostHog ingest_failed 2026-12-05 (25 polls) carried only
+    // "zai: max_tokens description states no output cap": no variant, no
+    // text. The throw stays; it now says where and what it read.
+    const plain = 'The maximum number of tokens for model output.'
+    expect(() => zaiSpecFacts(spec({ visionMaxTokens: plain }))).toThrow(
+      'zai: max_tokens description states no output cap at paas/v4/chat/completions max_tokens (model glm-5.3-flashx, glm-5.3-flash, glm-4.6v, glm-4.5v): "The maximum number of tokens for model output."',
+    )
+    expect(() => zaiSpecFacts(spec({ textMaxTokens: '' }))).toThrow(
+      /states no output cap at paas\/v4\/chat\/completions max_tokens \(model glm-5\.3, .*\): \(no description\)$/,
+    )
+  })
+
   it('drops a flag whose "supported by" clause it cannot read', () => {
     expect(zaiSupportedBy('A list of tools. A max of 128.', 'glm-5')).toBeNull()
     expect(
