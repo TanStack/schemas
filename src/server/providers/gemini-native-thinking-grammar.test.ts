@@ -38,3 +38,28 @@ it('reads a deprecated page that names minimal as unsupported (#432)', () => {
     efforts: ['low', 'medium', 'high'],
   })
 })
+// Monitor: gemini ingest_failed "gemini model page: unreadable native
+// thinking levels" (source /docs/models/gemini-4-live.md, 24 polls on
+// 2026-12-05). The page itself could not be fetched to capture its cell, so
+// these cases pin the list forms the old split threw on and require the
+// error to say which cell it could not read.
+const thinkingCell = (levels: string) =>
+  `| Capabilities | **[Thinking](https://ai.google.dev/gemini-api/docs/thinking)** Supported (${levels}) **[URL context](https://ai.google.dev/gemini-api/docs/url-context)** Not supported |`
+it.each([
+  ['low, medium, and high', ['low', 'medium', 'high']],
+  ['`low`, `medium`, `high`', ['low', 'medium', 'high']],
+  ['Minimal and High', ['minimal', 'high']],
+])('reads the declared level list %s', (levels, efforts) => {
+  expect(parsePageThinking(thinkingCell(levels))).toEqual({
+    mode: 'effort',
+    mandatory: null,
+    efforts,
+  })
+})
+it('names the Thinking cell it cannot read', () => {
+  expect(() =>
+    parsePageThinking(thinkingCell('adaptive, low and high')),
+  ).toThrow(
+    'gemini model page: unreadable native thinking levels "adaptive, low and high"',
+  )
+})

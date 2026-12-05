@@ -393,8 +393,22 @@ export function parsePageThinking(page: string): ModelReasoning | null {
   )?.[1]
   if (cell) {
     if (cell.trim() === 'interleaved reasoning') return null
-    const declared = cell.split(/,|\band\b/).map((value) => value.trim())
-    if (!declared.every((value) => EFFORT_WORDS.includes(value)))
+    // `low, medium, and high` leaves an empty piece between the comma and
+    // `and`; a level may be in backticks or capitalised. Any other text in
+    // the cell is a shape this parser does not read.
+    const declared = cell
+      .split(/,|\band\b/i)
+      .map((value) =>
+        value
+          .trim()
+          .replace(/^`(.*)`$/, '$1')
+          .toLowerCase(),
+      )
+      .filter((value) => value !== '')
+    if (
+      declared.length === 0 ||
+      !declared.every((value) => EFFORT_WORDS.includes(value))
+    )
       // Name the cell: a bare message leaves nothing to fix from.
       throw new Error(
         `gemini model page: unreadable native thinking levels "${cell.trim().slice(0, 80)}"`,
