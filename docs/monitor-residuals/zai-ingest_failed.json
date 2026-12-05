@@ -1,0 +1,8 @@
+[
+  {
+    "providerId": "zai",
+    "event": "ingest_failed",
+    "errorIncludes": "states no output",
+    "reason": "The Z.AI OpenAPI chat request no longer words its per-model output limits in the clause shape the parser reads, and the parser correctly refuses to guess a limit from unfamiliar prose."
+  }
+]
