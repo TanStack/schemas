@@ -21,7 +21,9 @@ it('rejects unknown declared levels and ignores fenced declarations', () => {
         'minimal and imaginary',
       ),
     ),
-  ).toThrow()
+  ).toThrow(
+    'gemini model page: unreadable native thinking levels "minimal and imaginary"',
+  )
   expect(
     parsePageThinking('```\n' + docs['gemini-3.1-flash-lite-image'] + '\n```'),
   ).toBeNull()

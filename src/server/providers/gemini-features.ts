@@ -395,7 +395,10 @@ export function parsePageThinking(page: string): ModelReasoning | null {
     if (cell.trim() === 'interleaved reasoning') return null
     const declared = cell.split(/,|\band\b/).map((value) => value.trim())
     if (!declared.every((value) => EFFORT_WORDS.includes(value)))
-      throw new Error('gemini model page: unreadable native thinking levels')
+      // Name the cell: a bare message leaves nothing to fix from.
+      throw new Error(
+        `gemini model page: unreadable native thinking levels "${cell.trim().slice(0, 80)}"`,
+      )
     sets.push(declared)
   }
   for (const para of prose.split(/\n\s*\n/)) {
