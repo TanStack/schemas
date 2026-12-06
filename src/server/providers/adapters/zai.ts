@@ -609,14 +609,19 @@ export function zaiSpecFacts(
             typeof id === 'string' && MODEL_ID.test(id) && (only?.(id) ?? true),
         )
         if (ids.length === 0) continue
+        // A variant with no `max_tokens` property states no cap: its ids
+        // get null. One that has the property must state the cap in prose.
         const chat =
           activity === 'chat'
             ? {
-                caps: parseZaiOutputCaps(
-                  asText(at(spec, props.max_tokens, 'description')),
-                  wording,
-                  `${schemaEndpointId} max_tokens (model ${ids.join(', ')})`,
-                ),
+                caps:
+                  props.max_tokens === undefined
+                    ? []
+                    : parseZaiOutputCaps(
+                        asText(at(spec, props.max_tokens, 'description')),
+                        wording,
+                        `${schemaEndpointId} max_tokens (model ${ids.join(', ')})`,
+                      ),
                 input: userInputs(spec, props.messages, wording.label),
               }
             : null

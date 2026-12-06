@@ -756,6 +756,23 @@ Prices per 1M tokens.
     )
   })
 
+  it('stores no output cap for a request variant with no max_tokens', () => {
+    // Without a `max_tokens` property there is no description to read, and
+    // the old throw said one "states no output cap". The variant states no
+    // cap, so its ids get null.
+    const document = spec()
+    const vision = document.components.schemas.ChatCompletionVisionRequest
+      .properties as Record<string, unknown>
+    delete vision.max_tokens
+    const facts = zaiSpecFacts(document)
+    expect(facts.get('glm-4.6v')).toMatchObject({
+      activity: 'chat',
+      maxOutput: null,
+    })
+    // The text variant still states its own caps.
+    expect(facts.get('glm-5.3')?.maxOutput).toBe(131_072)
+  })
+
   it('drops a flag whose "supported by" clause it cannot read', () => {
     expect(zaiSupportedBy('A list of tools. A max of 128.', 'glm-5')).toBeNull()
     expect(
