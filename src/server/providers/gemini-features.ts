@@ -393,18 +393,19 @@ export function parsePageThinking(page: string): ModelReasoning | null {
   )?.[1]
   if (cell) {
     if (cell.trim().toLowerCase() === 'interleaved reasoning') return null
-    // `low, medium, and high` leaves an empty piece between the comma and
-    // `and`; a level may be in backticks or capitalised. Any other text in
-    // the cell is a shape this parser does not read.
+    // `a and b`, `a, b, c` and the serial-comma `a, b, and c` are one
+    // list, split on one separator so the serial comma leaves no empty item.
+    // A level may be in backticks or capitalised. An empty item (`low, , high`)
+    // or any other text in the cell is a shape this parser does not read.
     const declared = cell
-      .split(/,|\band\b/i)
+      .trim()
+      .split(/\s*,\s*(?:and\s+)?|\s+and\s+/i)
       .map((value) =>
         value
           .trim()
           .replace(/^`(.*)`$/, '$1')
           .toLowerCase(),
       )
-      .filter((value) => value !== '')
     if (
       declared.length === 0 ||
       !declared.every((value) => EFFORT_WORDS.includes(value))

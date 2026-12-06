@@ -49,6 +49,7 @@ it.each([
   ['low, medium, and high', ['low', 'medium', 'high']],
   ['`low`, `medium`, `high`', ['low', 'medium', 'high']],
   ['Minimal and High', ['minimal', 'high']],
+  ['minimal, low, medium, and high', ['minimal', 'low', 'medium', 'high']],
 ])('reads the declared level list %s', (levels, efforts) => {
   expect(parsePageThinking(thinkingCell(levels))).toEqual({
     mode: 'effort',
@@ -72,4 +73,9 @@ it('keeps a capitalised interleaved reasoning cell unknown instead of throwing',
       ),
     ),
   ).toBeNull()
+})
+it('throws on an empty item instead of dropping it', () => {
+  expect(() => parsePageThinking(thinkingCell('low, , high'))).toThrow(
+    'gemini model page: unreadable native thinking levels "low, , high"',
+  )
 })
