@@ -206,9 +206,11 @@ const INPUT_TYPES = new Set(['text', 'image', 'video', 'audio'])
 /**
  * The `Messages Field Support` table. A `type="image"` row is every model
  * when its status is `Fully supported`, and otherwise only the models the
- * status names (`M3.1-Flash-Preview / M3 only`). Empty when a status reads
- * as neither or names a model the page does not list, so a reworded row
- * (`M2.x not supported`) cannot move a type between models.
+ * status names (`M3.1-Flash-Preview / M3 only`). Throws, quoting the row,
+ * when a status reads as neither or names a model the page does not list,
+ * so a reworded row (`M2.x not supported`) cannot move a type between
+ * models and the failure names the cell that changed. Empty only when the
+ * page has no such row at all.
  */
 export function parseMinimaxInputModalities(
   markdown: string,
@@ -222,13 +224,21 @@ export function parseMinimaxInputModalities(
     if (!type || !INPUT_TYPES.has(type)) continue
     const everyModel = platform.allModels.test(status)
     const only = status.match(platform.onlyModels)?.[1]
-    if (!everyModel && only === undefined) return new Map()
+    const row = `${platform.label} input modalities: the \`type="${type}"\` row`
+    if (!everyModel && only === undefined) {
+      throw new Error(`${row} has an unread status ${JSON.stringify(status)}`)
+    }
     const named = everyModel
       ? ids
       : [...(only ?? '').matchAll(/\bM\d[\w.-]*/g)].map(
           (match) => `${ID_PREFIX}${match[0]}`,
         )
-    if (named.some((id) => !ids.includes(id))) return new Map()
+    const unlisted = named.filter((id) => !ids.includes(id))
+    if (unlisted.length > 0) {
+      throw new Error(
+        `${row} (status ${JSON.stringify(status)}) names ${unlisted.join(', ')}, which the context-window table does not list`,
+      )
+    }
     for (const id of named) {
       out.set(id, [...(out.get(id) ?? []), type])
     }

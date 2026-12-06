@@ -626,9 +626,9 @@ describe('minimax-cn docs', () => {
         `| \`type="video"\` | ${status} |`,
       )
       expect(reworded).not.toBe(MINIMAX_CN_SDK_PAGE)
-      expect(parseMinimaxInputModalities(reworded, IDS, MINIMAX_CN).size).toBe(
-        0,
-      )
+      expect(() =>
+        parseMinimaxInputModalities(reworded, IDS, MINIMAX_CN),
+      ).toThrow(`minimax-cn input modalities: the \`type="video"\` row`)
     }
   })
 
@@ -809,7 +809,9 @@ describe('minimax docs rewordings that must not store a value', () => {
       'M9 only',
       'Partial support',
     ]) {
-      expect(en(status).size).toBe(0)
+      expect(() => en(status)).toThrow(
+        'minimax input modalities: the `type="image"` row',
+      )
     }
     expect(en('M3 only').get('MiniMax-M3.1-Flash-Preview')).toEqual([
       'text',
@@ -832,7 +834,9 @@ describe('minimax docs rewordings that must not store a value', () => {
       '只支持 M3.1-Flash-Preview / M3',
       'M3.1-Flash-Preview / M3 专属',
     ]) {
-      expect(cn(status).size).toBe(0)
+      expect(() => cn(status)).toThrow(
+        'minimax-cn input modalities: the `type="image"` row',
+      )
     }
     expect(cn('仅 M3').get('MiniMax-M3.1-Flash-Preview')).toEqual([
       'text',
@@ -964,4 +968,57 @@ describe('a maximum equal to the context window is not an output cap', () => {
       expect(of('MiniMax-M3').maxOutput).toBe(524_288)
     })
   }
+})
+
+// Production, 2026-12-06: `minimax input modalities: parsed 0 model rows`,
+// 24 polls in a row. The parser dropped a status it could not read without
+// saying which, so the failure named no row. It now throws with the row.
+describe('minimax input modalities name the row that stopped reading', () => {
+  const originalFetch = globalThis.fetch
+  afterEach(() => {
+    globalThis.fetch = originalFetch
+  })
+
+  function serve(sdk: string): void {
+    const pages: Record<string, string> = {
+      [MINIMAX.sdkUrl]: sdk,
+      [MINIMAX.pricingUrl]: minimaxPricingHtml(MINIMAX_PRICING_LLM_MDX),
+      [MINIMAX.chatSpecUrl]: JSON.stringify({
+        max_completion_tokens: { description: MINIMAX_MAX_COMPLETION_TOKENS },
+      }),
+    }
+    globalThis.fetch = ((url: string) =>
+      Promise.resolve(new Response(pages[String(url)]))) as typeof fetch
+  }
+
+  it('quotes an unread status instead of reporting zero rows', async () => {
+    serve(
+      MINIMAX_SDK_PAGE.replace(
+        '| `type="image"` | M3.1-Flash-Preview / M3 only |',
+        '| `type="image"` | Supported on M3 series |',
+      ),
+    )
+    await expect(minimaxModelFacts(undefined, MINIMAX)).rejects.toThrow(
+      'minimax input modalities: the `type="image"` row has an unread status "Supported on M3 series"',
+    )
+  })
+
+  it('names a model the status lists that the context table does not', async () => {
+    serve(
+      MINIMAX_SDK_PAGE.replace(
+        '| `type="video"` | M3.1-Flash-Preview / M3 only |',
+        '| `type="video"` | M3.2 / M3 only |',
+      ),
+    )
+    await expect(minimaxModelFacts(undefined, MINIMAX)).rejects.toThrow(
+      'names MiniMax-M3.2, which the context-window table does not list',
+    )
+  })
+
+  it('still reports zero rows when the table is gone', async () => {
+    serve(MINIMAX_SDK_PAGE.replaceAll('`type="', '`kind="'))
+    await expect(minimaxModelFacts(undefined, MINIMAX)).rejects.toThrow(
+      'minimax input modalities: parsed 0 model rows',
+    )
+  })
 })
