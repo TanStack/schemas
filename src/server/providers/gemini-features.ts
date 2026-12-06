@@ -392,7 +392,7 @@ export function parsePageThinking(page: string): ModelReasoning | null {
     /\*\*\[Thinking\]\([^)]*\)\*\*\s*Supported\s*\(([^)]+)\)/,
   )?.[1]
   if (cell) {
-    if (cell.trim() === 'interleaved reasoning') return null
+    if (cell.trim().toLowerCase() === 'interleaved reasoning') return null
     // `low, medium, and high` leaves an empty piece between the comma and
     // `and`; a level may be in backticks or capitalised. Any other text in
     // the cell is a shape this parser does not read.

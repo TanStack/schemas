@@ -63,3 +63,13 @@ it('names the Thinking cell it cannot read', () => {
     'gemini model page: unreadable native thinking levels "adaptive, low and high"',
   )
 })
+it('keeps a capitalised interleaved reasoning cell unknown instead of throwing', () => {
+  expect(
+    parsePageThinking(
+      docs['gemini-3.8-live'].replace(
+        'Supported (interleaved reasoning)',
+        'Supported (Interleaved reasoning)',
+      ),
+    ),
+  ).toBeNull()
+})
