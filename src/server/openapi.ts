@@ -130,6 +130,12 @@ const modelFields = {
   activity: { type: ['string', 'null'], enum: [...activityEnum, null] },
   displayName: { type: ['string', 'null'] },
   schemaEndpointId: { type: ['string', 'null'] },
+  schemaEndpointIds: {
+    description:
+      "Every route the provider's source states this model runs on: schemaEndpointId first, then any further route (ElevenLabs eleven_v3 also names the text-to-dialogue routes). Empty when schemaEndpointId is null. Each id reads at /v1/schemas/{provider}/{activity}/{endpointId}.",
+    type: 'array',
+    items: { type: 'string' },
+  },
   contextWindow: { type: ['integer', 'null'] },
   maxOutput: { type: ['integer', 'null'] },
   modalities: {
@@ -298,6 +304,7 @@ const modelRequired = [
   'activity',
   'displayName',
   'schemaEndpointId',
+  'schemaEndpointIds',
   'contextWindow',
   'maxOutput',
   'modalities',

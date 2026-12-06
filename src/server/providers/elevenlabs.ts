@@ -145,6 +145,40 @@ export function elevenlabsEnumModels(spec: OpenApiDocument): Array<EnumModel> {
   })
 }
 
+/**
+ * The text-to-dialogue routes and the model each names as its `model_id`
+ * default (`eleven_v3`). A listed speech model keeps its text-to-speech
+ * route and names these as further routes. Throws when the spec has no
+ * such route or a route states no default.
+ */
+export function elevenlabsDialogueRoutes(
+  spec: OpenApiDocument,
+): Array<{ rawId: string; schemaEndpointId: string }> {
+  const routes = Object.entries(spec.paths ?? {}).flatMap(([path, item]) => {
+    const op = item.post as
+      | {
+          tags?: Array<string>
+          requestBody?: { content?: Record<string, { schema?: unknown }> }
+        }
+      | undefined
+    if (!op?.tags?.includes('text-to-dialogue')) return []
+    const body = deref(
+      spec,
+      op.requestBody?.content?.['application/json']?.schema,
+    )
+    const properties = (body.properties ?? {}) as Record<string, unknown>
+    const rawId = deref(spec, properties.model_id).default
+    if (typeof rawId !== 'string') {
+      throw new Error(`elevenlabs spec: no model_id default on ${path}`)
+    }
+    return [{ rawId, schemaEndpointId: path.slice(1) }]
+  })
+  if (routes.length === 0) {
+    throw new Error('elevenlabs spec: no text-to-dialogue route')
+  }
+  return routes
+}
+
 async function listModels(
   env: ProviderSecrets,
   kv?: KVNamespace,
@@ -159,12 +193,28 @@ async function listModels(
   const body = (await fetchJson(ELEVENLABS_MODELS_URL, {
     headers: { 'xi-api-key': key },
   })) as Array<ElevenLabsModel>
-  const enumModels = await cachedDocs(kv, ELEVENLABS_OPENAPI_URL, async () =>
-    elevenlabsEnumModels(
-      JSON.parse(await fetchText(ELEVENLABS_OPENAPI_URL)) as OpenApiDocument,
-    ),
+  // The `#` suffix keys this parse apart from the older cached array.
+  const { enumModels, dialogue } = await cachedDocs(
+    kv,
+    `${ELEVENLABS_OPENAPI_URL}#models-758`,
+    async () => {
+      const spec = JSON.parse(
+        await fetchText(ELEVENLABS_OPENAPI_URL),
+      ) as OpenApiDocument
+      return {
+        enumModels: elevenlabsEnumModels(spec),
+        dialogue: elevenlabsDialogueRoutes(spec),
+      }
+    },
   )
   const speechIds = new Set(body.map((m) => m.model_id))
+  // A dialogue default the listing omits would bind to no row, silently.
+  const unlisted = dialogue.find((d) => !speechIds.has(d.rawId))
+  if (unlisted) {
+    throw new Error(
+      `elevenlabs: ${unlisted.schemaEndpointId} names unlisted model ${unlisted.rawId}`,
+    )
+  }
   const speechPrice = await elevenLabsSpeechPricing(kv)
   const speech: Array<ModelInfo> = body.map((m) => ({
     rawId: m.model_id,
@@ -177,6 +227,9 @@ async function listModels(
       canDoVoiceConversion: m.can_do_voice_conversion,
       languages: m.languages?.map((l) => l.language_id),
     },
+    otherSchemaEndpointIds: dialogue
+      .filter((d) => d.rawId === m.model_id)
+      .map((d) => d.schemaEndpointId),
     // Speech-to-speech-only rows are not the Text to Speech product, and
     // run on the voice changer route, not the provider default.
     ...(m.can_do_text_to_speech === false

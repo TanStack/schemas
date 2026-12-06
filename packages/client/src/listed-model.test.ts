@@ -26,6 +26,7 @@ const row: Model = {
   activity: 'chat',
   displayName: null,
   schemaEndpointId: null,
+  schemaEndpointIds: [],
   contextWindow: null,
   maxOutput: null,
   modalities: null,

@@ -276,6 +276,8 @@ describe('provider-scoped queries', () => {
         rawId: 'grok-imagine-image-2.0',
         activity: 'image',
         displayName: 'Grok Imagine Image 2.0',
+        // The canonical route is never repeated in the served list.
+        otherSchemaEndpointIds: ['v1/images/edits', 'v1/images/generations'],
         firstSeenAt: NOW,
         lastSeenAt: NOW,
       },
@@ -291,6 +293,10 @@ describe('provider-scoped queries', () => {
 
     const grok = await getModelDetail(db, 'grok', 'grok-imagine-image-2.0')
     expect(grok?.schemaEndpointId).toBe('v1/images/generations')
+    expect(grok?.schemaEndpointIds).toEqual([
+      'v1/images/generations',
+      'v1/images/edits',
+    ])
     expect(grok?._links.schema).toMatchObject({
       href: '/v1/schemas/grok/image/v1/images/generations',
       method: 'GET',
@@ -308,6 +314,9 @@ describe('provider-scoped queries', () => {
     expect(fal?.schemaEndpointId).toBe(
       'xai/grok-imagine-image/v2.0/text-to-image',
     )
+    expect(fal?.schemaEndpointIds).toEqual([
+      'xai/grok-imagine-image/v2.0/text-to-image',
+    ])
   })
 
   it('lists providers with status and links', async () => {

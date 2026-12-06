@@ -16,10 +16,10 @@ import { changes, providers } from '#/db/schema.ts'
 import { openApiDocument } from '#/server/openapi.ts'
 
 export const MODEL_ROW_SHAPE = {
-  version: 13,
-  hash: '18c90cd399051190b55f59f4498a6eba8f3dd10b1ee2af87a44f613bf51d40ca',
+  version: 14,
+  hash: '438101508e04efc8077b7229da37c435323071b65ed08feec5b428b31f5ed84e',
   notes:
-    'Rows gained sameAsRoot (the end of the sameAs chain) and firstParty, factSources gained firstParty (FirstPartySource), and FactSource gained name-inferred with key and candidates, and variant, for sameAs (issue #719). Version 12 added maker and factSources.maker (#710); version 11 added factSources.reasoningMandatory (#717); version 10 added aliasOf and factSources.aliases/aliasOf (#709).',
+    'Rows gained schemaEndpointIds: every route the model runs on, schemaEndpointId first (issue #758). Version 13 added sameAsRoot, firstParty and factSources.firstParty, and name-inferred sameAs sources (#719); version 12 added maker and factSources.maker (#710); version 11 added factSources.reasoningMandatory (#717).',
 } as const
 
 /** Every component schema a /v1 model row response is built from. */

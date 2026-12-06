@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { elevenlabsEnumModels } from './elevenlabs.ts'
+import { elevenlabsDialogueRoutes, elevenlabsEnumModels } from './elevenlabs.ts'
 import type { OpenApiDocument } from './types.ts'
 
 const jsonBody = (schema: unknown, type = 'application/json') => ({
@@ -96,5 +96,48 @@ describe('elevenlabsEnumModels', () => {
       paths: { ...spec.paths, '/v1/sound-generation': jsonBody({}) },
     } as OpenApiDocument
     expect(() => elevenlabsEnumModels(broken)).toThrow('v1/sound-generation')
+  })
+})
+
+describe('elevenlabsDialogueRoutes', () => {
+  const dialogue = (model_id: unknown) => ({
+    post: {
+      tags: ['text-to-dialogue'],
+      requestBody: {
+        content: {
+          'application/json': { schema: { properties: { model_id } } },
+        },
+      },
+    },
+  })
+  const withPaths = (paths: Record<string, unknown>) =>
+    ({ ...spec, paths: { ...spec.paths, ...paths } }) as OpenApiDocument
+
+  it('reads the default model of each text-to-dialogue route', () => {
+    expect(
+      elevenlabsDialogueRoutes(
+        withPaths({
+          '/v1/text-to-dialogue': dialogue({ default: 'eleven_v3' }),
+          '/v1/text-to-dialogue/with-timestamps': dialogue({
+            default: 'eleven_v3',
+          }),
+        }),
+      ),
+    ).toEqual([
+      { rawId: 'eleven_v3', schemaEndpointId: 'v1/text-to-dialogue' },
+      {
+        rawId: 'eleven_v3',
+        schemaEndpointId: 'v1/text-to-dialogue/with-timestamps',
+      },
+    ])
+  })
+
+  it('throws when the routes are gone or state no default', () => {
+    expect(() => elevenlabsDialogueRoutes(spec)).toThrow('no text-to-dialogue')
+    expect(() =>
+      elevenlabsDialogueRoutes(
+        withPaths({ '/v1/text-to-dialogue': dialogue({ type: 'string' }) }),
+      ),
+    ).toThrow('/v1/text-to-dialogue')
   })
 })

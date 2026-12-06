@@ -143,6 +143,13 @@ ones).
   models like chat models: the poll calls a row `video` only when its docs
   page states that limit, and keeps the stored activity when the page is
   unread. Veo is shut down on this API (2026-10-22).
+- **ElevenLabs routes** (#758): a row names one canonical route
+  (`schemaEndpointId`); `models.other_schema_endpoint_ids` holds further
+  routes the source states, served together as `schemaEndpointIds`.
+  `eleven_v3` gets the text-to-dialogue routes from their `model_id`
+  default, speech-to-speech rows bind `v1/voice-changer/{voice_id}`, and
+  `scribe_*` rows come from the `model_id` examples on `v1/speech-to-text`.
+  `v1/audio-isolation` takes no model id, so it has no row (its price: #120).
 - **Ingest** (`src/server/providers/` + `src/server/ingest/`): per-provider
   `ProviderConfig` (fetchSpec/listModels/classify) → `bundle.ts` extracts
   request/response schemas and inlines `$ref` closures under `$defs` →
