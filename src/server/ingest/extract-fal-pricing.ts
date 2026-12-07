@@ -23,6 +23,12 @@ import {
   withMegapixelEstimate,
 } from './fal-megapixel-estimate.ts'
 import type { FalMegapixelDocs } from './fal-megapixel-estimate.ts'
+import {
+  loadFalMinutesDocs,
+  minutesUnitLine,
+  withMinutesEstimate,
+} from './fal-minutes-estimate.ts'
+import type { FalMinutesDocs } from './fal-minutes-estimate.ts'
 import { priceFalNamedSection, usdAmounts } from './fal-unit-rate.ts'
 import { markdownSection } from '#/server/providers/model-facts.ts'
 import { requestSchemaProperties } from '#/server/providers/fact-sources.ts'
@@ -608,7 +614,10 @@ async function loadRequestProperties(
   boundIds: ReadonlyArray<string>,
 ): Promise<{
   names: Map<string, Set<string>>
-  /** `image_size` and `num_images` only: what a megapixels estimate reads. */
+  /**
+   * Fields an estimate reads: megapixel sizing, and the media URLs a
+   * minutes estimate needs (#765). `sync_mode` is resolved through `$ref`.
+   */
   sizing: Map<string, Record<string, unknown>>
 }> {
   const names = new Map<string, Set<string>>()
@@ -636,14 +645,33 @@ async function loadRequestProperties(
         : version.endpointId
       const parsed: unknown = JSON.parse(version.schema)
       const properties = requestSchemaProperties(parsed)
+      const root = isRecord(parsed) ? parsed : {}
       names.set(publicId, new Set(Object.keys(properties)))
       sizing.set(publicId, {
         image_size: properties.image_size,
         num_images: properties.num_images,
+        video_url: properties.video_url,
+        audio_url: properties.audio_url,
+        sync_mode: resolveNode(root, properties.sync_mode),
+        duration: properties.duration,
       })
     }
   }
   return { names, sizing }
+}
+
+/** A local `$ref` into the schema's `$defs`, or the node itself. */
+function resolveNode(
+  root: Record<string, unknown>,
+  node: unknown,
+  depth = 0,
+): unknown {
+  if (depth > 8 || !isRecord(node) || typeof node.$ref !== 'string') return node
+  const ref = node.$ref
+  if (!ref.startsWith('#/$defs/')) return node
+  const defs = isRecord(root.$defs) ? root.$defs : {}
+  const target = defs[ref.slice('#/$defs/'.length)]
+  return target === undefined ? node : resolveNode(root, target, depth + 1)
 }
 
 function docsExtractedSource(sources: ModelFactSources | null): {
@@ -839,32 +867,54 @@ async function extractFalPricingScoped(
     // only when a card needs them. A failed read is reported and leaves
     // every card as it is; the next run tries again.
     let megapixelDocs: Promise<FalMegapixelDocs | null> | undefined
+    let minutesDocs: Promise<FalMinutesDocs | null> | undefined
+    const fetchText = deps.fetchText ?? fetchLlmsTxt
+    const reportDocs = (what: string, error: unknown): null => {
+      noteIngest(
+        ingestFailedEvent(
+          'fal-pricing-extract',
+          providerId,
+          `${what} estimate: ${errorMessage(error)}`,
+        ),
+      )
+      return null
+    }
     const estimated = async (
       candidate: Candidate,
       card: RateCard,
       section: string,
     ): Promise<RateCard> => {
-      if (card.inputs.megapixels === undefined) return card
-      megapixelDocs ??= loadFalMegapixelDocs(
-        deps.fetchText ?? fetchLlmsTxt,
-      ).catch((error: unknown) => {
-        noteIngest(
-          ingestFailedEvent(
-            'fal-pricing-extract',
-            providerId,
-            `megapixels estimate: ${errorMessage(error)}`,
-          ),
+      const props = sizing.get(candidate.boundId) ?? {}
+      let next = card
+      if (next.inputs.megapixels !== undefined) {
+        megapixelDocs ??= loadFalMegapixelDocs(fetchText).catch((error) =>
+          reportDocs('megapixels', error),
         )
-        return null
-      })
-      const docs = await megapixelDocs
-      if (docs === null) return card
-      return withMegapixelEstimate(
-        card,
-        section,
-        sizing.get(candidate.boundId) ?? {},
-        docs,
-      )
+        const docs = await megapixelDocs
+        if (docs !== null) {
+          next = withMegapixelEstimate(next, section, props, docs)
+        }
+      }
+      if (next.inputs.minutes === undefined) return next
+      // Two tracks need Sync's cut_off rule. A failed read leaves the
+      // stored estimate in place; the next run tries again.
+      const both =
+        props.video_url !== undefined && props.audio_url !== undefined
+      let source: FalMinutesDocs['source']
+      if (both) {
+        minutesDocs ??= loadFalMinutesDocs(fetchText).catch((error) =>
+          reportDocs('minutes', error),
+        )
+        const docs = await minutesDocs
+        if (docs === null) return next
+        source = docs.source
+      } else {
+        source = {
+          url: falLlmsTxtUrl(candidate.rawId),
+          hash: await sha256Text(minutesUnitLine(section)),
+        }
+      }
+      return withMinutesEstimate(next, section, props, source)
     }
 
     const applyCard = async (
@@ -982,8 +1032,8 @@ async function extractFalPricingScoped(
       const existingCard = parseStoredRateCard(candidate.pricing)
       const sources = factSourcesOf(candidate.factSources)
       const stub = isStubPricingSection(section)
-      // A stored megapixels card whose estimate is missing or out of date
-      // is rewritten even though its Pricing text is unchanged.
+      // A stored card whose estimate is missing or out of date (megapixels,
+      // minutes) is rewritten even though its Pricing text is unchanged.
       const estimateStale =
         existingCard !== null &&
         changedFactPaths(

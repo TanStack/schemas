@@ -214,7 +214,17 @@ ones).
   preset sizes and the `ceil(w*h/1024²) × num_images` pattern are read
   from two FAL docs pages on each run, and a page that stops saying so is
   reported and leaves the cards as they are. No estimate when the Pricing
-  text also bills inputs or references, and no default for `auto`. A priced leftover must
+  text also bills inputs or references, and no default for `auto`. A
+  usage-bound `minutes` card whose schema has `video_url` and `audio_url`
+  with `sync_mode` `cut_off` estimates minutes as the shorter track in
+  seconds divided by 60 (#765, `fal-minutes-estimate.ts`), from the
+  sentence on sync.so's billing page; other sync modes are not estimated.
+  Gemini Omni's `video_output_tokens` is estimated from `duration` and
+  `resolution` at the tokens-per-second rates in that model's pricing
+  footnote (`gemini-video-estimate.ts`). On that card only, omitted
+  `input_tokens` and `output_tokens` default to 0 so a duration-only
+  estimate matches the published clip price, and a supplied count still
+  wins. A priced leftover must
   become a card (one repair turn, same model); a failed one rewinds the
   cursor so the next shard retries it once. The prompt states today's
   date: a promo that has ended is priced at the regular rate the section

@@ -25,6 +25,16 @@ import {
   geminiAutomaticRoutes,
 } from './gemini-bindings.ts'
 import { tagDocsFacts } from './fact-sources.ts'
+import { parseVideoModels } from './gemini-video.ts'
+import {
+  GEMINI_OMNI_GUIDE_URL,
+  GEMINI_OMNI_MODEL_PAGE_URL,
+  clipSeconds,
+  parseOmniEstimateDefaults,
+  parseVideoOutputBilling,
+  withVideoOutputEstimate,
+} from './gemini-video-estimate.ts'
+import type { OmniEstimateDefaults } from './gemini-video-estimate.ts'
 import {
   assertParsed,
   docsRun,
@@ -394,6 +404,12 @@ export interface GeminiRates {
   expiresAt?: string
   /** Set instead of `base` when the model is billed per second or request. */
   unit?: UnitCardSpec
+  /**
+   * Video-output tokens per second from the section footnote (#765).
+   * Absent when the section does not state them. An unreadable footnote
+   * omits the id instead, so the stored card is kept.
+   */
+  videoOutput?: { tokensPerSecond: Record<string, number>; quote: string }
 }
 
 /** The page's `## ` sections, tables rewritten as `| a | b |` rows. */
@@ -515,6 +531,11 @@ export function parseGeminiPricing(
     }
     const parsed = parseTable(body, now)
     if (!parsed || Object.keys(parsed.base).length === 0) continue
+    const billing = parseVideoOutputBilling(section)
+    // A footnote that names tokens per second but does not parse is not
+    // "no video price": skip the id so the stored card, estimate included,
+    // is kept. A section with no such sentence compiles as tokens only.
+    if (billing.status === 'unreadable') continue
     const rates: GeminiRates = {
       base: parsed.base,
       tiers: Object.entries(parsed.tiers).map(([min, tierRates]) => ({
@@ -523,6 +544,12 @@ export function parseGeminiPricing(
       })),
       ...(parsed.expiresAt !== null && {
         expiresAt: new Date(parsed.expiresAt).toISOString(),
+      }),
+      ...(billing.status === 'rates' && {
+        videoOutput: {
+          tokensPerSecond: billing.tokensPerSecond,
+          quote: billing.quote,
+        },
       }),
     }
     for (const each of ids) {
@@ -580,6 +607,59 @@ export async function geminiModelPricing(
     unread.releasedOn = releasedOn
     return unread
   }
+  // Omni's duration range and stated defaults. A failed load still returns
+  // the token card; it does not fail the pricing page. An id routed to a
+  // successor is billed as that successor, so it keeps the successor's
+  // estimate rather than the retired id's resolution list.
+  const clips: Record<string, { minSeconds: number; maxSeconds: number }> = {}
+  let defaults: OmniEstimateDefaults = {}
+  const needsVideo = Object.values(doc.rates).some(
+    (rates) => rates.videoOutput !== undefined,
+  )
+  if (needsVideo) {
+    const [page, guide] = await Promise.all([
+      tryDocs(run, GEMINI_OMNI_MODEL_PAGE_URL, (cached) =>
+        cached(kv, GEMINI_OMNI_MODEL_PAGE_URL, async () => {
+          const markdown = await fetchText(GEMINI_OMNI_MODEL_PAGE_URL)
+          const found: Record<
+            string,
+            { minSeconds: number; maxSeconds: number }
+          > = {}
+          for (const model of parseVideoModels(
+            markdown,
+            GEMINI_OMNI_MODEL_PAGE_URL,
+          )) {
+            if ('minSeconds' in model && 'maxSeconds' in model) {
+              found[model.rawId] = {
+                minSeconds: model.minSeconds,
+                maxSeconds: model.maxSeconds,
+              }
+            }
+          }
+          if (Object.keys(found).length === 0) {
+            throw new Error(
+              `no output-video clip at ${GEMINI_OMNI_MODEL_PAGE_URL}`,
+            )
+          }
+          return found
+        }),
+      ),
+      tryDocs(run, GEMINI_OMNI_GUIDE_URL, (cached) =>
+        cached(kv, GEMINI_OMNI_GUIDE_URL, async () =>
+          parseOmniEstimateDefaults(await fetchText(GEMINI_OMNI_GUIDE_URL)),
+        ),
+      ),
+    ])
+    Object.assign(clips, page ?? {})
+    defaults = guide ?? {}
+  }
+  const quoteHash = new Map<string, string>()
+  for (const rates of Object.values(doc.rates)) {
+    const quote = rates.videoOutput?.quote
+    if (quote !== undefined && !quoteHash.has(quote)) {
+      quoteHash.set(quote, await sha256Text(quote))
+    }
+  }
   const routeTo = new Map(Object.entries(routes?.routes ?? {}))
   const card = (rawId: string): RateCard | null => {
     const rates = doc.rates[rawId]
@@ -590,9 +670,21 @@ export async function geminiModelPricing(
       extractedAt: doc.extractedAt,
       ...(rates.expiresAt && { expiresAt: rates.expiresAt }),
     }
-    return rates.unit
+    const compiled = rates.unit
       ? compileUnitCard(rates.unit, source)
       : compileTokenCard(rates.base, rates.tiers, source)
+    const video = rates.videoOutput
+    const clip = clips[rawId]
+    const hash = video === undefined ? undefined : quoteHash.get(video.quote)
+    if (!compiled || video === undefined || clip === undefined || !hash) {
+      return compiled
+    }
+    return withVideoOutputEstimate(compiled, {
+      tokensPerSecond: video.tokensPerSecond,
+      seconds: clipSeconds(clip.minSeconds, clip.maxSeconds),
+      defaults,
+      source: { url: GEMINI_PRICING_URL, hash },
+    })
   }
   const familyOf = (rawId: string) => rawId.replace(/-preview.*$/, '')
   const named = (rawId: string | undefined) =>

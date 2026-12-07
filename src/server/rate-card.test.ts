@@ -129,6 +129,38 @@ describe('toStoredRateCard', () => {
     ).toEqual(card)
   })
 
+  it('allows video_duration and audio_duration only beside the matching URL', async () => {
+    const props = new Set(['video_url', 'audio_url', 'sync_mode'])
+    expect(
+      await toStoredRateCard(mediaCard('video_duration'), {
+        sourceUrl: SOURCE_URL,
+        now: NOW,
+        requestProperties: props,
+      }),
+    ).toEqual(mediaCard('video_duration'))
+    expect(
+      await toStoredRateCard(mediaCard('audio_duration'), {
+        sourceUrl: SOURCE_URL,
+        now: NOW,
+        requestProperties: props,
+      }),
+    ).toEqual(mediaCard('audio_duration'))
+    expect(
+      await toStoredRateCard(mediaCard('duration'), {
+        sourceUrl: SOURCE_URL,
+        now: NOW,
+        requestProperties: props,
+      }),
+    ).toBeNull()
+    expect(
+      await toStoredRateCard(mediaCard('video_duration'), {
+        sourceUrl: SOURCE_URL,
+        now: NOW,
+        requestProperties: new Set(['audio_url']),
+      }),
+    ).toBeNull()
+  })
+
   it('allows documented card-level levers such as input_tokens', async () => {
     const card: RateCard = {
       ...GPT_4O,
