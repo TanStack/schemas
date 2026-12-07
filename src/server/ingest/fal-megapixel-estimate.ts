@@ -113,6 +113,73 @@ function enumNames(schema: Record<string, unknown>): Array<string> | null {
 }
 
 /**
+ * The sized presets a size property lists, and its default when that is
+ * one of them. A name FAL's table does not size (`auto`) is left out, so
+ * asking for it is refused, not guessed.
+ */
+function sizesOf(
+  schema: unknown,
+  sized: Presets,
+): { presets: Presets; default?: string } {
+  const names = isRecord(schema) ? enumNames(schema) : null
+  const presets = Object.fromEntries(
+    Object.entries(sized).filter(
+      ([name]) => names === null || names.includes(name),
+    ),
+  )
+  const stated = isRecord(schema) ? schema.default : undefined
+  const defaultSize =
+    typeof stated === 'string'
+      ? stated
+      : isRecord(stated)
+        ? Object.keys(presets).find(
+            (name) =>
+              presets[name]?.[0] === stated.width &&
+              presets[name]?.[1] === stated.height,
+          )
+        : undefined
+  return {
+    presets,
+    ...(defaultSize !== undefined && presets[defaultSize] !== undefined
+      ? { default: defaultSize }
+      : {}),
+  }
+}
+
+/**
+ * `card` with each request-bound `dimensions` input's presets and default
+ * rebuilt from the endpoint's own schema and FAL's size table (#770),
+ * never from what the extract model wrote. An empty table strips them.
+ */
+export function withSizePresets(
+  card: RateCard,
+  requestProperties: Record<string, unknown>,
+  sized: Presets,
+): RateCard {
+  const sizes = Object.entries(card.inputs).filter(
+    ([, input]) => input.kind === 'dimensions' && input.bound !== 'usage',
+  )
+  if (sizes.length === 0) return card
+  return {
+    ...card,
+    inputs: {
+      ...card.inputs,
+      ...Object.fromEntries(
+        sizes.map(([name, input]) => [
+          name,
+          {
+            param: input.param,
+            ...(input.bound ? { bound: input.bound } : {}),
+            kind: 'dimensions' as const,
+            ...sizesOf(requestProperties[input.param], sized),
+          },
+        ]),
+      ),
+    },
+  }
+}
+
+/**
  * The card's lone usage-bound `megapixels` number, when it has no default.
  * Cards with more levers (input megapixels, a first-megapixel rate) state
  * something this estimate does not cover.
@@ -159,26 +226,6 @@ export function withMegapixelEstimate(
   const imageSize = requestProperties.image_size
   if (!isRecord(imageSize) || BILLS_INPUTS.test(section)) return set()
 
-  // Only the presets this endpoint lists. A name FAL's table does not size
-  // (`auto`) is left out, so asking for it is refused, not guessed.
-  const names = enumNames(imageSize)
-  const presets = Object.fromEntries(
-    Object.entries(docs.presets).filter(
-      ([name]) => names === null || names.includes(name),
-    ),
-  )
-  const stated = imageSize.default
-  const defaultSize =
-    typeof stated === 'string'
-      ? stated
-      : isRecord(stated)
-        ? Object.keys(presets).find(
-            (name) =>
-              presets[name]?.[0] === stated.width &&
-              presets[name]?.[1] === stated.height,
-          )
-        : undefined
-
   const numImages = requestProperties.num_images
   const perImage = {
     ceil: [
@@ -197,10 +244,7 @@ export function withMegapixelEstimate(
       image_size: {
         param: 'image_size',
         kind: 'dimensions',
-        presets,
-        ...(defaultSize !== undefined && presets[defaultSize] !== undefined
-          ? { default: defaultSize }
-          : {}),
+        ...sizesOf(imageSize, docs.presets),
       },
       ...(isRecord(numImages)
         ? {

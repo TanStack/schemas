@@ -101,7 +101,7 @@ describe('leverMismatches', () => {
             resolution: {
               param: 'resolution',
               kind: 'enum',
-              values: ['480P', '768P'],
+              values: ['480P', '768P', '1080P'],
             },
             // Usage-bound, untyped and card-level levers are not judged.
             seconds: { param: 'duration', kind: 'boolean', bound: 'usage' },
@@ -167,5 +167,79 @@ describe('describeProperty', () => {
       'generate_audio (boolean, default true)',
     )
     expect(describeProperty('prompt', GROK)).toBe('prompt')
+  })
+})
+
+/** The stored cards of #770 against their live input schemas, read 2026-12-07. */
+describe('leverMismatches (#770)', () => {
+  const enumCard = (param: string, values: Array<string>) => ({
+    inputs: { [param]: { param, kind: 'enum' as const, values } },
+  })
+  const resolution = (values: Array<string>) =>
+    leverShapes({
+      properties: { resolution: { type: 'string', enum: values } },
+    })
+  const IMAGE_SIZE = leverShapes({
+    $defs: {
+      ImageSize: {
+        type: 'object',
+        properties: {
+          width: { type: 'integer', default: 512 },
+          height: { type: 'integer', default: 512 },
+        },
+      },
+    },
+    properties: {
+      image_size: {
+        default: 'square_hd',
+        anyOf: [
+          { $ref: '#/$defs/ImageSize' },
+          { enum: ['square_hd', 'landscape_16_9'], type: 'string' },
+          { type: 'null' },
+        ],
+      },
+    },
+  })
+
+  it('refuses an enum that lists fewer values than the schema', () => {
+    expect(
+      leverMismatches(
+        enumCard('resolution', ['1K']),
+        resolution(['1K', '2K', '4K']),
+      ),
+    ).toEqual([
+      'resolution is "1K" | "2K" | "4K" in the schema; the card omits 2K, 4K',
+    ])
+    expect(
+      leverMismatches(
+        enumCard('resolution', ['1K', '2K']),
+        resolution(['1k', '1.5k', '2k']),
+      ),
+    ).toEqual([
+      'resolution is "1k" | "1.5k" | "2k" in the schema; the card lists 1K, 2K',
+    ])
+    expect(
+      leverMismatches(
+        enumCard('resolution', ['1K', '2K', '4K']),
+        resolution(['1K', '2K', '4K']),
+      ),
+    ).toEqual([])
+  })
+
+  it('refuses named sizes where the schema takes {width, height}', () => {
+    expect(
+      leverMismatches(enumCard('image_size', ['1024x1024']), IMAGE_SIZE),
+    ).toEqual([
+      'image_size is {width, height} | "square_hd" | "landscape_16_9" in the schema; the card reads names only; read the size with kind "dimensions"',
+    ])
+    expect(
+      leverMismatches(
+        { inputs: { image_size: { param: 'image_size', kind: 'dimensions' } } },
+        IMAGE_SIZE,
+      ),
+    ).toEqual([])
+    expect(describeProperty('image_size', IMAGE_SIZE)).toBe(
+      'image_size ({width, height} | "square_hd" | "landscape_16_9", default "square_hd")',
+    )
   })
 })

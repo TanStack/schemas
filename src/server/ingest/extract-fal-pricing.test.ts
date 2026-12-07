@@ -751,6 +751,58 @@ For more details, see [fal.ai pricing](https://fal.ai/pricing).`
     })
   })
 
+  // #770: bytedance/seedream/v5/pro/text-to-image, Pricing read 2026-12-07.
+  it('takes a dimensions lever for image_size and drops its presets (#770)', () => {
+    const quote =
+      '**$0.0675 per output image** for an area up to and including **1536 × 1536 pixels**'
+    const area = {
+      '*': [{ var: 'image_size.width' }, { var: 'image_size.height' }],
+    }
+    const reply = {
+      inputs: {
+        image_size: {
+          param: 'image_size',
+          bound: 'request',
+          kind: 'dimensions',
+          presets: { square_hd: [9, 9] },
+        },
+      },
+      tables: {},
+      price: { if: [{ '<=': [area, 1536 * 1536] }, 0.0675, 0.135] },
+      examples: [
+        {
+          params: { image_size: { width: 1536, height: 1536 } },
+          usd: 0.0675,
+          quote,
+        },
+      ],
+    }
+    const card = checkExtractedCard(JSON.stringify(reply), {
+      ...base,
+      pricingText: `Tentative pricing is ${quote}, or **$0.135 per output image** above.`,
+      requestProperties: new Set(['image_size']),
+      requestShapes: leverShapes({
+        properties: {
+          image_size: {
+            anyOf: [
+              {
+                type: 'object',
+                properties: {
+                  width: { type: 'integer' },
+                  height: { type: 'integer' },
+                },
+              },
+              { enum: ['square_hd', 'auto_2K'], type: 'string' },
+            ],
+          },
+        },
+      }),
+    })
+    expect(card).toMatchObject({
+      inputs: { image_size: { kind: 'dimensions', presets: {} } },
+    })
+  })
+
   // #304: live grok-4-fast reply for xai/grok-imagine-video/extend-video,
   // whose request has no resolution field.
   it('refuses a usage-bound input with a default', () => {
