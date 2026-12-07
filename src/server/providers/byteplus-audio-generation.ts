@@ -24,7 +24,8 @@ export const BYTEPLUS_AUDIO_GENERATION_PRICING_URL =
   'https://ai.byteplus.com/ark/region:ap-southeast-1/docs/model-pricing.md'
 
 export const SEED_AUDIO_15_ID = 'dola-seed-audio-1-5-261128'
-const PAGE_MODEL = 'dola-seed-audio-1-5'
+/** The "Model name" cell, as the page writes it (not the API id). */
+const PAGE_MODEL = 'Dola-Seed-Audio-1.5'
 
 /** Card enum, in the order the pricing table states the tasks. */
 export const SEED_AUDIO_15_TASKS = [
@@ -84,7 +85,15 @@ export function parseSeedAudio15Rates(markdown: string): SeedAudio15Rates {
       .map((cell) => cell.trim())
     const [rawModel, rawTask, rawPrice] = cells
     if (!rawModel || !rawTask || /^:?-+:?$/.test(rawModel)) continue
-    if (/^model name$/i.test(rawModel)) continue
+    if (/^model name$/i.test(rawModel)) {
+      // The card divides by 60000: a header in another unit must not price.
+      if (!/per minute/i.test(rawPrice ?? '')) {
+        throw new Error(
+          `byteplus audio generation pricing: price column is not per minute "${line}"`,
+        )
+      }
+      continue
+    }
     model = rawModel === '^^' ? model : rawModel
     if (model !== PAGE_MODEL) continue
     const task = TASK_BY_LABEL[rawTask.toLowerCase()]
