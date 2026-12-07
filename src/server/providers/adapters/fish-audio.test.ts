@@ -117,6 +117,20 @@ describe('parseFishAudioPricing', () => {
       parseFishAudioPricing(PRICING_PAGE.replace('`s2.1-pro`', 's2.1-pro')),
     ).toThrow(/row "s2.1-pro" names no model id/)
   })
+
+  it('names the promotion paragraph it could not read', () => {
+    // The production failure of 2026-12-07 reported only "a promotion
+    // sentence did not parse", with no text: the page could not be fetched
+    // from the fix job. This rewording stands in for it; the error must now
+    // carry the paragraph so the next report states the upstream wording.
+    const changed = PRICING_PAGE.replace(
+      'is\nbilled at a launch promotion price',
+      'was\nbilled at a launch promotion price',
+    )
+    expect(() => parseFishAudioPricing(changed)).toThrow(
+      'fish-audio pricing: a promotion sentence did not parse: "Through November 30, 2026 (until December 1, 00:00 PT / 08:00 UTC), `drama-3` was billed at a launch promotion price of \\$10.00 / M UTF-8 bytes, 80% off the list price above."',
+    )
+  })
 })
 
 describe('fish-audio provider', () => {
