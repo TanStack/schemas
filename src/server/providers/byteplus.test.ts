@@ -16,7 +16,9 @@ import {
 import {
   BYTEPLUS_MODEL_LIST_URL,
   BYTEPLUS_RELEASE_URLS,
+  BYTEPLUS_SQUARE_DETAIL,
   parseByteplusReleaseMakers,
+  parseByteplusSquareMaker,
   BYTEPLUS_PRICING_URL,
   BYTEPLUS_VIDEO_GUIDE_URL,
   compileSeedreamProCard,
@@ -476,6 +478,12 @@ async function listWith(pages: Record<string, (() => string) | null>) {
         page ? new Response(page()) : new Response('down', { status: 503 }),
       )
     }
+    if (href.startsWith(BYTEPLUS_SQUARE_DETAIL)) {
+      const family = decodeURIComponent(
+        href.slice(BYTEPLUS_SQUARE_DETAIL.length),
+      )
+      return Promise.resolve(new Response(`"modelName":"${family}"`))
+    }
     const doc = DOC_FIXTURES[href]
     if (doc) return Promise.resolve(new Response(doc()))
     throw new Error(`Unmocked native source in listWith: ${href}`)
@@ -559,6 +567,7 @@ describe('byteplus maker (#710)', () => {
               'glm-5-2-260617',
               'gpt-oss-120b-250805',
               'seedance-1-0-pro-250528',
+              'seed-1-6-250615',
             ].includes(m.rawId),
           )
           .map((m) => [m.rawId, m]),
@@ -576,9 +585,15 @@ describe('byteplus maker (#710)', () => {
         maker: { sourceUrl: BYTEPLUS_MODEL_LIST_URL, path: 'Provider' },
       },
     })
+    // The list names this id with a blank Provider. The 2025 release names
+    // `bytedance-seedance-1-0-pro` + `250528`, which is this catalog id.
     expect(read['seedance-1-0-pro-250528']).toMatchObject({
-      maker: null,
-      factSources: { maker: { path: 'unstated' } },
+      maker: 'ByteDance',
+      factSources: { maker: { sourceUrl: RELEASES_2025, path: 'Provider' } },
+    })
+    expect(read['seed-1-6-250615']).toMatchObject({
+      maker: 'ByteDance',
+      factSources: { maker: { sourceUrl: RELEASES_2025, path: 'Provider' } },
     })
     // The list never names gpt-oss; the 2025 release table does.
     expect(read['gpt-oss-120b-250805']).toMatchObject({
@@ -587,10 +602,10 @@ describe('byteplus maker (#710)', () => {
     })
     const down = await listWith({ [BYTEPLUS_MODEL_LIST_URL]: null })
     const facts = (id: string) => down.models.find((m) => m.rawId === id)
+    // The list is down. A release page that names the id still fills it.
     expect(facts('glm-5-2-260617')?.maker).toBe('Z.ai')
-    expect(facts('seedance-1-0-pro-250528')?.absent).toMatchObject({
-      maker: 'unavailable',
-    })
+    expect(facts('seedance-1-0-pro-250528')?.maker).toBe('ByteDance')
+    expect(facts('seedance-1-0-pro-250528')?.absent?.maker).toBeUndefined()
     // A release page down: an id only it could name keeps its stored maker.
     const partial = await listWith({ [RELEASES_2025]: null })
     expect(
@@ -608,8 +623,13 @@ describe('byteplus maker (#710)', () => {
     expect(older.get('gpt-oss-120b-250805')).toBe('Open AI')
     expect(older.get('deepseek-v3-1-250821')).toBe('DeepSeek')
     expect(older.get('kimi-k2-250711')).toBe('Moonshot AI')
-    // No id prefix is dropped: `bytedance-seed-1.6` is not `seed-1-6`.
-    expect(older.has('seed-1-6-250615')).toBe(false)
+    // A leading `bytedance-` on a versioned id is the catalog id too.
+    // The prefixed id stays. An unversioned name is not `seed-1-6`.
+    expect(older.get('bytedance-seed-1-6-250615')).toBe('ByteDance')
+    expect(older.get('seed-1-6-250615')).toBe('ByteDance')
+    expect(older.get('seed-1-6-flash-250615')).toBe('ByteDance')
+    expect(older.get('seedance-1-0-pro-250528')).toBe('ByteDance')
+    expect(older.has('seed-1-6')).toBe(false)
     expect(() => parseByteplusReleaseMakers('# Model releases\n')).toThrow(
       /parsed 0 model rows/,
     )
@@ -623,6 +643,59 @@ describe('byteplus maker (#710)', () => {
         '|Provider |Change |\n|---|---|\n|Z.ai |New |\n',
       ),
     ).toThrow(/no model column/)
+  })
+
+  const squareCard = (family: string, maker: string) => () =>
+    `"model":{"name":"${family}","displayName":"Shown","vendor":{"name":"Bytedance","displayName":"${maker}"}}`
+
+  it('reads vendor.displayName when the card name is that family (#751)', () => {
+    const html = `${squareCard('seed-1-6', 'ByteDance')()} ${squareCard('glm-4-7', 'Z.AI')()}`
+    expect(parseByteplusSquareMaker(html, 'seed-1-6')).toBe('ByteDance')
+    expect(parseByteplusSquareMaker(html, 'glm-4-7')).toBe('Z.AI')
+    expect(parseByteplusSquareMaker('"modelName":"seed-asr"', 'seed-asr')).toBe(
+      null,
+    )
+    expect(() => parseByteplusSquareMaker('<html></html>', 'seed-1-6')).toThrow(
+      /model not on the page/,
+    )
+  })
+
+  it('fills a snapshot the docs never name, and leaves a silent family unnamed', async () => {
+    const url = `${BYTEPLUS_SQUARE_DETAIL}seed-1-6`
+    const { models } = await listWith({
+      [BYTEPLUS_MODEL_LIST_URL]: () => routerHtml(doc),
+      [url]: squareCard('seed-1-6', 'ByteDance'),
+    })
+    const row = (rawId: string) => models.find((m) => m.rawId === rawId)
+    // 250615 is on the 2025 release table. The square page is not consulted.
+    expect(row('seed-1-6-250615')?.factSources?.maker).toMatchObject({
+      sourceUrl: RELEASES_2025,
+      path: 'Provider',
+    })
+    expect(row('seed-1-6-250915')).toMatchObject({
+      maker: 'ByteDance',
+      factSources: { maker: { sourceUrl: url, path: 'vendor.displayName' } },
+    })
+    // seed-1-6-flash is a different family. Its page names the id and no vendor.
+    expect(row('seed-1-6-flash-250715')?.maker).toBeUndefined()
+    expect(row('seed-1-6-flash-250715')?.factSources?.maker).toBeUndefined()
+    expect(row('seed-asr')?.maker).toBeUndefined()
+    expect(row('seed-asr')?.factSources?.maker).toBeUndefined()
+    expect(row('seed-audio-1.0')?.factSources?.maker).toBeUndefined()
+  })
+
+  it('keeps the stored maker when that family page is down', async () => {
+    const url = `${BYTEPLUS_SQUARE_DETAIL}seed-1-6`
+    const { models } = await listWith({
+      [BYTEPLUS_MODEL_LIST_URL]: () => routerHtml(doc),
+      [url]: null,
+    })
+    const later = models.find((m) => m.rawId === 'seed-1-6-250915')
+    expect(later?.absent?.maker).toBe('unavailable')
+    expect(later?.maker).toBeUndefined()
+    expect(models.find((m) => m.rawId === 'seed-1-6-250615')?.maker).toBe(
+      'ByteDance',
+    )
   })
 })
 

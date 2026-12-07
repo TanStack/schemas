@@ -278,7 +278,10 @@ ones).
   source that says another company makes it and names none (Mistral's
   record tag; `firstParty` false); an unlisted id gets no entry. BytePlus
   reads its model list, then its two release announcement pages
-  (`BYTEPLUS_RELEASE_URLS`). Groq model pages fill `openWeights`
+  (`BYTEPLUS_RELEASE_URLS`; a versioned id with a leading `bytedance-`
+  is also stored on the catalog id), then `vendor.displayName` on the
+  public model-square detail page for an id none of those name
+  (`BYTEPLUS_SQUARE_DETAIL`). Groq model pages fill `openWeights`
   (`groqPageOpenWeights`). A stored row's first `releasedAt`, `providerMetadata` or `maker`
   is written with no `model.updated`. Migration `0014` is a drizzle custom
   migration that converted the stored lists. A fact the provider's docs do not state can
