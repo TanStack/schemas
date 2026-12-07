@@ -2,7 +2,8 @@
  * What an endpoint's input schema states about each request property, and
  * where a card's request-bound lever disagrees with it (#766). A card that
  * types `image_url` as a boolean, or spells `768P` as `768p`, cannot price
- * a request the endpoint accepts.
+ * a request the endpoint accepts. Nor can one that lists fewer values than
+ * the schema, or names sizes where the schema takes `{width, height}` (#770).
  */
 import type { RateCard } from '@modelschemas/rate-card'
 
@@ -11,8 +12,13 @@ import { requestSchemaProperties } from '#/server/providers/fact-sources.ts'
 export interface LeverShape {
   /** JSON Schema types the property accepts, `null` left out. */
   types: ReadonlyArray<string>
-  /** Every value it accepts; null when some branch is not an enum. */
+  /**
+   * Every value it accepts; null when some branch is not an enum. A
+   * `{width, height}` branch is `dimensions`, not a value.
+   */
   values: ReadonlyArray<unknown> | null
+  /** It also takes a `{width, height}` object (FAL's `image_size`). */
+  dimensions?: true
   default?: unknown
 }
 
@@ -82,6 +88,7 @@ function shapeOf(
 ): LeverShape | null {
   const types = new Set<string>()
   let values: Array<unknown> | null = []
+  let dimensions = false
   const budget = { left: LEAF_BUDGET }
   const all = leaves(defs, property, budget)
   if (all.length === 0 || budget.left < 0) return null
@@ -89,6 +96,15 @@ function shapeOf(
     const leafType = leafTypes(leaf)
     if (leafType === null) return null
     if (leafType.every((type) => type === 'null')) continue
+    if (
+      isRecord(leaf.properties) &&
+      'width' in leaf.properties &&
+      'height' in leaf.properties
+    ) {
+      dimensions = true
+      types.add('object')
+      continue
+    }
     for (const type of leafType) if (type !== 'null') types.add(type)
     const own = leafValues(leaf)
     values = values === null || own === null ? null : [...values, ...own]
@@ -98,6 +114,7 @@ function shapeOf(
   return {
     types: [...types],
     values,
+    ...(dimensions ? { dimensions: true as const } : {}),
     ...(stated ? { default: property.default } : {}),
   }
 }
@@ -116,9 +133,11 @@ export function leverShapes(schema: unknown): Map<string, LeverShape> {
 }
 
 function describe(shape: LeverShape): string {
-  return shape.values
-    ? shape.values.map((value) => JSON.stringify(value)).join(' | ')
-    : shape.types.join(' | ')
+  if (!shape.values) return shape.types.join(' | ')
+  return [
+    ...(shape.dimensions ? ['{width, height}'] : []),
+    ...shape.values.map((value) => JSON.stringify(value)),
+  ].join(' | ')
 }
 
 /** One prompt line per allowed property: `resolution ("480P" | "768P", default "768P")`. */
@@ -180,13 +199,23 @@ export function leverMismatches(
           wrong(`reads one of the strings ${input.values.join('|')}`)
           break
         }
+        if (shape.dimensions) {
+          wrong('reads names only; read the size with kind "dimensions"')
+          break
+        }
         const accepted = shape.values
         if (accepted === null) break
         const unknown = input.values.filter((v) => !accepted.includes(v))
+        // A request the endpoint accepts must reach the price (#770).
+        const omitted = accepted.filter(
+          (v) => typeof v === 'string' && !input.values.includes(v),
+        )
         if (unknown.length > 0) wrong(`lists ${unknown.join(', ')}`)
+        else if (omitted.length > 0) wrong(`omits ${omitted.join(', ')}`)
         break
       }
       case 'dimensions':
+        if (!shape.dimensions && !has('string')) wrong('reads a size')
         break
     }
   }

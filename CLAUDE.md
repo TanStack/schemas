@@ -232,7 +232,12 @@ ones).
   types and spells it (#766, `fal-lever-shapes.ts`): the extract prompt
   lists each property's type, values and default, a card that disagrees
   is rejected into the repair turn and never copied onto such a row, and
-  a stored one is re-extracted though its Pricing text is unchanged. A priced leftover must
+  a stored one is re-extracted though its Pricing text is unchanged. The
+  same check (#770) refuses an enum that omits a value the schema lists
+  (an unpriced value stays in `values` and out of the table, so pricing
+  it refuses), and an enum on a property that takes `{width, height}`:
+  that is a `dimensions` input, whose presets and default come from FAL's
+  size table and the row's schema (`withSizePresets`), never the model. A priced leftover must
   become a card (one repair turn, same model); a failed one rewinds the
   cursor so the next shard retries it once. The prompt states today's
   date: a promo that has ended is priced at the regular rate the section

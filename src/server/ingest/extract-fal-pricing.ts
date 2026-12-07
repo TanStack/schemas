@@ -21,6 +21,7 @@ import { falLlmsTxtUrl } from '#/server/providers/fal.ts'
 import {
   loadFalMegapixelDocs,
   withMegapixelEstimate,
+  withSizePresets,
 } from './fal-megapixel-estimate.ts'
 import type { FalMegapixelDocs } from './fal-megapixel-estimate.ts'
 import {
@@ -291,9 +292,11 @@ export const EXTRACT_SYSTEM = `You write a modelschemas RateCard — a price cal
 Return JSON only: {"inputs": {...}, "tables": {...}, "price": <JSONLogic>, "examples": [...]}, optionally "expiresAt" (ISO datetime) when the text names a promo end. Do not include a source object.
 A promo whose end is before today (the message states today) is over: price at the regular rate the text states, with no expiresAt; if it states no regular rate, return {"unverified": true, "expiresAt": <the promo end>}.
 
-inputs: name → {"param": <field>, "kind": "number"|"enum"|"boolean"|"count", "bound": "request"|"usage", "default"?: ..., "values"?: [...] (enum only)}.
+inputs: name → {"param": <field>, "kind": "number"|"enum"|"boolean"|"count"|"dimensions", "bound": "request"|"usage", "default"?: ..., "values"?: [...] (enum only)}.
 - A request-bound param MUST be one of the allowed request properties (or a dotted child of one). Give it a default when the request may omit it.
 - The allowed list states each property's type or its exact values, and its default. A request-bound input reads the property as the request sends it: "boolean" only for a boolean, "count" only for an array, enum "values" spelled exactly as listed ("768P", never "768p"), and the property's own default. A string that is not a listed value set (a URL) is no boolean, number or enum; a price that turns on something no property states that way is "bound": "usage".
+- A request-bound enum lists EVERY value the property lists, so each request the endpoint accepts reaches a price. A rate the section calls standard or regular covers the listed values it does not single out. A value the section states no price for stays in "values" and out of the table; never guess its price.
+- A property listed with {width, height} (image_size) is "kind": "dimensions", never an enum of sizes: {"var": "image_size.width"} and {"var": "image_size.height"} are the pixels, whether the request sends the object or a preset name. Write no "presets" and no "default" on it; the preset sizes and the default are added from FAL's docs. An example states the size as {"image_size": {"width": 1536, "height": 1536}}.
 - A quantity the request cannot state (seconds of output, megapixels, characters, tokens) is "bound": "usage" — never invent a request field.
 - So is a priced choice no allowed property sets (an output resolution the request has no field for): a "bound": "usage" enum the caller states, with no default.
 - "count" prices the items of a list param (image_urls, reference_image_urls): {"var": x} is the list's length. An example's params give the list itself ({"image_urls": ["https://example.com/a.png", "https://example.com/b.png"]}), never a number, and there is no ".length". A count input has no default: omit the param for zero items. Per output item (num_images) and any quantity the request does not send as a list (characters, seconds) is "number".
@@ -385,7 +388,8 @@ export function checkExtractedCard(
         }
       : 'unverified'
   }
-  const card = withSource(parsed.data, args)
+  // Preset sizes are FAL's to state, not the model's (#770).
+  const card = withSizePresets(withSource(parsed.data, args), {}, {})
   // A card must not arrive already expired: the catalog would serve the
   // ended promo until the next lap re-read it the same way (#552).
   const expiresAt = card.source.expiresAt
@@ -650,7 +654,7 @@ async function loadRequestProperties(
   boundIds: ReadonlyArray<string>,
 ): Promise<{
   names: Map<string, Set<string>>
-  /** `image_size` and `num_images` only: what a megapixels estimate reads. */
+  /** `image_size` and `num_images` only: what a size or megapixels reads. */
   sizing: Map<string, Record<string, unknown>>
   shapes: Map<string, LeverShapes>
   /** Positive numeric defaults, including `duration` for a seconds estimate. */
@@ -898,7 +902,8 @@ async function extractFalPricingScoped(
     ): ReadonlyMap<string, number> =>
       defaults.get(candidate.boundId) ?? new Map<string, number>()
 
-    // FAL's docs pages behind a megapixels estimate (#760), read once and
+    // FAL's docs pages behind a megapixels estimate (#760) and the preset
+    // sizes of a `dimensions` lever (#770), read once and
     // only when a card needs them. A failed read is reported and leaves
     // every card as it is; the next run tries again.
     let megapixelDocs: Promise<FalMegapixelDocs | null> | undefined
@@ -907,7 +912,12 @@ async function extractFalPricingScoped(
       card: RateCard,
       section: string,
     ): Promise<RateCard> => {
-      if (card.inputs.megapixels === undefined) return card
+      if (
+        card.inputs.megapixels === undefined &&
+        !Object.values(card.inputs).some((input) => input.kind === 'dimensions')
+      ) {
+        return card
+      }
       megapixelDocs ??= loadFalMegapixelDocs(
         deps.fetchText ?? fetchLlmsTxt,
       ).catch((error: unknown) => {
@@ -922,11 +932,11 @@ async function extractFalPricingScoped(
       })
       const docs = await megapixelDocs
       if (docs === null) return card
-      return withMegapixelEstimate(
-        card,
-        section,
-        sizing.get(candidate.boundId) ?? {},
-        docs,
+      const sizes = sizing.get(candidate.boundId) ?? {}
+      return withSizePresets(
+        withMegapixelEstimate(card, section, sizes, docs),
+        sizes,
+        docs.presets,
       )
     }
 
