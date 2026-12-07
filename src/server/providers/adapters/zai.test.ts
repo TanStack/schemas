@@ -756,6 +756,23 @@ Prices per 1M tokens.
     )
   })
 
+  it('reads a max_tokens description written beside a $ref', () => {
+    // OpenAPI 3.1 allows `{ $ref, description }`. Following the $ref alone
+    // drops the sibling and reads "(no description)", so the poll would
+    // throw "states no output cap" on a description that states the caps.
+    const document = spec()
+    const schemas = document.components.schemas as Record<string, unknown>
+    schemas.MaxTokens = { type: 'integer', maximum: 131072 }
+    const text = schemas.ChatCompletionTextRequest as {
+      properties: Record<string, unknown>
+    }
+    text.properties.max_tokens = {
+      $ref: '#/components/schemas/MaxTokens',
+      description: TEXT_MAX_TOKENS,
+    }
+    expect(zaiSpecFacts(document).get('glm-5.3')?.maxOutput).toBe(131_072)
+  })
+
   it('stores no output cap for a request variant with no max_tokens', () => {
     // Without a `max_tokens` property there is no description to read, and
     // the old throw said one "states no output cap". The variant states no

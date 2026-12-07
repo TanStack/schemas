@@ -494,6 +494,18 @@ function at(spec: unknown, node: unknown, ...keys: Array<string>): unknown {
   return current
 }
 
+/**
+ * A property's description. OpenAPI 3.1 lets one sit beside a `$ref`, and
+ * that sibling describes this use of the schema, so it wins over the
+ * referenced schema's own; `at` alone would follow the `$ref` and drop it.
+ */
+function ownDescription(spec: unknown, node: unknown): string {
+  if (isRecord(node) && typeof node.description === 'string') {
+    return node.description
+  }
+  return asText(at(spec, node, 'description'))
+}
+
 const CONTENT_PART: Record<string, string> = {
   text: 'text',
   image_url: 'image',
@@ -618,7 +630,7 @@ export function zaiSpecFacts(
                   props.max_tokens === undefined
                     ? []
                     : parseZaiOutputCaps(
-                        asText(at(spec, props.max_tokens, 'description')),
+                        ownDescription(spec, props.max_tokens),
                         wording,
                         `${schemaEndpointId} max_tokens (model ${ids.join(', ')})`,
                       ),
