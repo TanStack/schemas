@@ -144,6 +144,19 @@ describe('leverMismatches', () => {
   })
 })
 
+describe('leverShapes', () => {
+  it('leaves a self-referencing union untyped instead of walking it', () => {
+    const wide = Array.from({ length: 10 }, () => ({ $ref: '#/$defs/Loop' }))
+    const started = performance.now()
+    const shapes = leverShapes({
+      $defs: { Loop: { anyOf: [...wide, { type: 'string' }] } },
+      properties: { loop: { $ref: '#/$defs/Loop' } },
+    })
+    expect(shapes.has('loop')).toBe(false)
+    expect(performance.now() - started).toBeLessThan(100)
+  })
+})
+
 describe('describeProperty', () => {
   it('states type or values, and the default, for the extract prompt', () => {
     expect(describeProperty('resolution', H3)).toBe(

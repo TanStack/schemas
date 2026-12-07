@@ -22,31 +22,40 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
+/**
+ * Schema nodes one property may visit. The depth cap alone lets a
+ * self-referencing union fan out to width^8; past this the property is
+ * untyped.
+ */
+const LEAF_BUDGET = 256
+
 /** The plain schemas a property can be, through `$ref`, allOf and anyOf/oneOf. */
 function leaves(
   defs: Record<string, unknown>,
   node: unknown,
+  budget: { left: number },
   depth = 0,
 ): Array<Record<string, unknown>> {
-  if (!isRecord(node) || depth > 8) return []
+  if (--budget.left < 0 || !isRecord(node) || depth > 8) return []
   if (typeof node.$ref === 'string') {
     const { $ref, ...rest } = node
     const target = defs[$ref.slice($ref.lastIndexOf('/') + 1)]
     return leaves(
       defs,
       { ...(isRecord(target) ? target : {}), ...rest },
+      budget,
       depth + 1,
     )
   }
   if (Array.isArray(node.allOf)) {
     const { allOf, ...rest } = node
-    const parts = allOf.flatMap((part) => leaves(defs, part, depth + 1))
+    const parts = allOf.flatMap((part) => leaves(defs, part, budget, depth + 1))
     // Several alternatives inside an allOf: not a shape this reads.
     return parts.length === 1 ? [{ ...parts[0], ...rest }] : []
   }
   const union = node.anyOf ?? node.oneOf
   if (Array.isArray(union)) {
-    return union.flatMap((branch) => leaves(defs, branch, depth + 1))
+    return union.flatMap((branch) => leaves(defs, branch, budget, depth + 1))
   }
   return [node]
 }
@@ -73,8 +82,9 @@ function shapeOf(
 ): LeverShape | null {
   const types = new Set<string>()
   let values: Array<unknown> | null = []
-  const all = leaves(defs, property)
-  if (all.length === 0) return null
+  const budget = { left: LEAF_BUDGET }
+  const all = leaves(defs, property, budget)
+  if (all.length === 0 || budget.left < 0) return null
   for (const leaf of all) {
     const leafType = leafTypes(leaf)
     if (leafType === null) return null
