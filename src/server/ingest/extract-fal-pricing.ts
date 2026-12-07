@@ -18,9 +18,14 @@ import type { RateCard } from '@modelschemas/rate-card'
 import { cacheMeta, changes, models, schemaVersions } from '#/db/schema.ts'
 import { errorMessage } from '#/server/errors.ts'
 import { falLlmsTxtUrl } from '#/server/providers/fal.ts'
+import {
+  loadFalMegapixelDocs,
+  withMegapixelEstimate,
+} from './fal-megapixel-estimate.ts'
+import type { FalMegapixelDocs } from './fal-megapixel-estimate.ts'
 import { priceFalNamedSection, usdAmounts } from './fal-unit-rate.ts'
 import { markdownSection } from '#/server/providers/model-facts.ts'
-import { requestSchemaPropertyNames } from '#/server/providers/fact-sources.ts'
+import { requestSchemaProperties } from '#/server/providers/fact-sources.ts'
 import type { ModelFactSources } from '#/server/providers/types.ts'
 import { sha256Text } from '#/server/providers/types.ts'
 import {
@@ -601,8 +606,13 @@ async function loadRequestProperties(
   db: SyncDeps['db'],
   providerId: string,
   boundIds: ReadonlyArray<string>,
-): Promise<Map<string, Set<string>>> {
-  const properties = new Map<string, Set<string>>()
+): Promise<{
+  names: Map<string, Set<string>>
+  /** `image_size` and `num_images` only: what a megapixels estimate reads. */
+  sizing: Map<string, Record<string, unknown>>
+}> {
+  const names = new Map<string, Set<string>>()
+  const sizing = new Map<string, Record<string, unknown>>()
   const dbIds = [...new Set(boundIds)].map((id) => `${providerId}/${id}`)
   for (let i = 0; i < dbIds.length; i += 90) {
     const chunk = dbIds.slice(i, i + 90)
@@ -625,10 +635,15 @@ async function loadRequestProperties(
         ? version.endpointId.slice(prefix.length)
         : version.endpointId
       const parsed: unknown = JSON.parse(version.schema)
-      properties.set(publicId, requestSchemaPropertyNames(parsed))
+      const properties = requestSchemaProperties(parsed)
+      names.set(publicId, new Set(Object.keys(properties)))
+      sizing.set(publicId, {
+        image_size: properties.image_size,
+        num_images: properties.num_images,
+      })
     }
   }
-  return properties
+  return { names, sizing }
 }
 
 function docsExtractedSource(sources: ModelFactSources | null): {
@@ -784,7 +799,7 @@ async function extractFalPricingScoped(
 
   try {
     const all = await loadCandidates(deps.db, providerId)
-    const properties = await loadRequestProperties(
+    const { names: properties, sizing } = await loadRequestProperties(
       deps.db,
       providerId,
       all.map((row) => row.boundId),
@@ -820,12 +835,46 @@ async function extractFalPricingScoped(
     const requestPropertiesOf = (candidate: Candidate): ReadonlySet<string> =>
       properties.get(candidate.boundId) ?? new Set<string>()
 
-    const applyCard = async (
+    // FAL's docs pages behind a megapixels estimate (#760), read once and
+    // only when a card needs them. A failed read is reported and leaves
+    // every card as it is; the next run tries again.
+    let megapixelDocs: Promise<FalMegapixelDocs | null> | undefined
+    const estimated = async (
       candidate: Candidate,
       card: RateCard,
+      section: string,
+    ): Promise<RateCard> => {
+      if (card.inputs.megapixels === undefined) return card
+      megapixelDocs ??= loadFalMegapixelDocs(
+        deps.fetchText ?? fetchLlmsTxt,
+      ).catch((error: unknown) => {
+        noteIngest(
+          ingestFailedEvent(
+            'fal-pricing-extract',
+            providerId,
+            `megapixels estimate: ${errorMessage(error)}`,
+          ),
+        )
+        return null
+      })
+      const docs = await megapixelDocs
+      if (docs === null) return card
+      return withMegapixelEstimate(
+        card,
+        section,
+        sizing.get(candidate.boundId) ?? {},
+        docs,
+      )
+    }
+
+    const applyCard = async (
+      candidate: Candidate,
+      unestimated: RateCard,
       sourceUrl: string,
       sectionHash: string,
+      section: string,
     ): Promise<boolean> => {
+      const card = await estimated(candidate, unestimated, section)
       const stamped: RateCard = {
         ...card,
         source: {
@@ -933,7 +982,16 @@ async function extractFalPricingScoped(
       const existingCard = parseStoredRateCard(candidate.pricing)
       const sources = factSourcesOf(candidate.factSources)
       const stub = isStubPricingSection(section)
+      // A stored megapixels card whose estimate is missing or out of date
+      // is rewritten even though its Pricing text is unchanged.
+      const estimateStale =
+        existingCard !== null &&
+        changedFactPaths(
+          { pricing: existingCard },
+          { pricing: await estimated(candidate, existingCard, section) },
+        ).length > 0
       if (
+        !estimateStale &&
         shouldSkipExtract({
           storedHash: storedPricingHash(existingCard, sources),
           sectionHash,
@@ -980,7 +1038,7 @@ async function extractFalPricingScoped(
         )[0]
       if (known) {
         outcome.deduped++
-        await applyCard(candidate, known, sourceUrl, sectionHash)
+        await applyCard(candidate, known, sourceUrl, sectionHash, section)
         mark()
         continue
       }
@@ -997,7 +1055,7 @@ async function extractFalPricingScoped(
       if (compiled) {
         outcome.compiled++
         remember(sectionHash, compiled)
-        await applyCard(candidate, compiled, sourceUrl, sectionHash)
+        await applyCard(candidate, compiled, sourceUrl, sectionHash, section)
         mark()
         continue
       }
@@ -1072,7 +1130,10 @@ async function extractFalPricingScoped(
         if (card) remember(hash, card)
         for (const row of group.rows) {
           const sourceUrl = falLlmsTxtUrl(row.rawId)
-          if (card && (await applyCard(row, card, sourceUrl, hash))) {
+          if (
+            card &&
+            (await applyCard(row, card, sourceUrl, hash, group.section))
+          ) {
             continue
           }
           if (card) {
