@@ -79,3 +79,13 @@ it('throws on an empty item instead of dropping it', () => {
     'gemini model page: unreadable native thinking levels "low, , high"',
   )
 })
+it('cuts a long unread Thinking cell to 80 characters in the error', () => {
+  // The Live guide's 3.8 Live Extended Thinking wording
+  // (fixtures/gemini-native-audio-thinking.json): prose around the levels,
+  // which this parser does not read. Still not the gemini-4-live page.
+  const cell =
+    'configurable background reasoning: `low`, `medium`, `high`; `minimal` is not supported'
+  expect(() => parsePageThinking(thinkingCell(cell))).toThrow(
+    `gemini model page: unreadable native thinking levels "${cell.slice(0, 80)}"`,
+  )
+})
