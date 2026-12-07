@@ -108,7 +108,10 @@ async function seedCandidate(args: {
   providerId: string
   rawId: string
   properties: Record<string, unknown>
+  /** Deprecated and gone from the listing: last seen one poll back. */
   deprecated?: boolean
+  /** Deprecated but in the newest poll's listing (FAL `status: deprecated`). */
+  listedDeprecated?: boolean
   activity?: 'image' | null
   pricing?: unknown
   factSources?: unknown
@@ -140,8 +143,8 @@ async function seedCandidate(args: {
     pricing: args.pricing ?? null,
     factSources: args.factSources ?? null,
     firstSeenAt: NOW,
-    lastSeenAt: NOW,
-    deprecatedAt: args.deprecated ? NOW : null,
+    lastSeenAt: args.deprecated ? NOW - 900 : NOW,
+    deprecatedAt: args.deprecated || args.listedDeprecated ? NOW : null,
   })
   return id
 }
@@ -454,7 +457,7 @@ describe('extractFalPricing', () => {
     expect(stub?.pricing).toBeNull()
   })
 
-  it('skips deprecated rows and still fetches rows with no input schema', async () => {
+  it('skips unlisted deprecated rows, and still fetches listed ones (#764) and rows with no input schema', async () => {
     const providerId = 'extract-skip'
     await seedProvider(providerId)
     await seedCandidate({
@@ -467,6 +470,12 @@ describe('extractFalPricing', () => {
       rawId: 'fal-ai/old',
       properties: { num_images: { type: 'integer' } },
       deprecated: true,
+    })
+    await seedCandidate({
+      providerId,
+      rawId: 'fal-ai/deprecated-served',
+      properties: { num_images: { type: 'integer' } },
+      listedDeprecated: true,
     })
     await getDb(env)
       .insert(models)
@@ -492,9 +501,13 @@ describe('extractFalPricing', () => {
       extractCard: async (args: ExtractCardArgs) =>
         perImageCard(args.sourceUrl),
     })
-    expect(outcome.candidates).toBe(2)
+    expect(outcome.candidates).toBe(3)
     expect([...fetched].sort()).toEqual(
-      [falLlmsTxtUrl('fal-ai/live'), falLlmsTxtUrl('fal-ai/no-schema')].sort(),
+      [
+        falLlmsTxtUrl('fal-ai/live'),
+        falLlmsTxtUrl('fal-ai/deprecated-served'),
+        falLlmsTxtUrl('fal-ai/no-schema'),
+      ].sort(),
     )
   })
 

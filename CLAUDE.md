@@ -214,7 +214,12 @@ ones).
   preset sizes and the `ceil(w*h/1024²) × num_images` pattern are read
   from two FAL docs pages on each run, and a page that stops saying so is
   reported and leaves the cards as they are. No estimate when the Pricing
-  text also bills inputs or references, and no default for `auto`. A priced leftover must
+  text also bills inputs or references, and no default for `auto`. FAL's
+  poll lists `status=deprecated` rows too (#764): still served, so they
+  stay rows with `deprecatedAt` set, and the extract prices a deprecated
+  row the newest poll listed. Ids no FAL listing names
+  (`FAL_UNLISTED_ENDPOINT_IDS`) are looked up by id with no key, since a
+  keyed lookup answers them with no metadata. A priced leftover must
   become a card (one repair turn, same model); a failed one rewinds the
   cursor so the next shard retries it once. The prompt states today's
   date: a promo that has ended is priced at the regular rate the section
