@@ -340,7 +340,9 @@ export const DOCS_TTL_SECONDS = 6 * 60 * 60
 // (#765). A v60 entry has none, so Omni would stay usage-only until the
 // pricing page expired from cache. A v60 entry from the other branch may
 // also lack the updated Gemini model-page modalities.
-const DOCS_CACHE_VERSION = 'v61'
+// v62: invalidate v61 entries from either branch, which may lack the
+// Gemini video-output rates or the updated model-page modalities.
+const DOCS_CACHE_VERSION = 'v62'
 
 /** Fresh-window key for one parsed docs page. Shared with the stale copy. */
 export function docsCacheKey(url: string): string {

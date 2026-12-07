@@ -30,6 +30,7 @@ export type ApiModelFactSources = Omit<
   | 'schemaEndpointId'
   | 'requestMapFields'
   | 'cacheRead'
+  | 'efforts'
 > & {
   contextWindow?: ApiFactSource
   maxOutput?: ApiFactSource
@@ -43,7 +44,8 @@ export type ApiModelFactSources = Omit<
   schemaEndpointId?: ApiFactSource
   /** A stated "-" or blank cached-input cell, or a ledgered absence. */
   cacheRead?: ApiFactSource
-  efforts?: SourceSilentEvidence
+  /** A probe-verified level list, or a ledgered absence. */
+  efforts?: ApiFactSource
 }
 
 export type SourceSilentEvidenceLedger = Map<
