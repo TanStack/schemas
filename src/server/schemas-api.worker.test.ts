@@ -204,6 +204,44 @@ describe('getEndpointSchema', () => {
     ).toBeNull()
   })
 
+  it('serves a route under the activity of a model bound to it (#756)', async () => {
+    await db.insert(models).values({
+      id: 'sch-prov-image-on-chat',
+      providerId: 'sch-prov',
+      rawId: 'image-on-chat',
+      activity: 'image',
+      schemaEndpointId: 'v1/messages',
+      firstSeenAt: NOW,
+      lastSeenAt: NOW,
+    })
+    try {
+      const direct = await getEndpointSchema(
+        db,
+        'sch-prov',
+        'image',
+        'v1/messages',
+      )
+      expect(direct?.schema).toEqual(INPUT_SCHEMA)
+      expect(direct?.aliasedFrom).toBeUndefined()
+
+      const aliased = await getEndpointSchema(
+        db,
+        'sch-prov',
+        'image',
+        'image-on-chat',
+      )
+      expect(aliased?.endpointId).toBe('v1/messages')
+      expect(aliased?.aliasedFrom).toBe('image-on-chat')
+
+      // No model of that activity is bound to it: still a 404.
+      expect(
+        await getEndpointSchema(db, 'sch-prov', 'video', 'v1/messages'),
+      ).toBeNull()
+    } finally {
+      await db.delete(models).where(eq(models.id, 'sch-prov-image-on-chat'))
+    }
+  })
+
   it('aliases a grok model rawId onto the shared generation route and pins model', async () => {
     await db
       .insert(providers)

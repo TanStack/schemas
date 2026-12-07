@@ -46,9 +46,9 @@ describe('neon catalog', () => {
       releasedAt: Math.floor(Date.parse('2026-09-01') / 1000),
     })
     const card = model?.pricing as {
-      tables: { rate: { base: Record<string, number> } }
+      tables: { rate: { standard: { base: Record<string, number> } } }
     }
-    expect(card.tables.rate.base).toMatchObject({
+    expect(card.tables.rate.standard.base).toMatchObject({
       input_tokens: 4 / 1e6,
       output_tokens: 20 / 1e6,
       cache_read_tokens: 0.4 / 1e6,

@@ -157,24 +157,28 @@ describe('opencode', () => {
       },
     })
     expect((byId.opus!.pricing as Card).tables.rate).toEqual({
-      base: {
-        input_tokens: 4 / 1e6,
-        output_tokens: 20 / 1e6,
-        cache_read_tokens: 0.2 / 1e6,
-        cache_write_tokens: 5 / 1e6,
+      standard: {
+        base: {
+          input_tokens: 4 / 1e6,
+          output_tokens: 20 / 1e6,
+          cache_read_tokens: 0.2 / 1e6,
+          cache_write_tokens: 5 / 1e6,
+        },
       },
     })
 
     expect((byId.gpt!.pricing as Card).tables.rate).toEqual({
-      base: {
-        input_tokens: 5 / 1e6,
-        output_tokens: 30 / 1e6,
-        cache_read_tokens: 0.5 / 1e6,
-      },
-      '272000': {
-        input_tokens: 10 / 1e6,
-        output_tokens: 45 / 1e6,
-        cache_read_tokens: 1 / 1e6,
+      standard: {
+        base: {
+          input_tokens: 5 / 1e6,
+          output_tokens: 30 / 1e6,
+          cache_read_tokens: 0.5 / 1e6,
+        },
+        '272000': {
+          input_tokens: 10 / 1e6,
+          output_tokens: 45 / 1e6,
+          cache_read_tokens: 1 / 1e6,
+        },
       },
     })
     expect(byId.gpt?.schemaEndpointId).toBe('inference/v1/responses')

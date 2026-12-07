@@ -72,7 +72,12 @@ export type OurRow = {
   } | null
   pricing?: {
     price?: unknown
-    tables?: { rate?: { base?: Record<string, unknown> } }
+    tables?: {
+      rate?: {
+        base?: Record<string, unknown>
+        standard?: { base?: Record<string, unknown> }
+      }
+    }
     source?: { url?: string }
   } | null
   capabilities?: unknown
@@ -305,7 +310,8 @@ const perMillion = (perToken: number): number =>
 // it counts as no price (as in the gap report).
 function rate(row: OurRow, ...keys: Array<string>): number | undefined {
   if (isModelsDev(row)) return undefined
-  const base = row.pricing?.tables?.rate?.base
+  const rateTable = row.pricing?.tables?.rate
+  const base = rateTable?.standard?.base ?? rateTable?.base
   for (const key of keys) {
     const value = base?.[key]
     if (typeof value === 'number') return perMillion(value)

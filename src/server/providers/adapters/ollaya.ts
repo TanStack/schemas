@@ -13,6 +13,7 @@
  */
 import { githubRequestInit } from '../github.ts'
 import { cachedDocs, mapConcurrent } from '../model-facts.ts'
+import { MODEL_INFOS } from '../model-info-shape.ts'
 import { fetchJson, fetchText, sha256Text } from '../types.ts'
 import type {
   ListModelsResult,
@@ -498,7 +499,12 @@ async function listModels(
   kv?: KVNamespace,
 ): Promise<ListModelsResult> {
   return {
-    models: await cachedDocs(kv, OLLAYA_TREE_URL, () => loadRegistry(env)),
+    models: await cachedDocs(
+      kv,
+      OLLAYA_TREE_URL,
+      () => loadRegistry(env),
+      MODEL_INFOS,
+    ),
   }
 }
 

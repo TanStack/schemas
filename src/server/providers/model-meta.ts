@@ -222,7 +222,12 @@ export function bflGenerationEndpointId(rawId: string): string {
   return `v1/${rawId}`
 }
 
-/** BytePlus Ark/Seed Speech generation routes. ASR vs TTS split on the id. */
+/**
+ * BytePlus generation routes. Audio is not one host: Seed Audio 1.5 is
+ * Ark `contents/generations`, TTS 3.0 is the voice streaming path, and
+ * only `seed-audio-1.0` is `tts/create`. Any other audio id stays unbound
+ * rather than inheriting the wrong schema.
+ */
 export function byteplusGenerationEndpointId(
   rawId: string,
   activity: Activity,
@@ -235,9 +240,13 @@ export function byteplusGenerationEndpointId(
     case 'video':
       return 'contents/generations/tasks'
     case 'audio':
-      return /asr|recognize/i.test(rawId)
-        ? 'auc/bigmodel/recognize/flash'
-        : 'tts/create'
+      if (rawId === 'dola-seed-audio-1-5-261128') return 'contents/generations'
+      if (rawId === 'dola-seed-tts-3.0') {
+        return 'text-to-speech/{voice_id}/streaming'
+      }
+      if (/asr|recognize/i.test(rawId)) return 'auc/bigmodel/recognize/flash'
+      if (rawId === 'seed-audio-1.0') return 'tts/create'
+      return null
     default:
       return null
   }

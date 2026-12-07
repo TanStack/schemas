@@ -10,9 +10,17 @@
  * this limit.
  */
 import { errorMessage } from '#/server/errors.ts'
-import { getJson, putJson } from '#/server/kv.ts'
+import type { z } from 'zod'
 
-import { cachedDocs, DOCS_TTL_SECONDS, docsCacheKey } from './model-facts.ts'
+import { putJson } from '#/server/kv.ts'
+
+import {
+  cachedDocs,
+  DOCS_TTL_SECONDS,
+  docsCacheKey,
+  docsValue,
+  readDocs,
+} from './model-facts.ts'
 import type { DocsFailures } from './types.ts'
 
 const HOST = 'docs.cloud.google.com'
@@ -116,9 +124,10 @@ async function staleOrThrow<T>(
   url: string,
   error: unknown,
   elapsedMs: number,
+  shape: z.ZodType<T>,
 ): Promise<T> {
   if (kv) {
-    const stale = await getJson<T>(kv, staleKey(url))
+    const stale = await readDocs(kv, staleKey(url), shape)
     if (stale !== null) {
       noteServe(url, error, elapsedMs)
       return stale
@@ -136,23 +145,24 @@ export async function cachedGoogleDocs<T>(
   kv: KVNamespace | undefined,
   url: string,
   load: () => Promise<T>,
+  shape: z.ZodType<NoInfer<T>>,
 ): Promise<T> {
-  if (!isDocsHost(url)) return cachedDocs(kv, url, load)
+  if (!isDocsHost(url)) return cachedDocs(kv, url, load, shape)
   const freshKey = docsCacheKey(url)
   if (kv) {
-    const hit = await getJson<T>(kv, freshKey)
+    const hit = await readDocs(kv, freshKey, shape)
     if (hit !== null) {
       await rememberStale(kv, url, hit)
       return hit
     }
   }
   if (Date.now() < coolingUntil) {
-    return staleOrThrow(kv, url, new GoogleDocsCooling(url), 0)
+    return staleOrThrow(kv, url, new GoogleDocsCooling(url), 0, shape)
   }
   const before = staleServes
   const started = Date.now()
   try {
-    const value = await load()
+    const value = docsValue(await load(), shape)
     if (kv && staleServes === before) {
       await putJson(kv, freshKey, value, { expirationTtl: DOCS_TTL_SECONDS })
       await putJson(kv, staleKey(url), value, {
@@ -163,6 +173,6 @@ export async function cachedGoogleDocs<T>(
   } catch (error) {
     if (!hostLimited(error)) throw error
     if (isDocs429(error)) noteLimit()
-    return staleOrThrow(kv, url, error, Date.now() - started)
+    return staleOrThrow(kv, url, error, Date.now() - started, shape)
   }
 }

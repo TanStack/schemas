@@ -4,6 +4,8 @@
  * embeddings and the Search API (`/search`, which takes no model). Async
  * jobs, files/cancel, and analytics are platform.
  */
+import { z } from 'zod'
+
 import type { Activity } from '#/db/schema.ts'
 import { perplexityListingCard } from '../catalog-prices.ts'
 import {
@@ -322,6 +324,25 @@ interface StatedDoc {
   limits?: Array<[string, StatedLimits]>
 }
 
+const STATED_LIST = z.array(z.tuple([z.string(), z.array(z.string())]))
+
+const STATED_DOC = z.object({
+  hash: z.string(),
+  flags: STATED_LIST,
+  efforts: STATED_LIST.optional(),
+  limits: z
+    .array(
+      z.tuple([
+        z.string(),
+        z.object({
+          contextWindow: z.number(),
+          maxOutput: z.number().nullable(),
+        }),
+      ]),
+    )
+    .optional(),
+})
+
 function statedDoc(
   kv: KVNamespace | undefined,
   url: string,
@@ -331,18 +352,23 @@ function statedDoc(
     limits?: Map<string, StatedLimits>
   },
 ): Promise<StatedDoc> {
-  return cachedDocs(kv, url, async () => {
-    const text = await fetchText(url, {
-      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
-    })
-    const { flags, efforts, limits } = parse(text)
-    return {
-      hash: await sha256Text(text),
-      flags: [...flags],
-      ...(efforts ? { efforts: [...efforts] } : {}),
-      ...(limits ? { limits: [...limits] } : {}),
-    }
-  })
+  return cachedDocs(
+    kv,
+    url,
+    async () => {
+      const text = await fetchText(url, {
+        signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+      })
+      const { flags, efforts, limits } = parse(text)
+      return {
+        hash: await sha256Text(text),
+        flags: [...flags],
+        ...(efforts ? { efforts: [...efforts] } : {}),
+        ...(limits ? { limits: [...limits] } : {}),
+      }
+    },
+    STATED_DOC,
+  )
 }
 
 /**

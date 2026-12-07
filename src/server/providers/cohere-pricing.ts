@@ -11,6 +11,8 @@
  * (`command-r7b-12-2024`); none or several means no card. The "Free" cards
  * (Command A+, North Mini Code) state no token price.
  */
+import { z } from 'zod'
+
 import { compileTokenCard } from '@modelschemas/rate-card'
 
 import {
@@ -117,38 +119,53 @@ export function parseCoherePricing(
 
 type PricedFacts = Pick<ModelInfo, 'pricing' | 'factSources'>
 
+const COHERE_PRICING = z.object({
+  rates: z.record(z.string(), z.record(z.string(), z.number())),
+  hash: z.string(),
+  extractedAt: z.string(),
+})
+
 /** Card lookup by listed model id. Ids the pages do not price get nothing. */
 export async function cohereModelPricing(
   kv?: KVNamespace,
 ): Promise<(rawId: string) => PricedFacts> {
-  const doc = await cachedDocs(kv, COHERE_PRICING_URL, async () => {
-    const page = (url: string) =>
-      fetchText(url, { signal: AbortSignal.timeout(30_000) })
-    const [pricingHtml, ayaMarkdown, modelsMarkdown] = await Promise.all([
-      page(COHERE_PRICING_URL),
-      page(COHERE_AYA_URL),
-      page(COHERE_MODELS_DOC_URL),
-    ])
-    const liveIds = [...parseCohereModelTable(modelsMarkdown)]
-      .filter(([, row]) => row.live)
-      .map(([id]) => id)
-    const parsed = parseCoherePricing(pricingHtml, ayaMarkdown, liveIds)
-    assertParsed(parsed, 'cohere pricing page')
-    const ayaNamed = /Aya Expanse models \(8B and 32B\)/.test(
-      pricingHtml.replace(/<[^>]+>/g, ' '),
-    )
-    const ayaIds = [...parsed.keys()].filter((id) => id.startsWith('c4ai-aya-'))
-    if (ayaNamed && ayaIds.length === 0) {
-      throw new Error('cohere pricing page: Aya Expanse rate matched no API id')
-    }
-    return {
-      rates: Object.fromEntries(parsed),
-      hash: await sha256Text(
-        `${pricingHtml}\n${ayaMarkdown}\n${modelsMarkdown}`,
-      ),
-      extractedAt: new Date().toISOString(),
-    }
-  })
+  const doc = await cachedDocs(
+    kv,
+    COHERE_PRICING_URL,
+    async () => {
+      const page = (url: string) =>
+        fetchText(url, { signal: AbortSignal.timeout(30_000) })
+      const [pricingHtml, ayaMarkdown, modelsMarkdown] = await Promise.all([
+        page(COHERE_PRICING_URL),
+        page(COHERE_AYA_URL),
+        page(COHERE_MODELS_DOC_URL),
+      ])
+      const liveIds = [...parseCohereModelTable(modelsMarkdown)]
+        .filter(([, row]) => row.live)
+        .map(([id]) => id)
+      const parsed = parseCoherePricing(pricingHtml, ayaMarkdown, liveIds)
+      assertParsed(parsed, 'cohere pricing page')
+      const ayaNamed = /Aya Expanse models \(8B and 32B\)/.test(
+        pricingHtml.replace(/<[^>]+>/g, ' '),
+      )
+      const ayaIds = [...parsed.keys()].filter((id) =>
+        id.startsWith('c4ai-aya-'),
+      )
+      if (ayaNamed && ayaIds.length === 0) {
+        throw new Error(
+          'cohere pricing page: Aya Expanse rate matched no API id',
+        )
+      }
+      return {
+        rates: Object.fromEntries(parsed),
+        hash: await sha256Text(
+          `${pricingHtml}\n${ayaMarkdown}\n${modelsMarkdown}`,
+        ),
+        extractedAt: new Date().toISOString(),
+      }
+    },
+    COHERE_PRICING,
+  )
   return (rawId) => {
     const rates = doc.rates[rawId]
     if (!rates) return {}

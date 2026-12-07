@@ -271,12 +271,14 @@ describe('moonshotai-cn', () => {
         price: { currency: ['CNY', expect.anything() as unknown] },
         tables: {
           rate: {
-            base: {
-              input_tokens: 20 / 1e6,
-              output_tokens: 100 / 1e6,
-              cache_read_tokens: 2 / 1e6,
-              cache_write_tokens: 20 / 1e6,
-              cache_write_1h_tokens: 40 / 1e6,
+            standard: {
+              base: {
+                input_tokens: 20 / 1e6,
+                output_tokens: 100 / 1e6,
+                cache_read_tokens: 2 / 1e6,
+                cache_write_tokens: 20 / 1e6,
+                cache_write_1h_tokens: 40 / 1e6,
+              },
             },
           },
         },

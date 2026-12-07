@@ -137,6 +137,18 @@ function ScoreLine({
   )
 }
 
+function UnresolvedUpstreams({ n }: { n: number }) {
+  if (!(n > 0)) return null
+  const text = `${n} live models state an upstream whose namespace is a catalogued provider, and the link did not resolve. A count, not part of the score.`
+  return (
+    <li>
+      <span className="cursor-help text-ink-faint" title={text} tabIndex={0}>
+        {n} unresolved {n === 1 ? 'upstream' : 'upstreams'}
+      </span>
+    </li>
+  )
+}
+
 /** The total, one line per activity the provider serves, then the origin-link count. */
 function CompletenessCell({
   id,
@@ -152,13 +164,20 @@ function CompletenessCell({
   )
   if (c.score === null && activities.length === 0) {
     return (
-      <span
-        className="cursor-help"
-        title={models === 0 ? 'No live models' : UNSCORED_NOTE}
-        tabIndex={0}
-      >
-        unscored
-      </span>
+      <>
+        <span
+          className="cursor-help"
+          title={models === 0 ? 'No live models' : UNSCORED_NOTE}
+          tabIndex={0}
+        >
+          unscored
+        </span>
+        {c.unresolvedStatedUpstreams > 0 && (
+          <ul className="m-0 list-none p-0 text-xs">
+            <UnresolvedUpstreams n={c.unresolvedStatedUpstreams} />
+          </ul>
+        )}
+      </>
     )
   }
   return (
@@ -203,6 +222,7 @@ function CompletenessCell({
             </span>
           </li>
         )}
+        <UnresolvedUpstreams n={c.unresolvedStatedUpstreams} />
       </ul>
     </>
   )

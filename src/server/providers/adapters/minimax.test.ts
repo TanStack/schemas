@@ -102,7 +102,9 @@ describe('minimax', () => {
       modalities: { input: ['text', 'image', 'video'], output: ['text'] },
       reasoning: { mode: 'adaptive', mandatory: false },
       pricing: {
-        tables: { rate: { base: { input_tokens: 0.3 / 1e6 } } },
+        tables: {
+          rate: { standard: { base: { input_tokens: 0.3 / 1e6 } } },
+        },
         source: { url: MINIMAX_PRICING_URL },
       },
       factSources: {
@@ -152,8 +154,10 @@ describe('minimax', () => {
     expect(m3?.pricing).toMatchObject({
       tables: {
         rate: {
-          base: { input_tokens: 0.3 / 1e6 },
-          '512000': { input_tokens: 0.6 / 1e6 },
+          standard: {
+            base: { input_tokens: 0.3 / 1e6 },
+            '512000': { input_tokens: 0.6 / 1e6 },
+          },
         },
       },
     })

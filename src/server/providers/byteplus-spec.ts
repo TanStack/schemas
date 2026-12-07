@@ -49,6 +49,10 @@
  * Each spec is built fresh per call so sync-time consumers can never
  * accidentally share (or mutate) module-scoped state across requests.
  */
+import {
+  tts3VoiceAdditions,
+  withSeedAudioGeneration,
+} from './byteplus-audio-spec.ts'
 import { PROVENANCE_MARKER } from './types.ts'
 import type { OpenApiDocument } from './types.ts'
 
@@ -873,9 +877,9 @@ const videoSchemas: Record<string, Schema> = {
   },
 }
 
-/** Ark data-plane document: chat, Seedream image, Seedance video. */
+/** Ark data-plane document: chat, Seedream image, Seedance video, Seed Audio 1.5. */
 export function bytePlusArkSpec(): OpenApiDocument {
-  return {
+  const spec: OpenApiDocument = {
     openapi: '3.1.0',
     info: {
       title: 'BytePlus ModelArk API',
@@ -1038,6 +1042,7 @@ export function bytePlusArkSpec(): OpenApiDocument {
       schemas: { ...chatSchemas, ...imageSchemas, ...videoSchemas },
     },
   }
+  return withSeedAudioGeneration(spec)
 }
 
 // ---------------------------------------------------------------------------
@@ -1330,8 +1335,9 @@ const voiceSchemas: Record<string, Schema> = {
   },
 }
 
-/** Seed Speech document: TTS + flash ASR on the voice host. */
+/** Seed Speech document: TTS 1.0, TTS 3.0, and flash ASR on the voice host. */
 export function bytePlusVoiceSpec(): OpenApiDocument {
+  const tts3 = tts3VoiceAdditions()
   return {
     openapi: '3.1.0',
     info: {
@@ -1418,7 +1424,8 @@ export function bytePlusVoiceSpec(): OpenApiDocument {
           },
         },
       },
+      ...tts3.paths,
     },
-    components: { schemas: voiceSchemas },
+    components: { schemas: { ...voiceSchemas, ...tts3.schemas } },
   }
 }

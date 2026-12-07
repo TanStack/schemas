@@ -87,6 +87,10 @@ export type ServiceStatus = {
      */
     staleProbes?: number
     /**
+     * Present only when a credential method on this provider was verified more than 90 days ago. The method stays served. Does not change status. Update the provider file under src/server/credentials/records/.
+     */
+    staleCredentials?: number
+    /**
      * Present only while polls refuse to clear most of the stored prices of the provider at once. The stored prices stay and may be stale. Does not change status.
      */
     priceClearsRefused?: {
@@ -112,7 +116,7 @@ export type ServiceStatus = {
       priced: number
     }
     /**
-     * The gap-report score over the live models of the provider (src/lib/completeness.ts). Each activity has its own fact set. chat: contextWindow, maxOutput, modalities, priced, cacheRead, capabilities, reasoning, efforts, requestMap, endpoint, replayReasoningContent. image, video and audio: priced (any stored rate card that is not a models.dev price), endpoint, modalities (input) and outputModalities. A row with a null activity is in unclassified and counts as one missing fact (activity). Rows of an activity with no fact set (embeddings, moderation, decision, world, search) are listed with score null and do not change the score. Origin links are not scored: originLinks counts them. Summed per model, each fact counted only where it applies. requestMap applies on chat/completions, completions, and responses routes. replayReasoningContent applies on chat/completions routes whose rows reason. A stated cached-input absence (factSources.cacheRead path not-offered) fills cacheRead. Provider-wide and exact-model source-silent exceptions are excluded. Computed at the models poll (completenessComputedAt), not per request.
+     * The gap-report score over the live models of the provider (src/lib/completeness.ts). Each activity has its own fact set. chat: contextWindow, maxOutput, modalities, priced, cacheRead, capabilities, reasoning, efforts, requestMap, endpoint, replayReasoningContent. image, video and audio: priced (any stored rate card that is not a models.dev price), endpoint, modalities (input) and outputModalities. A row with a null activity is in unclassified and counts as one missing fact (activity). Rows of an activity with no fact set (embeddings, moderation, decision, world, search) are listed with score null and do not change the score. Origin links are not scored: originLinks counts them. unresolvedStatedUpstreams counts live models that state an upstream whose namespace names a catalogued provider and whose link is null. Summed per model, each fact counted only where it applies. requestMap applies on chat/completions, completions, and responses routes. replayReasoningContent applies on chat/completions routes whose rows reason. A stated cached-input absence (factSources.cacheRead path not-offered) fills cacheRead. Provider-wide and exact-model source-silent exceptions are excluded. Computed at the models poll (completenessComputedAt), not per request.
      */
     completeness?: {
       /**
@@ -153,6 +157,10 @@ export type ServiceStatus = {
        * Live models whose sameAs is served: links to the origin row at another provider. A count, not part of score: whether an unlinked model could be linked depends on what the link rules read and the catalog does not serve (stated upstreams that match nothing, the namespace table, the maker declaration). 0 when no score is served.
        */
       originLinks: number
+      /**
+       * Live models that state an upstream whose namespace names a catalogued provider (a provider id, or a name exactly one provider claims) and whose link is null. A namespace nobody claims is not counted. A count, not part of score. Written with the score: 0 on a record from before this field, and the last tally stays when the fact score is withheld because the live models changed. The gap report copies this number.
+       */
+      unresolvedStatedUpstreams: number
     }
     /**
      * Model tallies count live models only: what GET /v1/models lists by default. Deprecated models are in deprecated and nowhere else.
@@ -349,6 +357,10 @@ export type RateCardCountInput = {
   param: RateCardParam
   bound?: RateCardBound
   kind: 'count'
+  /**
+   * Count only objects whose `type` equals this (`video_url`). Other items do not count.
+   */
+  itemType?: string
 }
 
 /**
@@ -385,7 +397,7 @@ export type RateCardEstimateInput =
   | RateCardDimensionsInput
 
 /**
- * The source-published way to estimate a number the caller did not supply. Used only when the input is absent; the result then names the input as estimated, never as a billed price. An input with an estimate has no default.
+ * The source-published way to estimate an input the caller did not supply. Used only when the input is absent; the result then names the input as estimated, never as a billed price. An input with an estimate has no default.
  */
 export type RateCardEstimate = {
   /**
@@ -395,7 +407,7 @@ export type RateCardEstimate = {
     [key: string]: RateCardEstimateInput
   }
   /**
-   * Expression yielding the estimated number; it also reads the card's own bound inputs.
+   * Expression yielding the omitted input: a number, or true or false for a boolean. It also reads the card's own bound inputs.
    */
   value: RateCardExpr
   source: RateCardSourceRef
@@ -409,10 +421,18 @@ export type RateCardEstimatedNumberInput = {
   estimate?: RateCardEstimate
 }
 
+export type RateCardEstimatedBooleanInput = {
+  param: RateCardParam
+  bound?: RateCardBound
+  kind: 'boolean'
+  default?: boolean
+  estimate?: RateCardEstimate
+}
+
 export type RateCardInput =
   | RateCardEstimatedNumberInput
   | RateCardEnumInput
-  | RateCardBooleanInput
+  | RateCardEstimatedBooleanInput
   | RateCardCountInput
   | RateCardDimensionsInput
 
@@ -617,6 +637,223 @@ export type ChatRequestMap = {
   reasoningEffort?: boolean | null
 }
 
+export type CredentialMethod = {
+  /**
+   * api, then cli, then oauth, then browser. The methods array is already in that order. The same kind may repeat.
+   */
+  kind: 'api' | 'cli' | 'oauth' | 'browser'
+  /**
+   * One line on what this method mints.
+   */
+  summary: string
+  /**
+   * A few sentences of markdown. Starts from a person who already owns the account. No click-path. A human-only step is named so the agent stops and hands it back.
+   */
+  runbook: string
+  /**
+   * How the source says a person signs in. null when the source does not say. An empty array is not used.
+   */
+  loginMethods: Array<
+    'email' | 'google' | 'github' | 'apple' | 'microsoft' | 'phone' | 'sso'
+  > | null
+  /**
+   * Gates the source states for this method. Empty means the source names none of card, phone, KYC, waitlist, region, or CAPTCHA. It does not mean the console cannot ask.
+   */
+  gates: Array<{
+    /**
+     * A human-only step the source states. The agent stops and hands it back.
+     */
+    kind: 'card' | 'phone' | 'kyc' | 'waitlist' | 'region' | 'captcha'
+    /**
+     * What the source says about this gate, including the handoff.
+     */
+    detail: string
+  }>
+  /**
+   * The least scope or preset the source names for the catalogued generation endpoints. null when the source names none, or when one value would not cover every catalogued route.
+   */
+  scopes: Array<string> | null
+  /**
+   * The provider page this method was read from.
+   */
+  sourceUrl: string
+  /**
+   * docs: read from the provider documentation on verifiedAt. performed: an agent ran this method on verifiedAt. A docs record is not a performed one.
+   */
+  derivation: 'docs' | 'performed'
+  /**
+   * YYYY-MM-DD. For derivation docs, the day the source was read. For derivation performed, the day an agent ran the flow. A date older than 90 days is still served and counted on GET /v1/status staleCredentials.
+   */
+  verifiedAt: string
+  /**
+   * True when verifiedAt is more than 90 days before the response. The method is still served.
+   */
+  stale: boolean
+}
+
+/**
+ * How an agent obtains this provider's API key. The agent does the obtaining. modelschemas only records the method.
+ */
+export type CredentialRecord = {
+  /**
+   * Provider id. See GET /v1/providers.
+   */
+  provider: string
+  /**
+   * key: the caller sets envVar. none: the provider needs no caller key. delegated: the key belongs to another provider account, named by delegatedTo.
+   */
+  obtains: 'key' | 'none' | 'delegated'
+  /**
+   * Provider id whose account holds the key, when obtains is delegated. Otherwise null.
+   */
+  delegatedTo: string | null
+  /**
+   * Environment variable the caller sets to the minted key. null when obtains is none, or when the source names no variable. Matches providers.auth_env_var when that column is set.
+   */
+  envVar: string | null
+  /**
+   * The shape of the secret the source publishes, such as a prefix. null when the source does not publish one. Never a real key.
+   */
+  keyFormat: string | null
+  /**
+   * Page where a signed-in person mints or views a key. null when the source names none.
+   */
+  consoleUrl: string | null
+  /**
+   * Where a person creates an account. null when the source names no separate signup URL. Runbooks do not perform signup.
+   */
+  signupUrl: string | null
+  /**
+   * What the source says about free credit or a free tier, including that it states no amount. null when the source says nothing about credit.
+   */
+  freeCredit: string | null
+  /**
+   * Shown on every record. Human-only steps are not bypassed.
+   */
+  handoff: 'A gate, a CAPTCHA, or any step the provider reserves for a person is handed back to that person. Nothing in this record describes a way around it. modelschemas never receives or stores the key.'
+  /**
+   * This provider has a credential record.
+   */
+  recorded: true
+  /**
+   * Ordered cheapest and least fragile first: api, cli, oauth, browser.
+   */
+  methods: Array<CredentialMethod>
+  /**
+   * True when any method is stale. Stale methods are still served.
+   */
+  stale: boolean
+  /**
+   * Links for this credential read.
+   */
+  _links: {
+    /**
+     * HAL link.
+     */
+    self: {
+      /**
+       * Path of this read.
+       */
+      href: string
+      /**
+       * HTTP method.
+       */
+      method: 'GET'
+      /**
+       * Response content type.
+       */
+      contentType: string
+      /**
+       * A concrete URL when href is a template.
+       */
+      example?: string
+    }
+    /**
+     * HAL link.
+     */
+    provider: {
+      /**
+       * Path of this read.
+       */
+      href: string
+      /**
+       * HTTP method.
+       */
+      method: 'GET'
+      /**
+       * Response content type.
+       */
+      contentType: string
+      /**
+       * A concrete URL when href is a template.
+       */
+      example?: string
+    }
+  }
+}
+
+export type CredentialUnrecorded = {
+  /**
+   * Provider id.
+   */
+  provider: string
+  /**
+   * This provider has no credential record. The body is this object, not an empty method list.
+   */
+  recorded: false
+  /**
+   * Shown on every response. Human-only steps are not bypassed.
+   */
+  handoff: 'A gate, a CAPTCHA, or any step the provider reserves for a person is handed back to that person. Nothing in this record describes a way around it. modelschemas never receives or stores the key.'
+  /**
+   * Links for this credential read.
+   */
+  _links: {
+    /**
+     * HAL link.
+     */
+    self: {
+      /**
+       * Path of this read.
+       */
+      href: string
+      /**
+       * HTTP method.
+       */
+      method: 'GET'
+      /**
+       * Response content type.
+       */
+      contentType: string
+      /**
+       * A concrete URL when href is a template.
+       */
+      example?: string
+    }
+    /**
+     * HAL link.
+     */
+    provider: {
+      /**
+       * Path of this read.
+       */
+      href: string
+      /**
+       * HTTP method.
+       */
+      method: 'GET'
+      /**
+       * Response content type.
+       */
+      contentType: string
+      /**
+       * A concrete URL when href is a template.
+       */
+      example?: string
+    }
+  }
+}
+
 export type HalLink = {
   /**
    * A path, or an RFC 6570 template when templated is true.
@@ -660,6 +897,7 @@ export type Provider = {
   _links: {
     self: HalLink
     models: HalLink
+    credentials: HalLink
     schemas: HalLink
     openapi?: HalLink
   }
@@ -711,7 +949,7 @@ export type FactSource = {
    */
   verifiedAt?: string
   /**
-   * sameAs only: the id matched after dots were read as hyphens.
+   * sameAs only: the id matched after case-folding or after dots were read as hyphens.
    */
   normalized?: true
   /**
@@ -811,7 +1049,7 @@ export type Model = {
   provider: string
   rawId: string
   /**
-   * The catalog row at another provider that this row is the same model as. It does not change this row's facts. A stated link: the provider's own listing or docs name the upstream; factSources.sameAs records the source, with normalized: true when the id matched only after reading dots as hyphens, and variant when the listing states the id is a variant (OpenRouter's :batch) of the linked one. A row whose provider states no upstream and is not declared a maker can be linked by name: its id, lowercased, with a provider or namespace prefix dropped, Bedrock's version dropped and dots read as hyphens, matched candidate rows (a stated link's chain, or a declared maker's own row) that all lead to one root, and that root is a declared maker's own row; factSources.sameAs then has derivation name-inferred, key and candidates. A stated link always wins, and a stated upstream that matches nothing is never linked by name. null when nothing links.
+   * The catalog row at another provider that this row is the same model as. It does not change this row's facts. A stated link: the provider's own listing or docs name the upstream; factSources.sameAs records the source, with normalized: true when the id matched only after case-folding or reading dots as hyphens, and variant when the listing states the id is a variant (OpenRouter's :batch) of the linked one. A row whose provider states no upstream and is not declared a maker can be linked by name: its id, lowercased, with a provider or namespace prefix dropped, Bedrock's version dropped and dots read as hyphens, matched candidate rows (a stated link's chain, or a declared maker's own row) that all lead to one root, and that root is a declared maker's own row; factSources.sameAs then has derivation name-inferred, key and candidates. A stated link always wins, and a stated upstream that matches nothing is never linked by name. null when nothing links.
    */
   sameAs: {
     provider: string
@@ -841,6 +1079,10 @@ export type Model = {
     | null
   displayName: string | null
   schemaEndpointId: string | null
+  /**
+   * Every route the provider's source states this model runs on: schemaEndpointId first, then any further route (ElevenLabs eleven_v3 also names the text-to-dialogue routes). Empty when schemaEndpointId is null. Each id reads at /v1/schemas/{provider}/{activity}/{endpointId}.
+   */
+  schemaEndpointIds: Array<string>
   contextWindow: number | null
   maxOutput: number | null
   /**
@@ -922,7 +1164,7 @@ export type Model = {
    */
   weightsUrl: string | null
   /**
-   * The maker as the host names it: Groq's owned_by, the Provider column of BytePlus's model list or of its release announcements, Mistral's "A third-party ... model from X" summary, the Authors line of Google's Gemma model card. Never read from an id prefix, never copied from another provider; it can name the host's own company. null with factSources.maker path unstated when the host's page lists the model and names no maker; null with path third-party when the page says another company makes it and does not name that company (firstParty is then false); null with no factSources.maker when the page does not list the model. Telling a host's own models from hosted ones is decidable from this field on Mistral and Gemini only.
+   * The maker as the host names it: Groq's owned_by, the Provider column of BytePlus's model list or of its release announcements, or vendor.displayName on BytePlus's model-square page when those name none, Mistral's "A third-party ... model from X" summary, the Authors line of Google's Gemma model card. Never read from an id prefix, never copied from another provider; it can name the host's own company. null with factSources.maker path unstated when the host's page lists the model and names no maker; null with path third-party when the page says another company makes it and does not name that company (firstParty is then false); null with no factSources.maker when the page does not list the model. Telling a host's own models from hosted ones is decidable from this field on Mistral and Gemini only.
    */
   maker: string | null
   /**
@@ -955,7 +1197,7 @@ export type ExportModel = {
   provider: string
   rawId: string
   /**
-   * The catalog row at another provider that this row is the same model as. It does not change this row's facts. A stated link: the provider's own listing or docs name the upstream; factSources.sameAs records the source, with normalized: true when the id matched only after reading dots as hyphens, and variant when the listing states the id is a variant (OpenRouter's :batch) of the linked one. A row whose provider states no upstream and is not declared a maker can be linked by name: its id, lowercased, with a provider or namespace prefix dropped, Bedrock's version dropped and dots read as hyphens, matched candidate rows (a stated link's chain, or a declared maker's own row) that all lead to one root, and that root is a declared maker's own row; factSources.sameAs then has derivation name-inferred, key and candidates. A stated link always wins, and a stated upstream that matches nothing is never linked by name. null when nothing links.
+   * The catalog row at another provider that this row is the same model as. It does not change this row's facts. A stated link: the provider's own listing or docs name the upstream; factSources.sameAs records the source, with normalized: true when the id matched only after case-folding or reading dots as hyphens, and variant when the listing states the id is a variant (OpenRouter's :batch) of the linked one. A row whose provider states no upstream and is not declared a maker can be linked by name: its id, lowercased, with a provider or namespace prefix dropped, Bedrock's version dropped and dots read as hyphens, matched candidate rows (a stated link's chain, or a declared maker's own row) that all lead to one root, and that root is a declared maker's own row; factSources.sameAs then has derivation name-inferred, key and candidates. A stated link always wins, and a stated upstream that matches nothing is never linked by name. null when nothing links.
    */
   sameAs: {
     provider: string
@@ -985,6 +1227,10 @@ export type ExportModel = {
     | null
   displayName: string | null
   schemaEndpointId: string | null
+  /**
+   * Every route the provider's source states this model runs on: schemaEndpointId first, then any further route (ElevenLabs eleven_v3 also names the text-to-dialogue routes). Empty when schemaEndpointId is null. Each id reads at /v1/schemas/{provider}/{activity}/{endpointId}.
+   */
+  schemaEndpointIds: Array<string>
   contextWindow: number | null
   maxOutput: number | null
   /**
@@ -1066,7 +1312,7 @@ export type ExportModel = {
    */
   weightsUrl: string | null
   /**
-   * The maker as the host names it: Groq's owned_by, the Provider column of BytePlus's model list or of its release announcements, Mistral's "A third-party ... model from X" summary, the Authors line of Google's Gemma model card. Never read from an id prefix, never copied from another provider; it can name the host's own company. null with factSources.maker path unstated when the host's page lists the model and names no maker; null with path third-party when the page says another company makes it and does not name that company (firstParty is then false); null with no factSources.maker when the page does not list the model. Telling a host's own models from hosted ones is decidable from this field on Mistral and Gemini only.
+   * The maker as the host names it: Groq's owned_by, the Provider column of BytePlus's model list or of its release announcements, or vendor.displayName on BytePlus's model-square page when those name none, Mistral's "A third-party ... model from X" summary, the Authors line of Google's Gemma model card. Never read from an id prefix, never copied from another provider; it can name the host's own company. null with factSources.maker path unstated when the host's page lists the model and names no maker; null with path third-party when the page says another company makes it and does not name that company (firstParty is then false); null with no factSources.maker when the page does not list the model. Telling a host's own models from hosted ones is decidable from this field on Mistral and Gemini only.
    */
   maker: string | null
   /**
@@ -1328,6 +1574,38 @@ export type ListProviderModelsResponses = {
 
 export type ListProviderModelsResponse =
   ListProviderModelsResponses[keyof ListProviderModelsResponses]
+
+export type GetProviderCredentialsData = {
+  body?: never
+  path: {
+    /**
+     * Provider slug (see GET /v1/providers).
+     */
+    provider: string
+  }
+  query?: never
+  url: '/v1/providers/{provider}/credentials'
+}
+
+export type GetProviderCredentialsErrors = {
+  /**
+   * Error
+   */
+  404: Error
+}
+
+export type GetProviderCredentialsError =
+  GetProviderCredentialsErrors[keyof GetProviderCredentialsErrors]
+
+export type GetProviderCredentialsResponses = {
+  /**
+   * Credential record, or an explicit unrecorded object.
+   */
+  200: CredentialRecord | CredentialUnrecorded
+}
+
+export type GetProviderCredentialsResponse =
+  GetProviderCredentialsResponses[keyof GetProviderCredentialsResponses]
 
 export type ListModelsData = {
   body?: never

@@ -12,6 +12,8 @@
  * is the output. A deprecations table's Release date column is the model's
  * release day, or the first of a month when the cell names only the month.
  */
+import { z } from 'zod'
+
 import {
   cachedDocs,
   docsReport,
@@ -330,6 +332,12 @@ export interface GeminiDeprecationFacts {
   released: Record<string, string>
 }
 
+const DEPRECATIONS_PAGE = z.object({
+  routes: z.record(z.string(), z.string()),
+  released: z.record(z.string(), z.string()),
+  hash: z.string(),
+})
+
 /**
  * Throws when the fetch fails or the body is not the deprecations page.
  * A real page that names no automatic route returns empty `routes`, and
@@ -341,28 +349,25 @@ export async function geminiAutomaticRoutes(
   kv?: KVNamespace,
   cached: typeof cachedDocs = cachedDocs,
 ): Promise<GeminiDeprecationFacts> {
-  const doc = await cached(kv, GEMINI_DEPRECATIONS_URL, async () => {
-    const markdown = await fetchText(GEMINI_DEPRECATIONS_URL)
-    if (!markdown.includes(DEPRECATIONS_MARK)) {
-      throw new Error(
-        'gemini deprecations: not the Gemini API deprecations page',
-      )
-    }
-    return {
-      routes: Object.fromEntries(parseAutomaticRoutes(markdown)),
-      released: Object.fromEntries(parseGeminiReleaseDates(markdown)),
-      hash: await sha256Text(markdown),
-    }
-  })
-  // A hit cached before the Release date column was stored has no
-  // `released`. The next refresh fills it; until then dates stay empty.
-  return { routes: doc.routes, released: cachedReleaseDates(doc) }
-}
-
-function cachedReleaseDates(doc: {
-  released?: Record<string, string>
-}): Record<string, string> {
-  return doc.released ?? {}
+  const doc = await cached(
+    kv,
+    GEMINI_DEPRECATIONS_URL,
+    async () => {
+      const markdown = await fetchText(GEMINI_DEPRECATIONS_URL)
+      if (!markdown.includes(DEPRECATIONS_MARK)) {
+        throw new Error(
+          'gemini deprecations: not the Gemini API deprecations page',
+        )
+      }
+      return {
+        routes: Object.fromEntries(parseAutomaticRoutes(markdown)),
+        released: Object.fromEntries(parseGeminiReleaseDates(markdown)),
+        hash: await sha256Text(markdown),
+      }
+    },
+    DEPRECATIONS_PAGE,
+  )
+  return { routes: doc.routes, released: doc.released }
 }
 
 /** A `tools` entry key the guide's REST examples use that is no hosted tool. */
@@ -464,43 +469,81 @@ export interface GeminiPublishedBindings {
   docsFailures: DocsFailures
 }
 
+const CHANGELOG_ALIASES = z.object({
+  aliases: z.record(z.string(), z.string()),
+  hash: z.string(),
+})
+
+const GEMMA_CARD = z.object({
+  modalities: z.record(
+    z.string(),
+    z.object({ input: z.array(z.string()), output: z.array(z.string()) }),
+  ),
+  card: z.object({
+    maker: z.string().nullable(),
+    openWeights: z.boolean().nullable(),
+    weightsUrl: z.string().nullable(),
+  }),
+  hash: z.string(),
+})
+
+const GEMMA_GUIDE_TOOLS = z.object({
+  tools: z.record(z.string(), z.array(z.string())),
+  hash: z.string(),
+})
+
 export async function geminiPublishedBindings(
   kv?: KVNamespace,
 ): Promise<GeminiPublishedBindings> {
   const run = docsRun()
   const [changelog, gemma, gemmaGuide] = await Promise.all([
     tryDocs(run, GEMINI_CHANGELOG_URL, (cached) =>
-      cached(kv, GEMINI_CHANGELOG_URL, async () => {
-        const markdown = await fetchText(GEMINI_CHANGELOG_URL)
-        return {
-          aliases: Object.fromEntries(parseChangelogAliases(markdown)),
-          hash: await sha256Text(markdown),
-        }
-      }),
+      cached(
+        kv,
+        GEMINI_CHANGELOG_URL,
+        async () => {
+          const markdown = await fetchText(GEMINI_CHANGELOG_URL)
+          return {
+            aliases: Object.fromEntries(parseChangelogAliases(markdown)),
+            hash: await sha256Text(markdown),
+          }
+        },
+        CHANGELOG_ALIASES,
+      ),
     ),
     tryDocs(run, GEMMA_MODEL_CARD_URL, (cached) =>
-      cached(kv, GEMMA_MODEL_CARD_URL, async () => {
-        const markdown = await fetchText(GEMMA_MODEL_CARD_URL)
-        if (!markdown.includes('Gemma 4')) {
-          throw new Error('gemma model card: not the Gemma 4 card')
-        }
-        return {
-          modalities: Object.fromEntries(
-            parseGemmaModalities(htmlTables(markdown)),
-          ),
-          card: parseGemmaCardFacts(markdown),
-          hash: await sha256Text(markdown),
-        }
-      }),
+      cached(
+        kv,
+        GEMMA_MODEL_CARD_URL,
+        async () => {
+          const markdown = await fetchText(GEMMA_MODEL_CARD_URL)
+          if (!markdown.includes('Gemma 4')) {
+            throw new Error('gemma model card: not the Gemma 4 card')
+          }
+          return {
+            modalities: Object.fromEntries(
+              parseGemmaModalities(htmlTables(markdown)),
+            ),
+            card: parseGemmaCardFacts(markdown),
+            hash: await sha256Text(markdown),
+          }
+        },
+        GEMMA_CARD,
+      ),
     ),
     tryDocs(run, GEMMA_GEMINI_API_GUIDE_URL, (cached) =>
-      cached(kv, GEMMA_GEMINI_API_GUIDE_URL, async () => {
-        const html = await fetchText(GEMMA_GEMINI_API_GUIDE_URL)
-        return {
-          tools: Object.fromEntries(parseGemmaGuideTools(html)),
-          hash: await sha256Text(html),
-        }
-      }),
+      cached(
+        kv,
+        GEMMA_GEMINI_API_GUIDE_URL,
+        async () => {
+          const html = await fetchText(GEMMA_GEMINI_API_GUIDE_URL)
+          return {
+            tools: Object.fromEntries(parseGemmaGuideTools(html)),
+            hash: await sha256Text(html),
+          }
+        },
+        GEMMA_GUIDE_TOOLS,
+      ),
     ),
   ])
   return {

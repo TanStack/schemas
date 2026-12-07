@@ -7,6 +7,8 @@
  * Prices on the pricing page are yuan per 1M tokens, stored as CNY cards.
  * `GET /v1/models` needs a CN key, which is region-bound.
  */
+import { z } from 'zod'
+
 import {
   applyReplay,
   KIMI_CN_THINKING_URL,
@@ -19,6 +21,7 @@ import { classifyOpenAiCompat } from '../openai-compat.ts'
 import { parseKimiDocTables } from '../kimi-doc-tables.ts'
 import type { KimiDocTable } from '../kimi-doc-tables.ts'
 import { cachedDocs } from '../model-facts.ts'
+import { MODEL_FACT_SOURCES, MODEL_INFO } from '../model-info-shape.ts'
 import { compatGenerationEndpointId } from '../model-meta.ts'
 import { REASONING_SOURCE_SILENT } from '../reasoning-config.ts'
 import {
@@ -268,6 +271,16 @@ export type MoonshotChatFacts = Pick<
   'activity' | 'reasoning' | 'capabilities' | 'modalities'
 > & { factSources: ModelFactSources }
 
+export const MOONSHOT_CHAT_FACTS = z.record(
+  z.string(),
+  MODEL_INFO.pick({
+    activity: true,
+    reasoning: true,
+    capabilities: true,
+    modalities: true,
+  }).extend({ factSources: MODEL_FACT_SOURCES }),
+)
+
 /**
  * A `thinking` description that says the model cannot stop thinking, in the
  * international and the China spec's words.
@@ -402,10 +415,15 @@ async function listModels(
   const pricingHash = await sha256Text(JSON.stringify(tables))
   const prices = parseMoonshotCnPricing(tables)
   const extractedAt = new Date().toISOString()
-  const chat = await cachedDocs(kv, MOONSHOT_CN_OPENAPI_URL, async () => {
-    const { spec, hash } = await fetchCnSpec()
-    return moonshotCnChatFacts(spec, hash)
-  })
+  const chat = await cachedDocs(
+    kv,
+    MOONSHOT_CN_OPENAPI_URL,
+    async () => {
+      const { spec, hash } = await fetchCnSpec()
+      return moonshotCnChatFacts(spec, hash)
+    },
+    MOONSHOT_CHAT_FACTS,
+  )
   const replay = await loadReplayDoc(KIMI_CN_THINKING_URL, kv)
   const replayIds = new Set(parseKimiReplay(replay.text))
   const models = parseMoonshotCnModels(tables).map((model): ModelInfo => {

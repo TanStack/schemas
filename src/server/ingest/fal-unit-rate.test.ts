@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { verifyExamples } from '@modelschemas/rate-card'
+import { priceDetailed, verifyExamples } from '@modelschemas/rate-card'
 import type { RateCard } from '@modelschemas/rate-card'
 
 import {
@@ -89,6 +89,20 @@ describe('parseFalUnitRate', () => {
     expect(parseFalUnitRate('- **Price**: $0.02 per widgets')).toBeNull()
     expect(parseFalUnitRate('- **Price**: $0.02 per ')).toBeNull()
   })
+
+  it('refuses a rate with a multiplier clause, but not a size (#764)', () => {
+    expect(
+      parseFalUnitRate(
+        'Your request will cost $0.0003 per output second. Thinking-enabled requests run at 2×.',
+      ),
+    ).toBeNull()
+    expect(
+      parseFalUnitRate('$0.01 per image. HD requests are billed at 1.5x.'),
+    ).toBeNull()
+    expect(
+      parseFalUnitRate('- **Price**: $0.05 per images\n\nOutput is 1920x1080.'),
+    ).toMatchObject({ amount: 0.05, param: 'images' })
+  })
 })
 
 describe('compileFalUnitCard', () => {
@@ -123,6 +137,60 @@ describe('compileFalUnitCard', () => {
     expect(
       compile('- **Price**: $0.04 per images', ['prompt'])?.inputs.images,
     ).toMatchObject({ bound: 'usage' })
+  })
+
+  it('estimates generated seconds from request duration, including its default (#763)', () => {
+    const section =
+      'Your request will cost **$0.0002** per second of generated audio. For **$1** you can generate 5,000 seconds (approximately 83.33 minutes) of music from lyrics.'
+    const card = compileFalUnitCard(
+      section,
+      new Set(['prompt', 'duration']),
+      SOURCE,
+      new Map([['duration', 60]]),
+    )
+    expect(card?.inputs.seconds).toMatchObject({
+      param: 'seconds',
+      bound: 'usage',
+      kind: 'number',
+      estimate: {
+        inputs: {
+          duration: {
+            param: 'duration',
+            kind: 'number',
+            bound: 'request',
+            default: 60,
+          },
+        },
+        value: { var: 'duration' },
+        source: { url: SOURCE.url, hash: SOURCE.hash },
+      },
+    })
+    expect(card && verifyExamples(card).every((result) => result.ok)).toBe(true)
+    if (!card) return
+    expect(priceDetailed(card, {}, {})).toMatchObject({
+      amount: 0.012,
+      estimated: ['seconds'],
+      defaulted: ['duration'],
+    })
+    expect(priceDetailed(card, { duration: 10 }, {})).toMatchObject({
+      amount: 0.002,
+      estimated: ['seconds'],
+      defaulted: [],
+    })
+    expect(priceDetailed(card, {}, { seconds: 5 })).toMatchObject({
+      amount: 0.001,
+      estimated: [],
+    })
+  })
+
+  it('leaves a per-second rate the request duration does not describe as usage', () => {
+    const card = compile('it will cost **$0.045/sec** of gpu time.', [
+      'duration',
+    ])
+    expect(card?.inputs.seconds).toMatchObject({ bound: 'usage' })
+    expect(
+      card?.inputs.seconds?.kind === 'number' && card.inputs.seconds.estimate,
+    ).toBeUndefined()
   })
 
   it('returns null for stubs and multi-rate tables', () => {

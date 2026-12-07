@@ -1,5 +1,13 @@
 /** Native sitemap discovery supplements incomplete per-category reference tables. */
-import { cachedDocs, docsRun, mapConcurrent, tryDocs } from './model-facts.ts'
+import { z } from 'zod'
+
+import {
+  DOCS_TEXT,
+  cachedDocs,
+  docsRun,
+  mapConcurrent,
+  tryDocs,
+} from './model-facts.ts'
 import type { DocsRun } from './model-facts.ts'
 import {
   fetchNvidiaText,
@@ -10,6 +18,7 @@ import type { NvidiaIndexRow } from './nvidia-openapi.ts'
 import type { DocsFailures } from './types.ts'
 
 export const NVIDIA_SITEMAP_URL = 'https://docs.api.nvidia.com/sitemap.xml'
+export const NVIDIA_INFER_URLS = z.array(z.string())
 export function parseNvidiaInferSitemap(xml: string): string[] {
   if (!/<urlset(?:\s|>)/.test(xml) || !/<\/urlset>/.test(xml))
     throw new Error('nvidia: sitemap has no urlset')
@@ -45,6 +54,8 @@ export function nvidiaSitemapCandidates(
     ).endsWith(key(model)),
   )
 }
+const NVIDIA_STATED_MODEL_IDS = z.array(z.string())
+
 export async function discoverNvidiaSitemap(
   rawIds: string[],
   kv?: KVNamespace,
@@ -59,8 +70,12 @@ export async function discoverNvidiaSitemap(
   if (!rawIds.length)
     return { rows, failures: run, unavailable: [...unavailable] }
   const urls = await tryDocs(run, NVIDIA_SITEMAP_URL, (cached) =>
-    cached(kv, NVIDIA_SITEMAP_URL, async () =>
-      parseNvidiaInferSitemap(await fetchNvidiaText(NVIDIA_SITEMAP_URL)),
+    cached(
+      kv,
+      NVIDIA_SITEMAP_URL,
+      async () =>
+        parseNvidiaInferSitemap(await fetchNvidiaText(NVIDIA_SITEMAP_URL)),
+      NVIDIA_INFER_URLS,
     ),
   )
   if (urls === null) return { rows, failures: run, unavailable: rawIds }
@@ -78,8 +93,11 @@ export async function discoverNvidiaSitemap(
           kv,
           'nvidia-sitemap-binding:' + page,
           async () => {
-            const markdown = await cachedDocs(kv, page, () =>
-              fetchNvidiaText(page),
+            const markdown = await cachedDocs(
+              kv,
+              page,
+              () => fetchNvidiaText(page),
+              DOCS_TEXT,
             )
             const infer = parseNvidiaInfer(markdown)
             if (!infer)
@@ -95,6 +113,7 @@ export async function discoverNvidiaSitemap(
             // The binding cache stores only source-owned IDs, never URL-derived IDs.
             return nativeIds
           },
+          NVIDIA_STATED_MODEL_IDS,
         )
         if (
           !Array.isArray(stated) ||

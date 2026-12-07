@@ -164,10 +164,12 @@ describe('cloudflare-workers-ai listing', () => {
     expect(glm?.pricing).toMatchObject({
       tables: {
         rate: {
-          base: {
-            input_tokens: 1.4 / 1_000_000,
-            output_tokens: 4.4 / 1_000_000,
-            cache_read_tokens: 0.26 / 1_000_000,
+          standard: {
+            base: {
+              input_tokens: 1.4 / 1_000_000,
+              output_tokens: 4.4 / 1_000_000,
+              cache_read_tokens: 0.26 / 1_000_000,
+            },
           },
         },
       },

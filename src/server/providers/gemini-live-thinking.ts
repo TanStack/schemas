@@ -1,3 +1,7 @@
+import { z } from 'zod'
+
+import { modelReasoningSchema } from '#/server/api-schemas.ts'
+
 import { cachedDocs, markdocTables, markdownTableRows } from './model-facts.ts'
 import { fetchText, sha256Text } from './types.ts'
 import type { ModelReasoning } from './types.ts'
@@ -41,6 +45,12 @@ export function parseGeminiNativeAudioThinking(markdown: string): {
   return { rawId, reasoning: { mode: 'budget', mandatory: null } }
 }
 
+const NATIVE_AUDIO_THINKING = z.object({
+  rawId: z.string(),
+  reasoning: modelReasoningSchema,
+  hash: z.string(),
+})
+
 export async function geminiNativeAudioThinking(
   rawIds: ReadonlyArray<string>,
   kv?: KVNamespace,
@@ -48,13 +58,18 @@ export async function geminiNativeAudioThinking(
 ) {
   // Names select which own guide to check; only its literal model ID binds facts.
   if (!rawIds.some((id) => id.includes('native-audio'))) return null
-  return cached(kv, GEMINI_LIVE_GUIDE_URL, async () => {
-    const markdown = await fetchText(GEMINI_LIVE_GUIDE_URL, {
-      signal: AbortSignal.timeout(20_000),
-    })
-    return {
-      ...parseGeminiNativeAudioThinking(markdown),
-      hash: await sha256Text(markdown),
-    }
-  })
+  return cached(
+    kv,
+    GEMINI_LIVE_GUIDE_URL,
+    async () => {
+      const markdown = await fetchText(GEMINI_LIVE_GUIDE_URL, {
+        signal: AbortSignal.timeout(20_000),
+      })
+      return {
+        ...parseGeminiNativeAudioThinking(markdown),
+        hash: await sha256Text(markdown),
+      }
+    },
+    NATIVE_AUDIO_THINKING,
+  )
 }

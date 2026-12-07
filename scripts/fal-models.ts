@@ -54,6 +54,11 @@ export async function falModels(
 
 /** Top-level input fields of the endpoint's POST body, as the bound schema has them. */
 export async function requestPropertiesOf(rawId: string): Promise<Set<string>> {
+  return requestSchemaPropertyNames(await requestSchemaOf(rawId))
+}
+
+/** The endpoint's POST body schema, its spec's components under `$defs`. */
+export async function requestSchemaOf(rawId: string): Promise<unknown> {
   const params = new URLSearchParams({
     endpoint_id: rawId,
     expand: 'openapi-3.0',
@@ -69,5 +74,5 @@ export async function requestPropertiesOf(rawId: string): Promise<Set<string>> {
   )?.content?.['application/json']?.schema
   const ref = (schema as { $ref?: string } | undefined)?.$ref
   if (ref) schema = spec?.components?.schemas?.[ref.split('/').pop() ?? '']
-  return requestSchemaPropertyNames(schema)
+  return { ...(schema as object), $defs: spec?.components?.schemas }
 }

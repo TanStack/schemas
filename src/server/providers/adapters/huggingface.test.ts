@@ -262,7 +262,9 @@ describe('huggingface listing', () => {
       pricing: {
         tables: {
           rate: {
-            base: { input_tokens: 0.07 / 1e6, output_tokens: 0.2 / 1e6 },
+            standard: {
+              base: { input_tokens: 0.07 / 1e6, output_tokens: 0.2 / 1e6 },
+            },
           },
         },
         source: { url: HUGGINGFACE_MODELS_URL },
@@ -305,7 +307,9 @@ describe('huggingface listing', () => {
       pricing: {
         tables: {
           rate: {
-            base: { input_tokens: 0.07 / 1e6, output_tokens: 0.2 / 1e6 },
+            standard: {
+              base: { input_tokens: 0.07 / 1e6, output_tokens: 0.2 / 1e6 },
+            },
           },
         },
       },
@@ -330,14 +334,18 @@ describe('huggingface listing', () => {
     expect(byId['agree/float-noise']?.pricing).toMatchObject({
       tables: {
         rate: {
-          base: { input_tokens: 0.06 / 1e6, output_tokens: 2.501 / 1e6 },
+          standard: {
+            base: { input_tokens: 0.06 / 1e6, output_tokens: 2.501 / 1e6 },
+          },
         },
       },
     })
     expect(byId['single/float-noise']?.pricing).toMatchObject({
       tables: {
         rate: {
-          base: { input_tokens: 0.03 / 1e6, output_tokens: 0.12 / 1e6 },
+          standard: {
+            base: { input_tokens: 0.03 / 1e6, output_tokens: 0.12 / 1e6 },
+          },
         },
       },
     })
@@ -410,7 +418,9 @@ describe('huggingface listing', () => {
     expect(byId['route/tie-price']?.pricing).toMatchObject({
       tables: {
         rate: {
-          base: { input_tokens: 0.2 / 1e6, output_tokens: 0.4 / 1e6 },
+          standard: {
+            base: { input_tokens: 0.2 / 1e6, output_tokens: 0.4 / 1e6 },
+          },
         },
       },
     })
@@ -423,7 +433,11 @@ describe('huggingface listing', () => {
     })
     expect(byId['route/fast-not-cheap']?.pricing).toMatchObject({
       tables: {
-        rate: { base: { input_tokens: 0.9 / 1e6, output_tokens: 2 / 1e6 } },
+        rate: {
+          standard: {
+            base: { input_tokens: 0.9 / 1e6, output_tokens: 2 / 1e6 },
+          },
+        },
       },
     })
     expect(byId['route/fast-no-context']).toMatchObject({

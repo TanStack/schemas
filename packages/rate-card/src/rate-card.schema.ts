@@ -119,7 +119,14 @@ const booleanInputSchema = z
   .meta({ id: 'RateCardBooleanInput' })
 
 const countInputSchema = z
-  .object({ ...inputBase, kind: z.literal('count') })
+  .object({
+    ...inputBase,
+    kind: z.literal('count'),
+    itemType: z.string().min(1).optional().meta({
+      description:
+        'Count only objects whose `type` equals this (`video_url`). Other items do not count.',
+    }),
+  })
   .meta({
     id: 'RateCardCountInput',
     description: 'Length of a list param (`image_urls`), 0 when absent.',
@@ -179,29 +186,34 @@ const estimateSchema = z
     }),
     value: exprSchema.meta({
       description:
-        "Expression yielding the estimated number; it also reads the card's own bound inputs.",
+        "Expression yielding the omitted input: a number, or true or false for a boolean. It also reads the card's own bound inputs.",
     }),
     source: sourceRefSchema,
   })
   .meta({
     id: 'RateCardEstimate',
     description:
-      'The source-published way to estimate a number the caller did not supply. Used only when the input is absent; the result then names the input as estimated, never as a billed price. An input with an estimate has no default.',
+      'The source-published way to estimate an input the caller did not supply. Used only when the input is absent; the result then names the input as estimated, never as a billed price. An input with an estimate has no default.',
   })
 
 const estimatedNumberInputSchema = numberInputSchema
   .extend({ estimate: estimateSchema.optional() })
   .meta({ id: 'RateCardEstimatedNumberInput' })
 
+const estimatedBooleanInputSchema = booleanInputSchema
+  .extend({ estimate: estimateSchema.optional() })
+  .meta({ id: 'RateCardEstimatedBooleanInput' })
+
 /**
  * Kinds every input shares. `estimate` is the one extension, and only on a
- * top-level number input, so an estimate's own inputs cannot nest another.
+ * top-level number or boolean input, so an estimate's own inputs cannot
+ * nest another.
  */
 const inputSchema = z
   .discriminatedUnion('kind', [
     estimatedNumberInputSchema,
     enumInputSchema,
-    booleanInputSchema,
+    estimatedBooleanInputSchema,
     countInputSchema,
     dimensionsInputSchema,
   ])
@@ -265,7 +277,12 @@ export const rateCardSchema = z
       .record(z.string(), inputSchema)
       .superRefine((inputs, ctx) => {
         for (const [name, input] of Object.entries(inputs)) {
-          if (input.kind !== 'number' || !input.estimate) continue
+          if (
+            (input.kind !== 'number' && input.kind !== 'boolean') ||
+            !input.estimate
+          ) {
+            continue
+          }
           if (input.default !== undefined) {
             ctx.addIssue({
               code: 'custom',

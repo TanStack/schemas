@@ -61,7 +61,9 @@ describe('command model pages', () => {
     `)
     const parsed = parseCohereModelPage(html, SOURCE)
     expect(parsed?.facts.pricing?.tables).toEqual({
-      rate: { base: { input_tokens: 2.5e-6, output_tokens: 1e-5 } },
+      rate: {
+        standard: { base: { input_tokens: 2.5e-6, output_tokens: 1e-5 } },
+      },
     })
     expect(parsed?.facts.knowledgeCutoff).toBe('2024-06-01')
   })

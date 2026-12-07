@@ -1,3 +1,4 @@
+import { takeIngestEvents } from '#/server/ingest/ingest-signals.ts'
 import { requestUrl } from '#/lib/text.ts'
 import { afterEach, expect, it } from 'vitest'
 import docs from './fixtures/nvidia-native-reasoning-discovery.json'
@@ -200,8 +201,6 @@ it('validates singleton cache bindings on every cache hit', async () => {
   for (const value of [
     [id, 'wrong/model'],
     [id, id],
-    { 0: id },
-    [null],
     ['other/model'],
   ] as const) {
     serve()
@@ -214,6 +213,28 @@ it('validates singleton cache bindings on every cache hit', async () => {
     expect(result.rows).toEqual([])
     expect(result.failures.failed).toBe(1)
     expect(result.unavailable).toEqual([id])
+  }
+})
+it('reloads a cache binding that is not a list of ids, and reports it', async () => {
+  const id = 'google/gemma-4-31b-it'
+  for (const value of [{ 0: id }, [null]] as const) {
+    serve()
+    const kv = {
+      get: async (key: string) =>
+        key.includes('nvidia-sitemap-binding:') ? JSON.stringify(value) : null,
+      put: async () => {},
+    } as unknown as KVNamespace
+    takeIngestEvents()
+    const result = await discoverNvidiaSitemap([id], kv)
+    expect(result.failures.failed).toBe(0)
+    expect(result.unavailable).toEqual([])
+    expect(
+      takeIngestEvents().filter(
+        (event) =>
+          event.event === 'ingest_failed' &&
+          event.properties.providerId === 'docs-cache',
+      ),
+    ).toHaveLength(1)
   }
 })
 for (const malformed of [true, false])

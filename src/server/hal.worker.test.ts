@@ -21,6 +21,7 @@ import {
 } from './schemas-api.ts'
 import { getServiceStatus } from './status.ts'
 import { assembleProviderOpenApi } from './provider-openapi.ts'
+import { getProviderCredentials } from './credentials/serve.ts'
 import { estimateCost } from './estimate.ts'
 import type { EstimateRequestBody } from './estimate.ts'
 import { validatePayload } from './validate.ts'
@@ -123,7 +124,13 @@ async function resolve(target: string | Record<string, unknown>) {
         ).toBeGreaterThan(0)
         return
       }
-      const [provider] = rest
+      const [provider, child] = rest
+      if (child === 'credentials') {
+        const result = await getProviderCredentials(db, provider ?? '')
+        expect(result.ok).toBe(true)
+        if (result.ok) expect(result.body.provider).toBe(provider)
+        return
+      }
       expect(await getProviderCatalog(db, provider ?? '')).not.toBeNull()
       return
     }

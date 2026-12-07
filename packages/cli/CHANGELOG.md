@@ -1,5 +1,30 @@
 # modelschemas
 
+## 0.2.5
+
+### Patch Changes
+
+- Updated dependencies [751d289]
+- Updated dependencies [be10dfc]
+- Updated dependencies [254279b]
+- Updated dependencies [af32bd8]
+- Updated dependencies [b950d9d]
+- Updated dependencies [16ddb12]
+- Updated dependencies [48fd4eb]
+- Updated dependencies [69375ee]
+- Updated dependencies [044efb3]
+- Updated dependencies [d92f37c]
+- Updated dependencies [0b49e0a]
+- Updated dependencies [a1a8a23]
+- Updated dependencies [c9a50a4]
+- Updated dependencies [b0869a7]
+- Updated dependencies [4a0301c]
+- Updated dependencies [13ddb28]
+- Updated dependencies [3f2e6ad]
+- Updated dependencies [80d7daf]
+  - @modelschemas/client@0.2.5
+  - @modelschemas/codegen@0.2.5
+
 ## 0.2.4
 
 ### Patch Changes

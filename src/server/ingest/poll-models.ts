@@ -197,6 +197,11 @@ function storedRange(info: ModelInfo) {
   return info.pricing ? null : (info.pricingRange ?? null)
 }
 
+/** An empty list is no statement: stored as null. */
+function otherRoutes(ids: Array<string> | null | undefined) {
+  return ids && ids.length > 0 ? ids : null
+}
+
 /** The fields whose changes constitute a `model.updated` event. */
 function comparable(
   providerId: string,
@@ -219,6 +224,7 @@ function comparable(
     aliasOf: info.aliasOf ?? null,
     aliasOfSource: sourcePath(info.factSources, 'aliasOf'),
     schemaEndpointId: info.schemaEndpointId ?? null,
+    otherSchemaEndpointIds: otherRoutes(info.otherSchemaEndpointIds),
     deprecated: info.deprecated ?? false,
     releasedAt: info.releasedAt ?? null,
     knowledgeCutoff: info.knowledgeCutoff ?? null,
@@ -1006,6 +1012,7 @@ export async function pollProviderModels(
         aliasOf: info.aliasOf ?? null,
         factSources: info.factSources ?? null,
         schemaEndpointId: info.schemaEndpointId ?? null,
+        otherSchemaEndpointIds: otherRoutes(info.otherSchemaEndpointIds),
         releasedAt: info.releasedAt ?? null,
         knowledgeCutoff: info.knowledgeCutoff ?? null,
         openWeights: info.openWeights ?? null,
@@ -1047,6 +1054,7 @@ export async function pollProviderModels(
       aliasOf: existing.aliasOf,
       aliasOfSource: sourcePath(existing.factSources, 'aliasOf'),
       schemaEndpointId: existing.schemaEndpointId,
+      otherSchemaEndpointIds: otherRoutes(existing.otherSchemaEndpointIds),
       deprecated: existing.deprecatedAt !== null,
       releasedAt: existing.releasedAt,
       knowledgeCutoff: existing.knowledgeCutoff,
@@ -1147,6 +1155,7 @@ export async function pollProviderModels(
         aliasOf: info.aliasOf ?? null,
         factSources: info.factSources ?? null,
         schemaEndpointId: info.schemaEndpointId ?? null,
+        otherSchemaEndpointIds: otherRoutes(info.otherSchemaEndpointIds),
         releasedAt: info.releasedAt ?? null,
         knowledgeCutoff: info.knowledgeCutoff ?? null,
         openWeights: info.openWeights ?? null,

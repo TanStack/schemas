@@ -94,10 +94,12 @@ describe('Meta native docs', () => {
     expect(wonder?.pricing).toMatchObject({
       tables: {
         rate: {
-          base: {
-            input_tokens: 4 / 1e6,
-            output_tokens: 20 / 1e6,
-            cache_read_tokens: 0.2 / 1e6,
+          standard: {
+            base: {
+              input_tokens: 4 / 1e6,
+              output_tokens: 20 / 1e6,
+              cache_read_tokens: 0.2 / 1e6,
+            },
           },
         },
       },
@@ -105,10 +107,12 @@ describe('Meta native docs', () => {
     expect(spark?.pricing).toMatchObject({
       tables: {
         rate: {
-          base: {
-            input_tokens: 1.25 / 1e6,
-            output_tokens: 4.25 / 1e6,
-            cache_read_tokens: 0.15 / 1e6,
+          standard: {
+            base: {
+              input_tokens: 1.25 / 1e6,
+              output_tokens: 4.25 / 1e6,
+              cache_read_tokens: 0.15 / 1e6,
+            },
           },
         },
       },
@@ -116,10 +120,12 @@ describe('Meta native docs', () => {
     expect(contributor?.pricing).toMatchObject({
       tables: {
         rate: {
-          base: {
-            input_tokens: 0.1 / 1e6,
-            output_tokens: 0.2 / 1e6,
-            cache_read_tokens: 0.002 / 1e6,
+          standard: {
+            base: {
+              input_tokens: 0.1 / 1e6,
+              output_tokens: 0.2 / 1e6,
+              cache_read_tokens: 0.002 / 1e6,
+            },
           },
         },
       },
@@ -138,16 +144,24 @@ describe('Meta native docs', () => {
     ])
     expect(
       models.find((m) => m.rawId === 'muse-image-1.0')?.pricing,
-    ).toMatchObject({ tables: { rate: { base: { generated_images: 0.01 } } } })
+    ).toMatchObject({
+      tables: {
+        rate: { standard: { base: { generated_images: 0.01 } } },
+      },
+    })
     expect(
       models.find((m) => m.rawId === 'muse-voice-transcribe-1.0')?.pricing,
     ).toMatchObject({
-      tables: { rate: { base: { audio_seconds: 0.18 / 3600 } } },
+      tables: {
+        rate: { standard: { base: { audio_seconds: 0.18 / 3600 } } },
+      },
     })
     expect(models.find((m) => m.rawId === 'sam-3.1')?.pricing).toMatchObject({
       tables: {
         rate: {
-          base: { segmented_images: 2.5 / 1000, video_frames: 0.2 / 1000 },
+          standard: {
+            base: { segmented_images: 2.5 / 1000, video_frames: 0.2 / 1000 },
+          },
         },
       },
     })
@@ -456,10 +470,12 @@ describe('Meta native docs', () => {
     expect(cards.get('muse-wonder-1.0')).toMatchObject({
       tables: {
         rate: {
-          base: {
-            input_tokens: 4 / 1e6,
-            output_tokens: 20 / 1e6,
-            cache_read_tokens: 0.2 / 1e6,
+          standard: {
+            base: {
+              input_tokens: 4 / 1e6,
+              output_tokens: 20 / 1e6,
+              cache_read_tokens: 0.2 / 1e6,
+            },
           },
         },
       },
@@ -467,10 +483,12 @@ describe('Meta native docs', () => {
     expect(cards.get('muse-spark-1.3')).toMatchObject({
       tables: {
         rate: {
-          base: {
-            input_tokens: 1.25 / 1e6,
-            output_tokens: 4.25 / 1e6,
-            cache_read_tokens: 0.15 / 1e6,
+          standard: {
+            base: {
+              input_tokens: 1.25 / 1e6,
+              output_tokens: 4.25 / 1e6,
+              cache_read_tokens: 0.15 / 1e6,
+            },
           },
         },
       },
@@ -478,10 +496,12 @@ describe('Meta native docs', () => {
     expect(cards.get('muse-spark-1.3-contributor')).toMatchObject({
       tables: {
         rate: {
-          base: {
-            input_tokens: 0.1 / 1e6,
-            output_tokens: 0.2 / 1e6,
-            cache_read_tokens: 0.002 / 1e6,
+          standard: {
+            base: {
+              input_tokens: 0.1 / 1e6,
+              output_tokens: 0.2 / 1e6,
+              cache_read_tokens: 0.002 / 1e6,
+            },
           },
         },
       },
@@ -521,15 +541,17 @@ describe('Meta native docs', () => {
     expect(card).toMatchObject({
       tables: {
         rate: {
-          base: {
-            cache_read_tokens: 0.004 / 1e6,
-            input_tokens: 0.1 / 1e6,
-            output_tokens: 0.5 / 1e6,
-          },
-          '200000': {
-            cache_read_tokens: 0.012 / 1e6,
-            input_tokens: 0.3 / 1e6,
-            output_tokens: 1.5 / 1e6,
+          standard: {
+            base: {
+              cache_read_tokens: 0.004 / 1e6,
+              input_tokens: 0.1 / 1e6,
+              output_tokens: 0.5 / 1e6,
+            },
+            '200000': {
+              cache_read_tokens: 0.012 / 1e6,
+              input_tokens: 0.3 / 1e6,
+              output_tokens: 1.5 / 1e6,
+            },
           },
         },
       },

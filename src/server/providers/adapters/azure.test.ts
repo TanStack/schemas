@@ -176,7 +176,11 @@ describe('azure', () => {
         reasoningEffort: true,
       },
       pricing: {
-        tables: { rate: { base: { input_tokens: 2e-6, output_tokens: 8e-6 } } },
+        tables: {
+          rate: {
+            standard: { base: { input_tokens: 2e-6, output_tokens: 8e-6 } },
+          },
+        },
       },
     })
     expect(o3?.factSources?.pricing?.sourceUrl).toBe(AZURE_PRICES_URL)
@@ -204,7 +208,9 @@ describe('azure', () => {
       expect(models[0]).toMatchObject({
         pricing: {
           tables: {
-            rate: { base: { input_tokens: 2e-6, output_tokens: 8e-6 } },
+            rate: {
+              standard: { base: { input_tokens: 2e-6, output_tokens: 8e-6 } },
+            },
           },
         },
       })

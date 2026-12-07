@@ -1,3 +1,5 @@
+import { z } from 'zod'
+
 import { cachedDocs, markdownTableRows } from './model-facts.ts'
 import { fetchText, sha256Text } from './types.ts'
 import type { Fetcher } from './us-egress.ts'
@@ -34,6 +36,12 @@ export function openaiRealtimeSelects(rawId: string): boolean {
   return rawId.includes('realtime')
 }
 
+const REALTIME_EFFORTS = z.object({
+  rawId: z.string(),
+  efforts: z.array(z.string()),
+  hash: z.string(),
+})
+
 export async function openaiRealtimeEfforts(
   rawIds: ReadonlyArray<string>,
   kv?: KVNamespace,
@@ -42,15 +50,20 @@ export async function openaiRealtimeEfforts(
 ) {
   // Model names select an own guide; its literal model ID alone binds the result.
   if (!rawIds.some(openaiRealtimeSelects)) return null
-  return cached(kv, OPENAI_REALTIME_EFFORT_URL, async () => {
-    const markdown = await fetchText(
-      OPENAI_REALTIME_EFFORT_URL,
-      { signal: AbortSignal.timeout(20_000) },
-      fetcher,
-    )
-    return {
-      ...parseOpenAiRealtimeEfforts(markdown),
-      hash: await sha256Text(markdown),
-    }
-  })
+  return cached(
+    kv,
+    OPENAI_REALTIME_EFFORT_URL,
+    async () => {
+      const markdown = await fetchText(
+        OPENAI_REALTIME_EFFORT_URL,
+        { signal: AbortSignal.timeout(20_000) },
+        fetcher,
+      )
+      return {
+        ...parseOpenAiRealtimeEfforts(markdown),
+        hash: await sha256Text(markdown),
+      }
+    },
+    REALTIME_EFFORTS,
+  )
 }

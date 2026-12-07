@@ -13,6 +13,7 @@ import type {
   RateCard,
   RateCardEstimate,
   RateCardExample,
+  RateCardInput,
   Table,
 } from './card.ts'
 
@@ -283,8 +284,14 @@ export function bindInputs(
         if (raw === undefined) {
           vars[name] = 0
           defaulted.push(input.param)
-        } else if (Array.isArray(raw)) vars[name] = raw.length
-        else throw bad('expected a list, got', raw)
+        } else if (Array.isArray(raw)) {
+          vars[name] =
+            input.itemType === undefined
+              ? raw.length
+              : raw.filter(
+                  (item) => isRecord(item) && item.type === input.itemType,
+                ).length
+        } else throw bad('expected a list, got', raw)
         break
       case 'number': {
         const value = orDefault(input.default)
@@ -417,9 +424,8 @@ export function cardParams(card: Pick<RateCard, 'inputs'>): {
     (input.bound === 'usage' ? usage : request).add(input.param)
   for (const input of Object.values(card.inputs)) {
     add(input)
-    if (input.kind === 'number' && input.estimate) {
-      Object.values(input.estimate.inputs).forEach(add)
-    }
+    const estimate = inputEstimate(input)
+    if (estimate) Object.values(estimate.inputs).forEach(add)
   }
   return { request: [...request], usage: [...usage] }
 }
@@ -459,6 +465,37 @@ export function priceDetailed(
   }
 }
 
+/** A number or boolean input's estimate, when it has one. */
+function inputEstimate(input: RateCardInput): RateCardEstimate | undefined {
+  return input.kind === 'number' || input.kind === 'boolean'
+    ? input.estimate
+    : undefined
+}
+
+/** Input names `{ var }` reads. `missing` checks absence, so it waits for none. */
+function exprVars(expr: Expr, out: Set<string>): void {
+  if (typeof expr !== 'object') return
+  if ('lookup' in expr) {
+    for (const key of expr.lookup.keys) exprVars(key, out)
+    if (expr.lookup.default !== undefined) exprVars(expr.lookup.default, out)
+    return
+  }
+  const op = Object.keys(expr)[0]
+  if (op === undefined) return
+  const raw = expr[op as CoreOp]
+  const args: Expr[] = Array.isArray(raw) ? raw : raw === undefined ? [] : [raw]
+  if (op === 'missing') return
+  if (op === 'var') {
+    const name = args[0]
+    if (typeof name === 'string') {
+      const root = name.split('.')[0]
+      if (root) out.add(root)
+    }
+    return
+  }
+  for (const arg of args) exprVars(arg, out)
+}
+
 function evaluate(
   card: RateCard,
   request: Vars,
@@ -471,20 +508,40 @@ function evaluate(
   const direct: RateCard['inputs'] = {}
   const pending: Array<[string, string, RateCardEstimate]> = []
   for (const [name, input] of Object.entries(card.inputs)) {
-    if (
-      estimates &&
-      input.kind === 'number' &&
-      input.estimate &&
-      !(input.param in given)
-    ) {
-      pending.push([name, input.param, input.estimate])
+    const estimate = inputEstimate(input)
+    if (estimates && estimate && !(input.param in given)) {
+      pending.push([name, input.param, estimate])
       estimated.push(input.param)
     } else {
       direct[name] = input
     }
   }
   const vars = bindInputs({ inputs: direct }, given, defaulted)
-  for (const [name, param, estimate] of pending) {
+  // An estimate may read another estimated input (`completion_tokens` reads
+  // `input_video`). Run one whose `{ var }`s are already bound, then repeat.
+  const waiting = new Map(pending.map((item) => [item[0], item]))
+  while (waiting.size > 0) {
+    const ready = [...waiting.values()].filter(([, , estimate]) => {
+      const needed = new Set<string>()
+      exprVars(estimate.value, needed)
+      for (const name of needed) {
+        if (name in estimate.inputs || name in vars) continue
+        if (waiting.has(name)) return false
+      }
+      return true
+    })
+    const next = ready[0]
+    if (!next) {
+      const [name, param] = waiting.values().next().value ?? []
+      throw new RateCardError(
+        'estimate-unavailable',
+        `${name} (${param}): not supplied, and cannot be estimated for this request: estimate cycle`,
+        name,
+      )
+    }
+    const [name, param, estimate] = next
+    waiting.delete(name)
+    const kind = card.inputs[name]?.kind
     try {
       const own = bindInputs(
         estimate,
@@ -492,7 +549,12 @@ function evaluate(
         defaulted,
       )
       const value = evalExpr(estimate.value, { ...vars, ...own }, card.tables)
-      if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) {
+      // Zero is a real count (no input images); a price of zero still refuses.
+      const ok =
+        kind === 'boolean'
+          ? typeof value === 'boolean'
+          : typeof value === 'number' && Number.isFinite(value) && value >= 0
+      if (!ok) {
         throw new RateCardError(
           'bad-result',
           `estimate evaluated to ${JSON.stringify(value)}`,

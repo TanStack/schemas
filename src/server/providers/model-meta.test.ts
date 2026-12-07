@@ -177,9 +177,16 @@ describe('generation endpoint ids', () => {
     expect(byteplusGenerationEndpointId('seed-audio-1.0', 'audio')).toBe(
       'tts/create',
     )
+    expect(
+      byteplusGenerationEndpointId('dola-seed-audio-1-5-261128', 'audio'),
+    ).toBe('contents/generations')
+    expect(byteplusGenerationEndpointId('dola-seed-tts-3.0', 'audio')).toBe(
+      'text-to-speech/{voice_id}/streaming',
+    )
     expect(byteplusGenerationEndpointId('seed-asr', 'audio')).toBe(
       'auc/bigmodel/recognize/flash',
     )
+    expect(byteplusGenerationEndpointId('seed-audio-2.0', 'audio')).toBeNull()
   })
 })
 

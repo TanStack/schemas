@@ -10,6 +10,7 @@ import {
   falProvider,
   fetchPageWithRetry,
   parseAsyncApiContractUrl,
+  rekeyPathsToEndpointId,
 } from './fal.ts'
 
 const PAGE = { models: [], has_more: false, next_cursor: null }
@@ -298,7 +299,7 @@ describe('fal AsyncAPI discovery', () => {
         },
       },
       paths: {
-        '/': {
+        '/fal-ai/whisper': {
           post: {
             operationId: 'whisper',
             responses: { '200': { description: 'ok' } },
@@ -347,7 +348,7 @@ describe('fal AsyncAPI discovery', () => {
       (spec) => spec.info?.['x-fal-endpoint-id'] === 'fal-ai/whisper',
     )
     expect(whisper).toBeDefined()
-    const post = whisper?.paths?.['/']?.post
+    const post = whisper?.paths?.['/fal-ai/whisper']?.post
     expect(post?.[FAL_ACTIVITY_MARKER]).toBe('audio')
     expect(fetched.specs).toHaveLength(2)
     expect(fetched.asyncApiRawIds).toEqual([])
@@ -407,5 +408,37 @@ describe('fal AsyncAPI discovery', () => {
     await expect(
       falProvider.fetchSpec({ FAL_KEY: 'test-key' }),
     ).rejects.toThrow('403')
+  })
+})
+
+describe('rekeyPathsToEndpointId (#764)', () => {
+  const post = { post: { responses: {} } }
+  const get = { get: { responses: {} } }
+
+  it('moves an aliased app document onto the endpoint id', () => {
+    const spec = {
+      paths: {
+        '/fal-ai/seedance-2/enterprise/text-to-video': post,
+        '/fal-ai/seedance-2/enterprise/text-to-video/requests/{request_id}':
+          get,
+      },
+    }
+    rekeyPathsToEndpointId(
+      spec,
+      'bytedance/seedance-2.0/enterprise/v2/text-to-video',
+    )
+    expect(Object.keys(spec.paths)).toEqual([
+      '/bytedance/seedance-2.0/enterprise/v2/text-to-video',
+      '/bytedance/seedance-2.0/enterprise/v2/text-to-video/requests/{request_id}',
+    ])
+  })
+
+  it('leaves a document that already names the endpoint, or has no single POST', () => {
+    const own = { paths: { '/fal-ai/flux/dev': post, '/other': post } }
+    rekeyPathsToEndpointId(own, 'fal-ai/flux/dev')
+    expect(Object.keys(own.paths)).toEqual(['/fal-ai/flux/dev', '/other'])
+    const two = { paths: { '/a': post, '/b': post } }
+    rekeyPathsToEndpointId(two, 'fal-ai/c')
+    expect(Object.keys(two.paths)).toEqual(['/a', '/b'])
   })
 })

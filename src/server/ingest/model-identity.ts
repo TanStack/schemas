@@ -225,10 +225,11 @@ type LinkState = { sameAsModelId: string | null; rootModelId: string | null }
  * a provider id, or a name exactly one provider claims in
  * `provider_model_namespaces`. Within that provider an exact id wins, then a
  * documented alias, then the same two with dots read as hyphens (gateways
- * write `claude-opus-4.5` for Anthropic's `claude-opus-4-5`). More than one
- * match at the winning tier is ambiguous: no link. A row with stated
- * evidence is never linked by name, even when that evidence resolves to
- * nothing; a row with none goes to the name tier (`inferLinks`). A link's
+ * write `claude-opus-4.5` for Anthropic's `claude-opus-4-5`). Each tier is
+ * case-insensitive (`Kimi-K3` matches `kimi-k3`), as the name tier is.
+ * More than one match at the winning tier is ambiguous: no link. A row with
+ * stated evidence is never linked by name, even when that evidence resolves
+ * to nothing; a row with none goes to the name tier (`inferLinks`). A link's
  * chain end is stored as `root_model_id` when it is more than one hop away,
  * and a link whose chain loops is dropped. Evidence is never touched here,
  * so a target that arrives later links without re-polling the reseller.
@@ -247,21 +248,21 @@ export async function reconcileSameAs(db: Db, now: number): Promise<void> {
     ), candidates AS (
       SELECT source.id AS source_id, target.id AS target_id,
         CASE
-          WHEN target.raw_id = source.raw_id THEN 0
+          WHEN lower(target.raw_id) = lower(source.raw_id) THEN 0
           WHEN EXISTS (
             SELECT 1 FROM json_each(target.aliases)
-            WHERE value = source.raw_id
+            WHERE lower(value) = lower(source.raw_id)
           ) THEN 1
           ELSE 2
         END AS tier
       FROM sources source
       JOIN models target ON target.provider_id = source.provider_id
         AND target.id != source.id
-      WHERE target.raw_id IN (
-          source.raw_id, replace(source.raw_id, '.', '-')
+      WHERE lower(target.raw_id) IN (
+          lower(source.raw_id), lower(replace(source.raw_id, '.', '-'))
         ) OR EXISTS (
-          SELECT 1 FROM json_each(target.aliases) WHERE value IN (
-            source.raw_id, replace(source.raw_id, '.', '-')
+          SELECT 1 FROM json_each(target.aliases) WHERE lower(value) IN (
+            lower(source.raw_id), lower(replace(source.raw_id, '.', '-'))
           )
         )
     ), resolved AS (
@@ -392,4 +393,31 @@ export async function reconcileSameAs(db: Db, now: number): Promise<void> {
       ? db.batch([db.insert(changes).values(events), first, ...rest])
       : db.batch([first, ...rest]))
   }
+}
+
+/**
+ * Live rows that state an upstream whose namespace names a catalogued
+ * provider (a provider id, or a name exactly one provider claims) and
+ * whose link is null (#755). A namespace nobody claims is not a gap: no
+ * maker row exists. The same predicate as the `sources` CTE above.
+ */
+export async function countUnresolvedStatedUpstreams(
+  db: Db,
+): Promise<Map<string, number>> {
+  const rows = await db.all<{ providerId: string; n: number }>(sql`
+    SELECT provider_id AS providerId, count(*) AS n
+    FROM models
+    WHERE deprecated_at IS NULL
+      AND upstream_provider IS NOT NULL
+      AND same_as_model_id IS NULL
+      AND (
+        EXISTS (SELECT 1 FROM providers WHERE id = models.upstream_provider)
+        OR (
+          SELECT count(*) = 1 FROM provider_model_namespaces
+          WHERE namespace = models.upstream_provider
+        )
+      )
+    GROUP BY provider_id
+  `)
+  return new Map(rows.map((row) => [row.providerId, Number(row.n)]))
 }

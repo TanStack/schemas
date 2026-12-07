@@ -1,0 +1,21 @@
+<span id="audio-price"></span>
+## Audio generation models
+
+<span id="audio-pricing"></span>
+### Pricing
+
+| Model name | Task type | Output unit price (per minute) |
+| :--- | :--- | ---: |
+| Dola-Seed-Audio-1.5 | Text-to-audio | $0.15 |
+| ^^ | Multimodal reference-to-audio (input without video) | $0.15 |
+| ^^ | Multimodal reference-to-audio (input with video) | $0.90 |
+| ^^ | Video translation and dubbing | $0.60 |
+| ^^ | Audio track separation | $0.05 |
+
+<span id="audio-billing-rules"></span>
+### Billing rules
+
+* Billable audio usage is based on `usage.duration_ms` in the response. This field represents the duration of the model's original audio output before speech-rate adjustment. Adjusting `audio_config.speech_rate` in the API request does not affect the billable duration. For example, if the model originally generates one minute of audio and the request sets `audio_config.speech_rate` to `100` (approximately 2× speed), the returned audio is approximately 30 seconds long, but billing is still based on one minute.
+* Audio track separation is billed separately for each output track. A composite track counts as one output track, regardless of how many audio categories it contains.
+* Audio that is not successfully generated due to content moderation or similar reasons is not billed.
+

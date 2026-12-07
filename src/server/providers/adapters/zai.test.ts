@@ -373,10 +373,12 @@ describe('zai', () => {
     expect(byId.get('glm-5.3')?.pricing).toMatchObject({
       tables: {
         rate: {
-          base: {
-            input_tokens: 1.4 / 1_000_000,
-            output_tokens: 4.4 / 1_000_000,
-            cache_read_tokens: 0.26 / 1_000_000,
+          standard: {
+            base: {
+              input_tokens: 1.4 / 1_000_000,
+              output_tokens: 4.4 / 1_000_000,
+              cache_read_tokens: 0.26 / 1_000_000,
+            },
           },
         },
       },
@@ -384,9 +386,11 @@ describe('zai', () => {
     expect(byId.get('glm-5.3-flash')?.pricing).toMatchObject({
       tables: {
         rate: {
-          base: {
-            input_tokens: 0.15 / 1_000_000,
-            output_tokens: 0.5 / 1_000_000,
+          standard: {
+            base: {
+              input_tokens: 0.15 / 1_000_000,
+              output_tokens: 0.5 / 1_000_000,
+            },
           },
         },
       },
@@ -394,7 +398,7 @@ describe('zai', () => {
     // "Free" and "-" are not rates.
     expect(byId.get('glm-4.7-flash')?.pricing).toBeNull()
     expect(byId.get('glm-4-32b-0414-128k')?.pricing).not.toHaveProperty(
-      'tables.rate.base.cache_read_tokens',
+      'tables.rate.standard.base.cache_read_tokens',
     )
     expect(byId.get('glm-image')?.pricing).toBeNull()
     expect(listed.models.some((model) => model.rawId === 'not-a-model')).toBe(

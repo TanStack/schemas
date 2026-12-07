@@ -9,6 +9,8 @@
  * Official language models also get their run route synced with that schema
  * as the `input` object.
  */
+import { z } from 'zod'
+
 import type { Activity } from '#/db/schema.ts'
 import { contentHash } from '#/server/kv.ts'
 import { walkRequestSchema } from '../fact-sources.ts'
@@ -614,6 +616,41 @@ function inlineBilling(model: ReplicateModel): ReplicateBilling | null {
  * list often omits it). A page with no billing config, or a fetch failure,
  * leaves the row unpriced. Community models are not fetched.
  */
+const BILLING_PAGE = z.object({
+  billing: z
+    .object({
+      current_tiers: z
+        .array(
+          z.object({
+            criteria: z
+              .array(
+                z.object({
+                  title: z.string().optional(),
+                  type: z.string().optional(),
+                  subtype: z.string().optional(),
+                  value: z.unknown().optional(),
+                }),
+              )
+              .optional(),
+            prices: z
+              .array(
+                z.object({
+                  metric: z.string().optional(),
+                  price: z.string().optional(),
+                  title: z.string().optional(),
+                  type: z.string().optional(),
+                }),
+              )
+              .optional(),
+          }),
+        )
+        .optional(),
+    })
+    .nullable(),
+  hash: z.string(),
+  extractedAt: z.string(),
+})
+
 async function withPredictionPrice(
   model: ReplicateModel,
   info: ModelInfo,
@@ -649,21 +686,26 @@ async function withPredictionPrice(
   }
   if (model.is_official !== true) return info
   try {
-    const doc = await cachedDocs(kv, pageUrl, async () => {
-      const html = await fetchText(pageUrl, {
-        signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
-      })
-      // Every official model page embeds this. A 200 without it is an error
-      // or challenge page: throw, so it is neither priced nor cached.
-      if (!html.includes(BILLING_MARKER)) {
-        throw new Error(`replicate: ${pageUrl} has no billing config`)
-      }
-      return {
-        billing: replicateBillingFromHtml(html),
-        hash: await sha256Text(html),
-        extractedAt: new Date().toISOString(),
-      }
-    })
+    const doc = await cachedDocs(
+      kv,
+      pageUrl,
+      async () => {
+        const html = await fetchText(pageUrl, {
+          signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+        })
+        // Every official model page embeds this. A 200 without it is an error
+        // or challenge page: throw, so it is neither priced nor cached.
+        if (!html.includes(BILLING_MARKER)) {
+          throw new Error(`replicate: ${pageUrl} has no billing config`)
+        }
+        return {
+          billing: replicateBillingFromHtml(html),
+          hash: await sha256Text(html),
+          extractedAt: new Date().toISOString(),
+        }
+      },
+      BILLING_PAGE,
+    )
     const source = {
       url: pageUrl,
       hash: doc.hash,
@@ -694,6 +736,8 @@ async function withPredictionPrice(
  * model's README and listing description. A fetch failure leaves both
  * null. The schema's own maximum is kept when the README also states one.
  */
+const README = z.object({ markdown: z.string(), hash: z.string() })
+
 async function withReadmeFacts(
   model: ReplicateModel,
   info: ModelInfo,
@@ -707,28 +751,33 @@ async function withReadmeFacts(
   let markdown = ''
   let hash: string | undefined
   try {
-    const doc = await cachedDocs(kv, page, async () => {
-      const response = await fetch(page, {
-        headers: { Authorization: `Bearer ${key}` },
-        signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
-      })
-      // No README is a fact, not a failed fetch.
-      if (response.status === 404) {
-        return { markdown: '', hash: await sha256Text('') }
-      }
-      if (!response.ok) {
-        throw new Error(
-          `replicate: ${page} → ${String(response.status)} ${response.statusText}`,
-        )
-      }
-      const body = await response.text()
-      const trimmed = body.trimStart()
-      // An error document or the models list is not a README.
-      if (trimmed.startsWith('{') || trimmed.startsWith('<!')) {
-        throw new Error(`replicate: ${page} is not a README`)
-      }
-      return { markdown: body, hash: await sha256Text(body) }
-    })
+    const doc = await cachedDocs(
+      kv,
+      page,
+      async () => {
+        const response = await fetch(page, {
+          headers: { Authorization: `Bearer ${key}` },
+          signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+        })
+        // No README is a fact, not a failed fetch.
+        if (response.status === 404) {
+          return { markdown: '', hash: await sha256Text('') }
+        }
+        if (!response.ok) {
+          throw new Error(
+            `replicate: ${page} → ${String(response.status)} ${response.statusText}`,
+          )
+        }
+        const body = await response.text()
+        const trimmed = body.trimStart()
+        // An error document or the models list is not a README.
+        if (trimmed.startsWith('{') || trimmed.startsWith('<!')) {
+          throw new Error(`replicate: ${page} is not a README`)
+        }
+        return { markdown: body, hash: await sha256Text(body) }
+      },
+      README,
+    )
     markdown = doc.markdown
     hash = doc.hash
   } catch {

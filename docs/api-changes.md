@@ -4,6 +4,17 @@ Non-additive changes to the catalog and estimate API. Package release
 steps stay in the README under "Releasing on npm". npm package changelogs
 are written by changesets.
 
+**Added (#755):** `completeness` on `GET /v1/status` and `GET /v1/providers`
+gains `unresolvedStatedUpstreams`, the number of live models that state an
+upstream whose namespace names a catalogued provider and whose link is
+null. A namespace nobody claims is not counted. It is not part of `score`.
+The gap report prints the same number, read from `/v1/status`. A stored
+score from before this field serves 0 until the next models poll; the fact
+score itself stays. Stated-tier matching is case-insensitive, including
+the dots-as-hyphens tier (`Kimi-K3` matches `kimi-k3`, `GLM-4.5` matches
+`glm-4-5`). Two matches at the winning tier still leave no link.
+`factSources.sameAs.normalized` is also set for a case-only match.
+
 **Changed (#748):** no hand-written probe record is left. OpenCode Go
 `gemini-4-argon` now binds
 `inference/go/google/v1beta/models/gemini-4-argon:generateContent`, sourced

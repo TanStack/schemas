@@ -1,5 +1,11 @@
 # @modelschemas/vite
 
+## 0.2.5
+
+### Patch Changes
+
+- @modelschemas/codegen@0.2.5
+
 ## 0.2.4
 
 ### Patch Changes

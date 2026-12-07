@@ -212,8 +212,38 @@ function propertiesOf(
 
 /** Top-level request-body property names, including allOf/anyOf/oneOf. */
 export function requestSchemaPropertyNames(schema: unknown): Set<string> {
-  if (!isRecord(schema)) return new Set()
-  return new Set(Object.keys(propertiesOf(schema, schema)))
+  return new Set(Object.keys(requestSchemaProperties(schema)))
+}
+
+/** Top-level request-body properties, including allOf/anyOf/oneOf. */
+export function requestSchemaProperties(
+  schema: unknown,
+): Record<string, unknown> {
+  return isRecord(schema) ? propertiesOf(schema, schema) : {}
+}
+
+/**
+ * Positive numeric defaults of top-level request properties. A string
+ * default that parses as a number (`"60"`) counts; zero and non-numeric
+ * defaults do not, because an estimate cannot price them.
+ */
+export function requestSchemaNumberDefaults(
+  schema: unknown,
+): Map<string, number> {
+  const defaults = new Map<string, number>()
+  if (!isRecord(schema)) return defaults
+  for (const [name, node] of Object.entries(propertiesOf(schema, schema))) {
+    if (!isRecord(node)) continue
+    const raw = node.default
+    const value =
+      typeof raw === 'number'
+        ? raw
+        : typeof raw === 'string' && raw.trim() !== ''
+          ? Number(raw)
+          : Number.NaN
+    if (Number.isFinite(value) && value > 0) defaults.set(name, value)
+  }
+  return defaults
 }
 
 /**

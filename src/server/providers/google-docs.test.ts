@@ -5,7 +5,7 @@ import {
   googleDocsFailures,
   resetGoogleDocsLimit,
 } from './google-docs.ts'
-import { docsCacheKey } from './model-facts.ts'
+import { DOCS_TEXT, docsCacheKey } from './model-facts.ts'
 
 const PAGE_A =
   'https://docs.cloud.google.com/gemini-enterprise-agent-platform/a'
@@ -61,8 +61,8 @@ describe('cachedGoogleDocs', () => {
     globalThis.fetch = ((url: string) =>
       Promise.resolve(ok(pages[String(url)] ?? ''))) as typeof fetch
 
-    await cachedGoogleDocs(kv, PAGE_A, () => fetchText(PAGE_A))
-    await cachedGoogleDocs(kv, PAGE_B, () => fetchText(PAGE_B))
+    await cachedGoogleDocs(kv, PAGE_A, () => fetchText(PAGE_A), DOCS_TEXT)
+    await cachedGoogleDocs(kv, PAGE_B, () => fetchText(PAGE_B), DOCS_TEXT)
     dropFresh()
 
     const calls: Array<string> = []
@@ -72,10 +72,10 @@ describe('cachedGoogleDocs', () => {
     }) as typeof fetch
 
     await expect(
-      cachedGoogleDocs(kv, PAGE_A, () => fetchText(PAGE_A)),
+      cachedGoogleDocs(kv, PAGE_A, () => fetchText(PAGE_A), DOCS_TEXT),
     ).resolves.toBe('alpha')
     await expect(
-      cachedGoogleDocs(kv, PAGE_B, () => fetchText(PAGE_B)),
+      cachedGoogleDocs(kv, PAGE_B, () => fetchText(PAGE_B), DOCS_TEXT),
     ).resolves.toBe('beta')
     expect(calls).toEqual([PAGE_A])
     const failures = googleDocsFailures()
@@ -90,14 +90,14 @@ describe('cachedGoogleDocs', () => {
     globalThis.fetch = ((url: string) =>
       Promise.resolve(ok(String(url)))) as typeof fetch
     for (const page of pages) {
-      await cachedGoogleDocs(kv, page, () => fetchText(page))
+      await cachedGoogleDocs(kv, page, () => fetchText(page), DOCS_TEXT)
     }
     dropFresh()
     resetGoogleDocsLimit()
 
     globalThis.fetch = () => Promise.resolve(limited())
     for (const page of pages) {
-      await cachedGoogleDocs(kv, page, () => fetchText(page))
+      await cachedGoogleDocs(kv, page, () => fetchText(page), DOCS_TEXT)
     }
     const failures = googleDocsFailures()
     expect(failures.failed).toBe(1)
@@ -109,19 +109,19 @@ describe('cachedGoogleDocs', () => {
   it('fails the load when a 429 has nothing stored', async () => {
     globalThis.fetch = () => Promise.resolve(limited())
     await expect(
-      cachedGoogleDocs(undefined, PAGE_A, () => fetchText(PAGE_A)),
+      cachedGoogleDocs(undefined, PAGE_A, () => fetchText(PAGE_A), DOCS_TEXT),
     ).rejects.toThrow('→ 429')
   })
 
   it('does not serve a stored page when the status is not 429', async () => {
     const { kv, dropFresh } = memoryKv()
     globalThis.fetch = () => Promise.resolve(ok('alpha'))
-    await cachedGoogleDocs(kv, PAGE_A, () => fetchText(PAGE_A))
+    await cachedGoogleDocs(kv, PAGE_A, () => fetchText(PAGE_A), DOCS_TEXT)
     dropFresh()
     globalThis.fetch = () =>
       Promise.resolve(new Response('down', { status: 503 }))
     await expect(
-      cachedGoogleDocs(kv, PAGE_A, () => fetchText(PAGE_A)),
+      cachedGoogleDocs(kv, PAGE_A, () => fetchText(PAGE_A), DOCS_TEXT),
     ).rejects.toThrow('503')
   })
 
@@ -132,8 +132,8 @@ describe('cachedGoogleDocs', () => {
       calls += 1
       return Promise.resolve(ok('alpha'))
     }
-    await cachedGoogleDocs(kv, PAGE_A, () => fetchText(PAGE_A))
-    await cachedGoogleDocs(kv, PAGE_A, () => fetchText(PAGE_A))
+    await cachedGoogleDocs(kv, PAGE_A, () => fetchText(PAGE_A), DOCS_TEXT)
+    await cachedGoogleDocs(kv, PAGE_A, () => fetchText(PAGE_A), DOCS_TEXT)
     expect(calls).toBe(1)
     expect(docsCacheKey(PAGE_A)).toMatch(/^docs:v\d+:/)
     expect(googleDocsFailures()).toEqual({ failed: 0, skipped: 0, first: [] })
@@ -142,11 +142,21 @@ describe('cachedGoogleDocs', () => {
   it('does not store an assembly built from a stale page as a fresh hit', async () => {
     const { kv, dropFresh } = memoryKv()
     globalThis.fetch = () => Promise.resolve(ok('page'))
-    await cachedGoogleDocs(kv, PAGE_B, () => fetchText(PAGE_B))
-    await cachedGoogleDocs(kv, PAGE_A, async () => {
-      const inner = await cachedGoogleDocs(kv, PAGE_B, () => fetchText(PAGE_B))
-      return `bundle:${inner}`
-    })
+    await cachedGoogleDocs(kv, PAGE_B, () => fetchText(PAGE_B), DOCS_TEXT)
+    await cachedGoogleDocs(
+      kv,
+      PAGE_A,
+      async () => {
+        const inner = await cachedGoogleDocs(
+          kv,
+          PAGE_B,
+          () => fetchText(PAGE_B),
+          DOCS_TEXT,
+        )
+        return `bundle:${inner}`
+      },
+      DOCS_TEXT,
+    )
     dropFresh()
 
     let calls = 0
@@ -155,12 +165,20 @@ describe('cachedGoogleDocs', () => {
       return Promise.resolve(limited())
     }
     await expect(
-      cachedGoogleDocs(kv, PAGE_A, async () => {
-        const inner = await cachedGoogleDocs(kv, PAGE_B, () =>
-          fetchText(PAGE_B),
-        )
-        return `bundle:${inner}`
-      }),
+      cachedGoogleDocs(
+        kv,
+        PAGE_A,
+        async () => {
+          const inner = await cachedGoogleDocs(
+            kv,
+            PAGE_B,
+            () => fetchText(PAGE_B),
+            DOCS_TEXT,
+          )
+          return `bundle:${inner}`
+        },
+        DOCS_TEXT,
+      ),
     ).resolves.toBe('bundle:page')
     expect(calls).toBe(1)
     expect(googleDocsFailures()).toMatchObject({
@@ -175,10 +193,20 @@ describe('cachedGoogleDocs', () => {
       calls += 1
       return Promise.resolve(ok(String(url) === PAGE_B ? 'page' : 'index'))
     }) as typeof fetch
-    await cachedGoogleDocs(kv, PAGE_A, async () => {
-      const inner = await cachedGoogleDocs(kv, PAGE_B, () => fetchText(PAGE_B))
-      return `bundle:${inner}`
-    })
+    await cachedGoogleDocs(
+      kv,
+      PAGE_A,
+      async () => {
+        const inner = await cachedGoogleDocs(
+          kv,
+          PAGE_B,
+          () => fetchText(PAGE_B),
+          DOCS_TEXT,
+        )
+        return `bundle:${inner}`
+      },
+      DOCS_TEXT,
+    )
     expect(calls).toBeGreaterThan(0)
     expect(googleDocsFailures()).toEqual({ failed: 0, skipped: 0, first: [] })
   })

@@ -12,6 +12,8 @@
  * `pricing`, `contextLength`, or `maxOutput`, so the copy with `pricing`
  * is read. The `<ModelInfo …/>` JSX (the MDX source) is still accepted.
  */
+import { z } from 'zod'
+
 import { compileTokenCard } from '@modelschemas/rate-card'
 
 import { closing } from './compiled-mdx.ts'
@@ -222,34 +224,61 @@ type Attached = Pick<
   | 'factSources'
 >
 
+const MODEL_PAGES = z.object({
+  byId: z.record(
+    z.string(),
+    z.object({
+      inputPerMillion: z.number().nullable(),
+      outputPerMillion: z.number().nullable(),
+      modalities: z
+        .object({ input: z.array(z.string()), output: z.array(z.string()) })
+        .nullable(),
+      capabilities: z.array(z.string()),
+      contextWindow: z.number().nullable(),
+      maxOutput: z.number().nullable(),
+      url: z.string(),
+    }),
+  ),
+  hash: z.string(),
+  extractedAt: z.string(),
+})
+
 export async function cerebrasModelFacts(
   kv?: KVNamespace,
 ): Promise<(rawId: string) => Attached> {
-  const doc = await cachedDocs(kv, CEREBRAS_CATALOG_URL, async () => {
-    const catalog = await fetchText(CEREBRAS_CATALOG_URL)
-    const rows = cerebrasCatalogRows(catalog)
-    assertParsed(new Map(rows.map((row) => [row.id, row])), 'cerebras catalog')
-    const pages = await mapConcurrent(rows, 4, async (row) => {
-      const url = PAGE(row.slug)
-      const html = await fetchText(url)
-      return { id: row.id, url, html, facts: parseCerebrasModelPage(html) }
-    })
-    const priced = pages.filter((page) => page.facts?.inputPerMillion)
-    assertParsed(
-      new Map(priced.map((page) => [page.id, page])),
-      'cerebras model pages',
-    )
-    const hash = await sha256Text(pages.map((page) => page.html).join('\n'))
-    return {
-      byId: Object.fromEntries(
-        pages.flatMap((page) =>
-          page.facts ? [[page.id, { ...page.facts, url: page.url }]] : [],
+  const doc = await cachedDocs(
+    kv,
+    CEREBRAS_CATALOG_URL,
+    async () => {
+      const catalog = await fetchText(CEREBRAS_CATALOG_URL)
+      const rows = cerebrasCatalogRows(catalog)
+      assertParsed(
+        new Map(rows.map((row) => [row.id, row])),
+        'cerebras catalog',
+      )
+      const pages = await mapConcurrent(rows, 4, async (row) => {
+        const url = PAGE(row.slug)
+        const html = await fetchText(url)
+        return { id: row.id, url, html, facts: parseCerebrasModelPage(html) }
+      })
+      const priced = pages.filter((page) => page.facts?.inputPerMillion)
+      assertParsed(
+        new Map(priced.map((page) => [page.id, page])),
+        'cerebras model pages',
+      )
+      const hash = await sha256Text(pages.map((page) => page.html).join('\n'))
+      return {
+        byId: Object.fromEntries(
+          pages.flatMap((page) =>
+            page.facts ? [[page.id, { ...page.facts, url: page.url }]] : [],
+          ),
         ),
-      ),
-      hash,
-      extractedAt: new Date().toISOString(),
-    }
-  })
+        hash,
+        extractedAt: new Date().toISOString(),
+      }
+    },
+    MODEL_PAGES,
+  )
   return (rawId) => {
     const row = doc.byId[rawId]
     if (!row) return {}

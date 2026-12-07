@@ -1,4 +1,6 @@
 /** Both Kimi Coding regions are explicitly documented in the same native page. */
+import { z } from 'zod'
+
 import { cachedDocs, docsReport, docsRun, tryDocs } from './model-facts.ts'
 import { classifyOpenCodeRoute, routeOnlyChatSpec } from './opencode-routes.ts'
 import { fetchText, sha256Text } from './types.ts'
@@ -9,6 +11,8 @@ import {
   parseKimiCodeModels,
 } from './kimi-code-docs.ts'
 import type { KimiCodeRegion } from './kimi-code-docs.ts'
+
+const KIMI_CODE_PAGE = z.object({ html: z.string(), hash: z.string() })
 
 export function kimiCodeProvider(
   id: string,
@@ -25,10 +29,15 @@ export function kimiCodeProvider(
     // The page states the route, not its request schema (issue #716).
     bindStoredRoutesWithoutSchemas: true,
     async listModels(_env, kv) {
-      const doc = await cachedDocs(kv, KIMI_CODE_MODELS_URL, async () => {
-        const html = await fetchText(KIMI_CODE_MODELS_URL)
-        return { html, hash: await sha256Text(html) }
-      })
+      const doc = await cachedDocs(
+        kv,
+        KIMI_CODE_MODELS_URL,
+        async () => {
+          const html = await fetchText(KIMI_CODE_MODELS_URL)
+          return { html, hash: await sha256Text(html) }
+        },
+        KIMI_CODE_PAGE,
+      )
       const source = {
         derivation: 'docs-derived' as const,
         sourceUrl: KIMI_CODE_MODELS_URL,

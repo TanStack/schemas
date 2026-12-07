@@ -10,6 +10,8 @@
  * Each parser throws when its sentence is not there; the caller loads them
  * through `tryDocs`.
  */
+import { z } from 'zod'
+
 import type { cachedDocs } from './model-facts.ts'
 import { fetchText, sha256Text } from './types.ts'
 import type { Fetcher } from './us-egress.ts'
@@ -43,6 +45,11 @@ function prose(markdown: string): string {
   return markdown.replace(/```[\s\S]*?```/g, '')
 }
 
+export const GPT5_FAMILY_GUIDE = z.object({
+  rawIds: z.array(z.string()),
+  efforts: z.array(z.string()),
+})
+
 export interface Gpt5Family {
   rawIds: Array<string>
   efforts: Array<string>
@@ -62,6 +69,8 @@ export function parseGpt5FamilyGuide(markdown: string): Gpt5Family {
   return { rawIds, efforts }
 }
 
+export const GPT51_NONE_GUIDE = z.string()
+
 /**
  * The GPT-5 level the GPT-5.1 guide says still uses reasoning tokens, where
  * `none` does not ("Unlike GPT-5's prior `minimal` setting, `none` forces
@@ -80,6 +89,11 @@ export function parseGpt51NoneGuide(markdown: string): string {
   }
   return level
 }
+
+export const GPT5_SAMPLING_GUIDE = z.object({
+  rawIds: z.array(z.string()),
+  flags: z.array(z.string()),
+})
 
 export interface Gpt5SamplingRefusal {
   rawIds: Array<string>
@@ -118,14 +132,20 @@ export function loadGuide<T>(
   kv: KVNamespace | undefined,
   url: string,
   parse: (markdown: string) => T,
+  shape: z.ZodType<NoInfer<T>>,
   fetcher: Fetcher = fetch,
 ): Promise<{ parsed: T; hash: string }> {
-  return cached(kv, url, async () => {
-    const markdown = await fetchText(
-      url,
-      { signal: AbortSignal.timeout(20_000) },
-      fetcher,
-    )
-    return { parsed: parse(markdown), hash: await sha256Text(markdown) }
-  })
+  return cached(
+    kv,
+    url,
+    async () => {
+      const markdown = await fetchText(
+        url,
+        { signal: AbortSignal.timeout(20_000) },
+        fetcher,
+      )
+      return { parsed: parse(markdown), hash: await sha256Text(markdown) }
+    },
+    z.object({ parsed: shape, hash: z.string() }),
+  )
 }

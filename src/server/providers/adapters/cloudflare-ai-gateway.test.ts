@@ -115,11 +115,13 @@ describe('cloudflare-ai-gateway', () => {
       pricing: {
         tables: {
           rate: {
-            base: {
-              input_tokens: 10 / 1_000_000,
-              output_tokens: 50 / 1_000_000,
-              cache_read_tokens: 1 / 1_000_000,
-              cache_write_tokens: 12.5 / 1_000_000,
+            standard: {
+              base: {
+                input_tokens: 10 / 1_000_000,
+                output_tokens: 50 / 1_000_000,
+                cache_read_tokens: 1 / 1_000_000,
+                cache_write_tokens: 12.5 / 1_000_000,
+              },
             },
           },
         },

@@ -115,7 +115,10 @@ function missingCacheRead(pricing: unknown): boolean {
     !record(pricing.tables.rate)
   )
     return true
-  return !Object.values(pricing.tables.rate).some(
+  const nested = pricing.tables.rate.standard
+  const sheet =
+    record(nested) && record(nested.base) ? nested : pricing.tables.rate
+  return !Object.values(sheet).some(
     (tier) =>
       record(tier) &&
       (tier.cache_read_tokens != null || tier.input_cache_read != null),

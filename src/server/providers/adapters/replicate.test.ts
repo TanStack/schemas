@@ -757,7 +757,11 @@ describe('replicate listModels chat rows', () => {
       expect(gpt?.capabilities).toEqual(['max_tokens', 'reasoning_effort'])
       expect(gpt?.pricing).toMatchObject({
         tables: {
-          rate: { base: { input_tokens: 2.5e-6, output_tokens: 1.5e-5 } },
+          rate: {
+            standard: {
+              base: { input_tokens: 2.5e-6, output_tokens: 1.5e-5 },
+            },
+          },
         },
       })
       expect(gpt?.factSources?.pricing?.sourceUrl).toBe(

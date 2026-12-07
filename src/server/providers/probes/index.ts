@@ -46,6 +46,7 @@ export const chatProbes: Array<ChatCompletionsProbe> = [
     mandatoryRule: 'openai',
     // `replay` is a 200 on OpenAI (fixture openai-replay-gpt-4o-mini).
     checks: ['limits', 'off'],
+    tokensParam: 'max_completion_tokens',
   },
   {
     provider: 'groq',

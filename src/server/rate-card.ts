@@ -49,6 +49,9 @@ const CARD_LEVEL_LEVERS = new Set([
   // Responses field is nested (`prompt_cache_options.ttl`), so it is
   // not a top-level property of the bound schema.
   'ttl',
+  // Text cards price standard / priority / flex. The field is not on every
+  // bound schema (embeddings, image routes); it is still a real lever.
+  'service_tier',
 ])
 
 export type { CompactPricing }
@@ -112,7 +115,7 @@ function sourceHashes(card: RateCard): string {
   return [
     card.source.hash,
     ...Object.values(card.inputs).flatMap((input) =>
-      input.kind === 'number' && input.estimate
+      (input.kind === 'number' || input.kind === 'boolean') && input.estimate
         ? [input.estimate.source.hash]
         : [],
     ),

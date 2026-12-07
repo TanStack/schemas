@@ -11,9 +11,14 @@
  * `overrides` entries with `min_prompt_tokens` compile to rate tiers keyed on
  * total prompt tokens (input + cache read + cache writes). A tier applies
  * when the total is strictly greater than the threshold (OpenRouter's rule).
+ *
+ * `serviceTiers` takes the same listing shape for `priority` and `flex`.
+ * The models list publishes only the standard price, so omit them and the
+ * card prices `standard` and refuses the others. An unusable tier listing
+ * refuses the whole card.
  */
 import { compileTokenCard } from './token-card.ts'
-import type { TokenRateTier } from './token-card.ts'
+import type { TokenRateTier, TokenServiceTier } from './token-card.ts'
 import type { RateCard } from './card.ts'
 
 /** OpenRouter pricing key → the usage lever it prices. */
@@ -67,10 +72,8 @@ function byLever(entry: Record<string, number>): Record<string, number> {
   )
 }
 
-export function compileOpenRouterPricing(
-  listing: unknown,
-  source: RateCard['source'],
-): RateCard | null {
+/** One listing → its lever rates and prompt-length tiers. */
+function listingSheet(listing: unknown): TokenServiceTier | null {
   if (!isRecord(listing)) return null
   const base = rates(listing)
   // One side is enough: a non-zero prompt or completion is a price. All-zero
@@ -93,7 +96,28 @@ export function compileOpenRouterPricing(
       rates: byLever({ ...base, ...tier }),
     })
   }
+  return { rates: byLever(base), tiers }
+}
 
-  // All-zero (free / placeholder) listings price nothing.
-  return compileTokenCard(byLever(base), tiers, source)
+export function compileOpenRouterPricing(
+  listing: unknown,
+  source: RateCard['source'],
+  serviceTiers?: { priority?: unknown; flex?: unknown },
+): RateCard | null {
+  const sheet = listingSheet(listing)
+  if (!sheet) return null
+  const extra: { priority?: TokenServiceTier; flex?: TokenServiceTier } = {}
+  for (const name of ['priority', 'flex'] as const) {
+    const raw = serviceTiers?.[name]
+    if (raw === undefined) continue
+    const tier = listingSheet(raw)
+    if (!tier) return null
+    extra[name] = tier
+  }
+  return compileTokenCard(
+    sheet.rates,
+    sheet.tiers ?? [],
+    source,
+    Object.keys(extra).length > 0 ? { serviceTiers: extra } : undefined,
+  )
 }

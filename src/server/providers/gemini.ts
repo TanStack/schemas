@@ -423,8 +423,9 @@ async function listModels(
     // is what says video, so a poll that could not read the page keeps the
     // stored activity and route instead of calling the row chat (#658).
     const listing = geminiModelActivity(rawId, methods)
-    const pageUnread =
-      listing === 'chat' && feat.absent?.modalities === 'unavailable'
+    // Set only when the index or this page was not read. A data-types cell
+    // that does not parse keeps stored modalities and still counts (#839).
+    const pageUnread = listing === 'chat' && feat.pageUnread === true
     const activity = pageUnread ? null : feat.outputVideo ? 'video' : listing
     const capabilities = [
       ...new Set([

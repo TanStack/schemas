@@ -5,7 +5,10 @@
  * mounted at `/videos/{model-id}` so the rest of the pipeline treats each
  * model like any other endpoint. Fully keyless.
  */
+import { z } from 'zod'
+
 import type { Activity } from '#/db/schema.ts'
+import { chatRequestMapSchema } from '#/server/api-schemas.ts'
 import { asText } from '#/lib/text.ts'
 import { bearerConnect } from './connect.ts'
 import {
@@ -343,6 +346,15 @@ export function openrouterCapabilities(model: {
     : (parameters as Array<string> | undefined)
 }
 
+const GATEWAY_REASONING = z.object({
+  efforts: z.array(z.string()),
+  effortWire: z.object({ outer: z.string(), field: z.string() }),
+  toggle: chatRequestMapSchema.shape.thinking.unwrap().optional(),
+  hash: z.string(),
+})
+
+const REPLAY_HASH = z.object({ hash: z.string() })
+
 async function listModels(
   _env: ProviderSecrets,
   kv?: KVNamespace,
@@ -376,10 +388,13 @@ async function listModels(
             return {
               efforts: openRouterGatewayEfforts(text),
               effortWire: openRouterGatewayEffortWire(text),
-              toggle: needsToggle ? openRouterGatewayToggle(text) : undefined,
+              ...(needsToggle
+                ? { toggle: openRouterGatewayToggle(text) }
+                : undefined),
               hash: await sha256Text(text),
             }
           },
+          GATEWAY_REASONING,
         )
       : null
   const replay = gateway
@@ -394,6 +409,7 @@ async function listModels(
           openRouterReasoningContentReplay(text)
           return { hash: await sha256Text(text) }
         },
+        REPLAY_HASH,
       )
   const replaySource = {
     derivation: 'docs-derived' as const,

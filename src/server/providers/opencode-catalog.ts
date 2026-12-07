@@ -1,4 +1,6 @@
 /** OpenCode owns models.dev. Only its two providers may read these facts. */
+import { z } from 'zod'
+
 import { cachedDocs } from './model-facts.ts'
 import type { ChatRequestMap } from './request-map.ts'
 import { fetchText, sha256Text } from './types.ts'
@@ -318,18 +320,25 @@ export function parseOpenCodeCatalog(
   return out
 }
 
+const CATALOG = z.object({ payload: z.unknown(), hash: z.string() })
+
 export async function loadOpenCodeCatalog(
   kv?: KVNamespace,
 ): Promise<OpenCodeCatalogLoad> {
-  return cachedDocs(kv, OPENCODE_CATALOG_URL, async () => {
-    const text = await fetchText(OPENCODE_CATALOG_URL, {
-      signal: AbortSignal.timeout(30_000),
-    })
-    return {
-      payload: JSON.parse(text) as unknown,
-      hash: await sha256Text(text),
-    }
-  })
+  return cachedDocs(
+    kv,
+    OPENCODE_CATALOG_URL,
+    async () => {
+      const text = await fetchText(OPENCODE_CATALOG_URL, {
+        signal: AbortSignal.timeout(30_000),
+      })
+      return {
+        payload: JSON.parse(text) as unknown,
+        hash: await sha256Text(text),
+      }
+    },
+    CATALOG,
+  )
 }
 
 export async function openCodeCatalog(

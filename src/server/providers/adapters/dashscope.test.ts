@@ -151,7 +151,9 @@ function rateCell(
   if (!card) throw new Error('expected a card')
   const rate = card.tables.rate
   if (!rate) throw new Error('expected a rate table')
-  const cell = rate[key]
+  const nested = rate.standard
+  const sheet = nested && typeof nested === 'object' ? nested : rate
+  const cell = sheet[key]
   if (!cell || typeof cell !== 'object') {
     throw new Error(`expected rate.${key}`)
   }

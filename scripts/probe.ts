@@ -59,7 +59,7 @@ async function dryRunChat(
     for (const check of checks) {
       const { status, text } = await sendProbe(
         probe.url,
-        probeBody(check, model),
+        probeBody(check, model, probe.tokensParam),
         key,
       )
       const outcome = classifyProbeResponse(

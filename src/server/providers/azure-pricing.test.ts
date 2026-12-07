@@ -254,8 +254,10 @@ describe('azure model rates', () => {
     expect(priced.pricing).toMatchObject({
       tables: {
         rate: {
-          base: { input_tokens: 2.5e-6, output_tokens: 15e-6 },
-          '272000': { input_tokens: 5e-6, output_tokens: 22.5e-6 },
+          standard: {
+            base: { input_tokens: 2.5e-6, output_tokens: 15e-6 },
+            '272000': { input_tokens: 5e-6, output_tokens: 22.5e-6 },
+          },
         },
       },
     })

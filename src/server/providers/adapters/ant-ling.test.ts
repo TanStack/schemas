@@ -55,10 +55,12 @@ it('refreshes direct IDs, CNY sale/free rates and hosted contexts without a key'
   expect(flagship?.pricing).toMatchObject({
     tables: {
       rate: {
-        base: {
-          input_tokens: 4.5 / 1e6,
-          output_tokens: 18 / 1e6,
-          cache_read_tokens: 0.9 / 1e6,
+        standard: {
+          base: {
+            input_tokens: 4.5 / 1e6,
+            output_tokens: 18 / 1e6,
+            cache_read_tokens: 0.9 / 1e6,
+          },
         },
       },
     },
@@ -70,10 +72,12 @@ it('refreshes direct IDs, CNY sale/free rates and hosted contexts without a key'
   expect(flash?.pricing).toMatchObject({
     tables: {
       rate: {
-        base: {
-          input_tokens: 0.125 / 1e6,
-          output_tokens: 0.375 / 1e6,
-          cache_read_tokens: 0.025 / 1e6,
+        standard: {
+          base: {
+            input_tokens: 0.125 / 1e6,
+            output_tokens: 0.375 / 1e6,
+            cache_read_tokens: 0.025 / 1e6,
+          },
         },
       },
     },

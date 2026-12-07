@@ -127,7 +127,7 @@ describe('changedFactPaths', () => {
     const raised = card({ input_tokens: 5, output_tokens: 2 })
     expect(
       changedFactPaths({ pricing: before }, { pricing: raised }),
-    ).toContain('pricing.tables.rate.base.input_tokens')
+    ).toContain('pricing.tables.rate.standard.base.input_tokens')
 
     const extra = card({
       input_tokens: 1,

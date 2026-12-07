@@ -14,7 +14,9 @@ import {
 import {
   OPENAI_MODELS_INDEX_URL,
   OPENAI_PRICING_URL,
+  OPENAI_WEB_SEARCH_GUIDE_URL,
   openaiModelFacts,
+  parseOpenAiSearchContext,
 } from './openai-model-docs.ts'
 import { docsCacheKey, docsRun } from './model-facts.ts'
 import { OPENAI_REALTIME_EFFORT_URL } from './openai-realtime-efforts.ts'
@@ -35,6 +37,20 @@ Standard
 | Category | Model | Input | Cached input | Output |
 | --- | --- | --- | --- | --- |
 | Search | gpt-5-search-api | $1.25 | $0.125 | $10.00 |
+
+Short context: ≤272K input tokens. Long context: >272K input tokens.
+
+Flex
+
+| Model | Input | Output | Cached input |
+| --- | --- | --- | --- |
+| gpt-5-mini | $0.125 | $1.00 | $0.0125 |
+
+Fast
+
+| Model | Input | Output | Cached input |
+| --- | --- | --- | --- |
+| gpt-5-mini | $0.45 | $3.60 | $0.045 |
 `
 
 const proPage = `Model ID: \`gpt-5-pro\`
@@ -44,6 +60,21 @@ GPT-5 Pro defaults to (and only supports) \`reasoning.effort: high\`.
 ## Model details
 
 - Reasoning token support
+`
+
+/** The Responses 128k line is the web_search tool, not the search model. */
+const searchGuide = `
+## Limitations
+
+#### Chat Completions API
+
+| Model | Context window | Limitation |
+| --- | --- | --- |
+| \`gpt-5-search-api\` | 200k | Uses the Chat Completions search model path |
+
+#### Responses API
+
+The web search context window is limited to 128k.
 `
 
 function serve(
@@ -63,6 +94,8 @@ function serve(
     }
     if (url === OPENAI_PRICING_URL)
       return Promise.resolve(new Response(pricing))
+    if (url === OPENAI_WEB_SEARCH_GUIDE_URL)
+      return Promise.resolve(new Response(searchGuide))
     if (url.endsWith('/models/gpt-5-mini.md'))
       return Promise.resolve(new Response(docs['gpt-5-mini-page.md']))
     const slug = url.match(/\/models\/([^/]+)\.md$/)?.[1]
@@ -212,6 +245,7 @@ it('keeps the listing when the docs host forbids the index or a page (#371)', as
   expect(run.first.map((failure) => failure.source)).toEqual([
     OPENAI_MODELS_INDEX_URL,
     OPENAI_PRICING_URL,
+    `${OPENAI_PRICING_URL}#service-tiers`,
   ])
 
   serve(allGuides, { 'gpt-5-pro': proPage })
@@ -254,6 +288,71 @@ it('ignores a search pricing cache written before cacheReadNotOffered', async ()
   expect(facts('gpt-5-search-api').pricing).not.toBeNull()
 })
 
+it('reads the Chat Completions search window and not the Responses tool limit (#839)', () => {
+  expect(parseOpenAiSearchContext(searchGuide)).toEqual(
+    new Map([['gpt-5-search-api', 200_000]]),
+  )
+  expect(() =>
+    parseOpenAiSearchContext(
+      searchGuide.replace('#### Chat Completions', '#### Chat'),
+    ),
+  ).toThrow(/Chat Completions API heading/)
+  expect(() =>
+    parseOpenAiSearchContext(searchGuide.replace('200k', 'large')),
+  ).toThrow(/unreadable context window/)
+  expect(() =>
+    parseOpenAiSearchContext(
+      searchGuide.replace('gpt-5-search-api', 'gpt-5-search-other'),
+    ),
+  ).toThrow(/does not name gpt-5-search-api/)
+})
+
+it('fills gpt-5-search-api context from the web search guide only (#839)', async () => {
+  serve(allGuides)
+  const facts = await openaiModelFacts(
+    ['gpt-5-search-api', 'gpt-5-search-api-2025-10-14', 'gpt-5-mini'],
+    undefined,
+    docsRun(),
+  )
+  expect(facts('gpt-5-search-api')).toMatchObject({
+    contextWindow: 200_000,
+    factSources: {
+      contextWindow: {
+        derivation: 'docs-derived',
+        sourceUrl: OPENAI_WEB_SEARCH_GUIDE_URL,
+        path: 'Limitations; Chat Completions API',
+      },
+    },
+  })
+  expect(facts('gpt-5-search-api').absent?.contextWindow).toBeUndefined()
+  expect(facts('gpt-5-search-api-2025-10-14').contextWindow).toBeNull()
+  expect(
+    facts('gpt-5-search-api-2025-10-14').factSources?.contextWindow,
+  ).toBeUndefined()
+  expect(facts('gpt-5-mini').factSources?.contextWindow?.sourceUrl).not.toBe(
+    OPENAI_WEB_SEARCH_GUIDE_URL,
+  )
+
+  const served = globalThis.fetch
+  globalThis.fetch = (input, init) =>
+    requestUrl(input) === OPENAI_WEB_SEARCH_GUIDE_URL
+      ? Promise.resolve(new Response('outage', { status: 503 }))
+      : served(input, init)
+  const run = docsRun()
+  const failed = await openaiModelFacts(
+    ['gpt-5-search-api', 'gpt-5-mini'],
+    undefined,
+    run,
+  )
+  expect(failed('gpt-5-search-api').contextWindow).toBeNull()
+  expect(failed('gpt-5-search-api').absent?.contextWindow).toBe('unavailable')
+  expect(failed('gpt-5-mini').absent?.contextWindow).toBeUndefined()
+  expect(failed('gpt-5-mini').contextWindow).not.toBeNull()
+  expect(run.first.map((failure) => failure.source)).toEqual([
+    OPENAI_WEB_SEARCH_GUIDE_URL,
+  ])
+})
+
 it('marks only unpriced rows when the pricing page alone fails (#371)', async () => {
   serve(allGuides, { 'gpt-5-pro': proPage })
   const served = globalThis.fetch
@@ -272,6 +371,7 @@ it('marks only unpriced rows when the pricing page alone fails (#371)', async ()
   expect(facts('gpt-5-mini').absent?.contextWindow).toBeUndefined()
   expect(run.first.map((failure) => failure.source)).toEqual([
     OPENAI_PRICING_URL,
+    `${OPENAI_PRICING_URL}#service-tiers`,
   ])
 })
 

@@ -1,4 +1,6 @@
 /** Replay facts parsed from each host's own published documentation. */
+import { z } from 'zod'
+
 import { cachedDocs } from './model-facts.ts'
 import type { ChatRequestMap } from './request-map.ts'
 import { fetchText, sha256Text, timeoutSignal } from './types.ts'
@@ -170,6 +172,8 @@ export function explicitCardReplay(text: string): boolean {
   )
 }
 
+const REPLAY_DOC = z.object({ text: z.string(), hash: z.string() })
+
 /**
  * `verify` runs before the body is cached, so a page it rejects is
  * refetched next poll instead of being served from KV for six hours.
@@ -180,16 +184,21 @@ export async function loadReplayDoc(
   cached: typeof cachedDocs = cachedDocs,
   verify?: (text: string) => unknown,
 ): Promise<{ text: string; source: FactSource }> {
-  const doc = await cached(kv, url, async () => {
-    const text = await fetchText(url, { signal: timeoutSignal(30_000) })
-    if (
-      /^\s*<(?:!doctype|html)/i.test(text) &&
-      !url.includes('api-docs.deepseek.com')
-    )
-      throw new Error(`replay docs: ${url} returned HTML`)
-    verify?.(text)
-    return { text, hash: await sha256Text(text) }
-  })
+  const doc = await cached(
+    kv,
+    url,
+    async () => {
+      const text = await fetchText(url, { signal: timeoutSignal(30_000) })
+      if (
+        /^\s*<(?:!doctype|html)/i.test(text) &&
+        !url.includes('api-docs.deepseek.com')
+      )
+        throw new Error(`replay docs: ${url} returned HTML`)
+      verify?.(text)
+      return { text, hash: await sha256Text(text) }
+    },
+    REPLAY_DOC,
+  )
   return {
     text: doc.text,
     source: {

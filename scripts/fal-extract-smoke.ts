@@ -21,8 +21,13 @@ import {
   pricingSection,
   pricingSectionHash,
 } from '../src/server/ingest/extract-fal-pricing.ts'
+import {
+  describeProperty,
+  leverShapes,
+} from '../src/server/ingest/fal-lever-shapes.ts'
+import { requestSchemaPropertyNames } from '../src/server/providers/fact-sources.ts'
 import { falLlmsTxtUrl } from '../src/server/providers/fal.ts'
-import { requestPropertiesOf } from './fal-models.ts'
+import { requestSchemaOf } from './fal-models.ts'
 
 const rawId = process.argv[2] ?? 'heygen/heygen-voice'
 
@@ -44,12 +49,20 @@ try {
   const sourceUrl = falLlmsTxtUrl(rawId)
   const section = pricingSection(await (await fetch(sourceUrl)).text())
   console.log(section)
-  const requestProperties = await requestPropertiesOf(rawId)
-  console.log(`request properties: ${[...requestProperties].sort().join(', ')}`)
+  const schema = await requestSchemaOf(rawId)
+  const requestProperties = requestSchemaPropertyNames(schema)
+  const requestShapes = leverShapes(schema)
+  console.log(
+    `request properties: ${[...requestProperties]
+      .sort()
+      .map((name) => describeProperty(name, requestShapes))
+      .join(', ')}`,
+  )
   const started = performance.now()
   const result = await extractRateCard({
     pricingText: section,
     requestProperties,
+    requestShapes,
     sourceUrl,
     sourceHash: await pricingSectionHash(section),
     now: Math.floor(Date.now() / 1000),

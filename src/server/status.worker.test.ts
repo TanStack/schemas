@@ -373,6 +373,7 @@ describe('getServiceStatus', () => {
       silent: [],
       activities: { image: { rows: 1, score: 1 / 4, filled: 1, needed: 4 } },
       originLinks: 0,
+      unresolvedStatedUpstreams: 0,
     })
     // Chat rows with every fact on the ledger have nothing left to fill.
     expect(allSilent).toEqual({
@@ -383,6 +384,7 @@ describe('getServiceStatus', () => {
       silent: [...FACT_KEYS],
       activities: { chat: { rows: 1, score: 1, filled: 0, needed: 0 } },
       originLinks: 0,
+      unresolvedStatedUpstreams: 0,
     })
     // full: 10 of 10. thin: contextWindow and capabilities of 7 (no
     // OpenAI-compat route, so requestMap and replay are not scored).
@@ -398,6 +400,7 @@ describe('getServiceStatus', () => {
         image: { rows: 1, score: 0, filled: 0, needed: 4 },
       },
       originLinks: 0,
+      unresolvedStatedUpstreams: 0,
     })
 
     // The same rows as `pnpm run gap:report` reads them, off the API.
@@ -451,6 +454,37 @@ describe('getServiceStatus', () => {
     expect(await scoreOf(db, 'stored')).toMatchObject({ score: null, rows: 0 })
   })
 
+  it('keeps the unresolved-upstream tally when the fact score is withheld', async () => {
+    const db = getDb(env)
+    await db.insert(providers).values(provider('stale-up'))
+    await db.insert(models).values(model('stale-up', 'a'))
+    await recordCompleteness(db, NOW)
+    const row = await db.query.cacheMeta.findFirst({
+      where: eq(cacheMeta.key, KEY),
+    })
+    const stored = JSON.parse(row?.lastError ?? '{}') as Record<
+      string,
+      { unresolvedStatedUpstreams?: number }
+    >
+    const entry = stored['stale-up']
+    if (!entry) throw new Error('no stored score')
+    entry.unresolvedStatedUpstreams = 3
+    await db
+      .update(cacheMeta)
+      .set({ lastError: JSON.stringify(stored) })
+      .where(eq(cacheMeta.key, KEY))
+    expect(await scoreOf(db, 'stale-up')).toMatchObject({
+      score: 0,
+      unresolvedStatedUpstreams: 3,
+    })
+    await db.insert(models).values(model('stale-up', 'b'))
+    expect(await scoreOf(db, 'stale-up')).toMatchObject({
+      score: null,
+      rows: 0,
+      unresolvedStatedUpstreams: 3,
+    })
+  })
+
   it('answers with null scores when the record cannot be used', async () => {
     const db = getDb(env)
     await db.insert(providers).values(provider('broken'))
@@ -478,6 +512,7 @@ describe('getServiceStatus', () => {
       silent: [],
       activities: {},
       originLinks: 0,
+      // A record from before #755: the tally is absent and serves as 0.
     }
     for (const entry of [
       7,
@@ -486,6 +521,7 @@ describe('getServiceStatus', () => {
       { ...whole, silent: [1] },
       { ...whole, activities: { chat: { rows: 1 } } },
       { ...whole, originLinks: null },
+      { ...whole, unresolvedStatedUpstreams: null },
       // The `originLink: { have, need }` shape stored before origin links
       // left the score.
       { ...whole, originLinks: undefined, originLink: { have: 0, need: 0 } },
@@ -505,6 +541,7 @@ describe('getServiceStatus', () => {
         silent: [],
         activities: {},
         originLinks: 0,
+        unresolvedStatedUpstreams: 0,
       })
     }
     // An array is not a record. One bad entry does not cost the good ones.
@@ -523,7 +560,11 @@ describe('getServiceStatus', () => {
       .update(cacheMeta)
       .set({ lastError: JSON.stringify({ broken: good, other: { rows: 1 } }) })
       .where(eq(cacheMeta.key, KEY))
-    expect(await scoreOf(db, 'broken')).toEqual({ computedAt: NOW, ...good })
+    expect(await scoreOf(db, 'broken')).toEqual({
+      computedAt: NOW,
+      ...good,
+      unresolvedStatedUpstreams: 0,
+    })
 
     // Deleted.
     await db.delete(cacheMeta).where(eq(cacheMeta.key, KEY))

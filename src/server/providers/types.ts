@@ -230,8 +230,9 @@ export interface SourceSilentEvidence {
 export interface ModelFactSources {
   schemaEndpointId?: FactSource
   /**
-   * A stated link's source (`normalized`: the id matched only after dots
-   * were read as hyphens), or a name-inferred link's evidence.
+   * A stated link's source (`normalized`: the id matched only after
+   * case-folding or dots read as hyphens), or a name-inferred link's
+   * evidence.
    */
   sameAs?: (FactSource & { normalized?: true }) | NameInferredSource
   /** Served at read time, never stored (issue #719). */
@@ -589,6 +590,12 @@ export interface ModelInfo {
    */
   schemaEndpointId?: string | null
   /**
+   * Further routes (public endpoint ids) the provider's own source states
+   * this model runs on, beyond the canonical one. Served after it in
+   * `schemaEndpointIds`.
+   */
+  otherSchemaEndpointIds?: Array<string> | null
+  /**
    * Caller ids that resolve to this row (Anthropic `claude-opus-4-5` →
    * the dated snapshot). An alias may be a listed row of its own, whose
    * `aliasOf` names this one. Empty when the provider documents none.
@@ -864,11 +871,19 @@ export interface ProviderConfig {
   openModelNames?: true
   /**
    * Per-activity override when one provider has multiple data planes
-   * (BytePlus Ark vs Seed Speech). A selection that is only that activity
-   * uses the override as the document profile. A mixed selection keeps
-   * the paths and sets the override's `servers` and `security` on each.
+   * (BytePlus Ark vs Seed Speech). A selection whose every endpoint
+   * resolves to that override uses it as the document profile. A mixed
+   * selection keeps {@link connect} and sets the override's `servers`
+   * and `security` on the paths that take it.
    */
   connectByActivity?: Partial<Record<Activity, ProviderConnect>>
+  /**
+   * Paths that take {@link connectByActivity}. Other paths of that
+   * activity stay on {@link connect}. Omitted means every path of the
+   * activity takes the override. BytePlus lists the voice paths here so
+   * Seed Audio 1.5 (`POST /contents/generations`) stays on Ark.
+   */
+  connectByActivityPaths?: Partial<Record<Activity, ReadonlyArray<string>>>
   /**
    * Stored endpoints are realtime commands, not HTTP on `connect.servers`.
    * `GET /v1/openapi/{id}` keeps their schemas as components tagged

@@ -762,6 +762,20 @@ describe('byteplus video and image tables', () => {
     expect(() => price(card, {}, { generated_images: 1 })).toThrow(
       /input_images/,
     )
+    // Omitted usage is estimated from the request (#762).
+    const estimate = (request: Record<string, unknown>) => {
+      const { amount, estimated } = priceDetailed(card, request)
+      expect(estimated).toEqual(['input_images', 'generated_images'])
+      return Number(amount.toFixed(4))
+    }
+    expect(estimate({ size: '1K' })).toBe(0.045)
+    expect(estimate({ size: '1K', image: ['a', 'b', 'c'] })).toBe(0.051)
+    expect(() =>
+      priceDetailed(card, { sequential_image_generation: 'auto' }),
+    ).toThrow(/generated_images.*cannot be estimated/)
+    expect(() => priceDetailed(card, { image: 'a' })).toThrow(
+      /input_images.*expected a list/,
+    )
   })
 })
 
@@ -896,11 +910,34 @@ describe('byteplus video generation tutorial', () => {
     const result = priceDetailed(card, request, { input_video: false })
     expect(result.estimated).toEqual(['completion_tokens'])
     expect(result.amount.toFixed(2)).toBe('0.60')
+    // Text and image parts are not video input (#767).
+    const estimated = priceDetailed(card, {
+      ...request,
+      content: [
+        { type: 'text', text: 'a cat' },
+        { type: 'image_url', image_url: { url: 'https://example.test/a.png' } },
+      ],
+    })
+    expect(estimated.estimated).toEqual(['completion_tokens', 'input_video'])
+    expect(estimated.amount.toFixed(2)).toBe('0.60')
+    expect(estimated.defaulted).toEqual(['service_tier', 'draft'])
     // Video input carries a minimum-token floor the method does not cover
-    // unless the Lark range was supplied.
+    // unless the Lark range was supplied. A video_url part takes that path
+    // too: estimating input_video true must not price the no-video formula.
     expect(() => priceDetailed(card, request, { input_video: true })).toThrow(
       /estimate_supported/,
     )
+    expect(() =>
+      priceDetailed(card, {
+        ...request,
+        content: [
+          {
+            type: 'video_url',
+            video_url: { url: 'https://example.test/v.mp4' },
+          },
+        ],
+      }),
+    ).toThrow(/estimate_supported/)
   })
 
   it('bills a short input video at the Lark minimum for that output', async () => {
@@ -942,6 +979,29 @@ describe('byteplus video generation tutorial', () => {
     // Past the minimum, the real input length wins.
     expect(video(30, 30, '480p').amount).toBeCloseTo((576_450 * 6.4) / 1e6, 6)
     expect(() => video(31, 2)).toThrow(/min_input_seconds/)
+    // Omitted usage.input_video follows content. No video_url part is the
+    // no-video rate; a video_url part uses the published minimum input length.
+    const body = { resolution: '720p', ratio: '16:9', duration: 5 }
+    const noVideo = priceDetailed(card, {
+      ...body,
+      content: [{ type: 'text', text: 'a cat' }],
+    })
+    expect(noVideo.estimated).toEqual(['completion_tokens', 'input_video'])
+    expect(noVideo.amount.toFixed(3)).toBe('1.156')
+    const withVideo = priceDetailed(card, {
+      ...body,
+      content: [
+        { type: 'text', text: 'edit this' },
+        { type: 'video_url', video_url: { url: 'https://example.test/v.mp4' } },
+      ],
+    })
+    expect(withVideo.estimated).toEqual(['completion_tokens', 'input_video'])
+    expect(withVideo.amount.toFixed(3)).toBe('1.244')
+    expect(withVideo.defaulted).toEqual([
+      'service_tier',
+      'draft',
+      'input_video_duration',
+    ])
     // The generation schema has duration and ratio, not input seconds.
     // That lever must still store; refusing it used to null the card.
     const stored = await storeListedPricing(card, {
@@ -953,6 +1013,7 @@ describe('byteplus video generation tutorial', () => {
         'resolution',
         'duration',
         'ratio',
+        'content',
       ]),
     })
     expect(stored.refused).toBeUndefined()

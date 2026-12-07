@@ -7,6 +7,8 @@
  * quoting part of its bill. Per-count Veo and embedding tables do not
  * match the token header, so those models stay null.
  */
+import { z } from 'zod'
+
 import { compileTokenCard } from '@modelschemas/rate-card'
 import type { RateCard, TokenRateTier } from '@modelschemas/rate-card'
 
@@ -282,20 +284,43 @@ function ratesFor(group: PriceGroup): VertexRates | null {
 
 type PricedFacts = Pick<ModelInfo, 'pricing' | 'factSources'>
 
+const PRICING_PAGE = z.object({
+  rates: z.record(
+    z.string(),
+    z.object({
+      base: z.record(z.string(), z.number()),
+      tiers: z.array(
+        z.object({
+          minPromptTokens: z.number(),
+          rates: z.record(z.string(), z.number()),
+        }),
+      ),
+      expiresAt: z.string().optional(),
+    }),
+  ),
+  hash: z.string(),
+  extractedAt: z.string(),
+})
+
 /** Card-title lookup. Names the page does not price get nothing. */
 export async function vertexModelPricing(
   kv?: KVNamespace,
 ): Promise<(title: string) => PricedFacts> {
-  const doc = await cachedDocs(kv, VERTEX_PRICING_URL, async () => {
-    const html = await fetchText(VERTEX_PRICING_URL)
-    const parsed = parseVertexPricing(html)
-    assertParsed(parsed, 'vertex pricing page')
-    return {
-      rates: Object.fromEntries(parsed),
-      hash: await sha256Text(html),
-      extractedAt: new Date().toISOString(),
-    }
-  })
+  const doc = await cachedDocs(
+    kv,
+    VERTEX_PRICING_URL,
+    async () => {
+      const html = await fetchText(VERTEX_PRICING_URL)
+      const parsed = parseVertexPricing(html)
+      assertParsed(parsed, 'vertex pricing page')
+      return {
+        rates: Object.fromEntries(parsed),
+        hash: await sha256Text(html),
+        extractedAt: new Date().toISOString(),
+      }
+    },
+    PRICING_PAGE,
+  )
   return (title) => {
     const rates = doc.rates[normModelName(title)]
     if (!rates) return {}
@@ -319,7 +344,10 @@ export async function vertexModelPricing(
 /** The rate map compileTokenCard stored, for tests. */
 export function baseRates(card: RateCard): Record<string, number> {
   const table = card.tables.rate
-  const base = table && typeof table === 'object' ? table.base : undefined
+  const nested = table?.standard
+  const sheet =
+    nested && typeof nested === 'object' && 'base' in nested ? nested : table
+  const base = sheet && typeof sheet === 'object' ? sheet.base : undefined
   if (!base || typeof base !== 'object') return {}
   return Object.fromEntries(
     Object.entries(base).filter(

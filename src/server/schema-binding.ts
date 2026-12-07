@@ -77,6 +77,7 @@ export interface ResolvedEndpoint {
   dbId: string
   /** Public endpoint id (path-derived). */
   publicId: string
+  /** The activity the route is filed under, not the URL's. */
   activity: Activity
   /**
    * When the lookup was a model-id alias, the listed rawId to pin on the
@@ -98,12 +99,24 @@ export async function resolveEndpointAlias(
 ): Promise<ResolvedEndpoint | null> {
   const dbId = `${providerId}/${endpointId}`
   const direct = await db.query.endpoints.findFirst({
-    where:
-      activity === undefined
-        ? eq(endpoints.id, dbId)
-        : and(eq(endpoints.id, dbId), eq(endpoints.activity, activity)),
+    where: eq(endpoints.id, dbId),
   })
-  if (direct) {
+  // A route is read under the activity it is filed under, or under the
+  // activity of a model whose stored binding names it (#756: Gemini image
+  // models share `generateContent`, filed under chat).
+  if (
+    direct &&
+    (activity === undefined ||
+      direct.activity === activity ||
+      (await db.query.models.findFirst({
+        where: and(
+          eq(models.providerId, providerId),
+          eq(models.activity, activity),
+          eq(models.schemaEndpointId, endpointId),
+        ),
+        columns: { id: true },
+      })) !== undefined)
+  ) {
     return {
       dbId,
       publicId: endpointId,
@@ -131,17 +144,16 @@ export async function resolveEndpointAlias(
   if (!bound || bound === endpointId) return null
 
   const boundDbId = `${providerId}/${bound}`
+  // The model's binding is the authority: the route may be filed under
+  // another activity than the model's.
   const boundRow = await db.query.endpoints.findFirst({
-    where: and(
-      eq(endpoints.id, boundDbId),
-      eq(endpoints.activity, model.activity),
-    ),
+    where: eq(endpoints.id, boundDbId),
   })
   if (!boundRow) return null
   return {
     dbId: boundDbId,
     publicId: bound,
-    activity: model.activity,
+    activity: boundRow.activity,
     pinRawId: model.rawId,
   }
 }
