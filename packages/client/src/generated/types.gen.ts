@@ -845,6 +845,10 @@ export type Model = {
     | null
   displayName: string | null
   schemaEndpointId: string | null
+  /**
+   * Every route the provider's source states this model runs on: schemaEndpointId first, then any further route (ElevenLabs eleven_v3 also names the text-to-dialogue routes). Empty when schemaEndpointId is null. Each id reads at /v1/schemas/{provider}/{activity}/{endpointId}.
+   */
+  schemaEndpointIds: Array<string>
   contextWindow: number | null
   maxOutput: number | null
   /**
@@ -989,6 +993,10 @@ export type ExportModel = {
     | null
   displayName: string | null
   schemaEndpointId: string | null
+  /**
+   * Every route the provider's source states this model runs on: schemaEndpointId first, then any further route (ElevenLabs eleven_v3 also names the text-to-dialogue routes). Empty when schemaEndpointId is null. Each id reads at /v1/schemas/{provider}/{activity}/{endpointId}.
+   */
+  schemaEndpointIds: Array<string>
   contextWindow: number | null
   maxOutput: number | null
   /**

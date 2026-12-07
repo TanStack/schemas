@@ -114,7 +114,9 @@ spec syncs daily. Responses are JSON unless noted (`text/typescript`,
   (chat, image, video, audio, embeddings, moderation, world, decision, search). Grain=provider
   catalogs (Grok, OpenAI, …) set `activity` on each row and
   `schemaEndpointId` pointing at the shared generation route
-  (`v1/images/generations`, `images/generations`, …). `pricing` is a
+  (`v1/images/generations`, `images/generations`, …);
+  `schemaEndpointIds` lists every route the model runs on, that one
+  first. `pricing` is a
   RateCard (or null when no price is stored). List rows carry a summary:
   `{currency, per: 'token', inputPerMillion, outputPerMillion, tiered?}`
   at the base rate, or `{currency, per: 'second' | 'character' | 'image' | …}`

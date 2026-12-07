@@ -1,0 +1,1 @@
+ALTER TABLE `models` ADD `other_schema_endpoint_ids` text;

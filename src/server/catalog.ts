@@ -258,6 +258,15 @@ function toApiModel(
     activity: row.activity,
     displayName: row.displayName,
     schemaEndpointId,
+    schemaEndpointIds:
+      schemaEndpointId === null
+        ? []
+        : [
+            schemaEndpointId,
+            ...(row.otherSchemaEndpointIds ?? []).filter(
+              (id) => id !== schemaEndpointId,
+            ),
+          ],
     contextWindow: row.contextWindow,
     maxOutput: row.maxOutput,
     modalities: row.modalities,

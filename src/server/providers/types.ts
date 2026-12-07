@@ -590,6 +590,12 @@ export interface ModelInfo {
    */
   schemaEndpointId?: string | null
   /**
+   * Further routes (public endpoint ids) the provider's own source states
+   * this model runs on, beyond the canonical one. Served after it in
+   * `schemaEndpointIds`.
+   */
+  otherSchemaEndpointIds?: Array<string> | null
+  /**
    * Caller ids that resolve to this row (Anthropic `claude-opus-4-5` →
    * the dated snapshot). An alias may be a listed row of its own, whose
    * `aliasOf` names this one. Empty when the provider documents none.
