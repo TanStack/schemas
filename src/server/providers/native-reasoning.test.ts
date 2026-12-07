@@ -1,4 +1,9 @@
+import { readFileSync } from 'node:fs'
 import { requestUrl } from '#/lib/text.ts'
+import {
+  parseSourceSilentEvidence,
+  withSourceSilentEvidence,
+} from '../source-silent-facts.ts'
 import { afterEach, expect, it } from 'vitest'
 import nativeDocs from './fixtures/native-reasoning-docs.json'
 import { parseReasoningEffort } from './openai-model-docs.ts'
@@ -77,6 +82,36 @@ it('reads the GPT-6.2 "rejects none" sentence as mandatory effort with no list',
         docs[`https://developers.openai.com/api/docs/models/${id}.md`] ?? '',
       ),
     ).toEqual({ mode: 'effort', mandatory: true })
+  }
+})
+it('marks the unlisted GPT-6.2 efforts source-silent from the ledger (#838)', () => {
+  const ledger = parseSourceSilentEvidence(
+    readFileSync('docs/source-silent/openai.md', 'utf8'),
+  )
+  for (const rawId of ['gpt-6.2-astra', 'gpt-6.2-sol']) {
+    const url = `https://developers.openai.com/api/docs/models/${rawId}.md`
+    const row = {
+      providerId: 'openai',
+      rawId,
+      activity: 'chat',
+      contextWindow: 1,
+      maxOutput: 1,
+      modalities: {},
+      pricing: {},
+      capabilities: {},
+      reasoning: parseReasoningEffort(docs[url] ?? ''),
+      requestMap: {},
+    }
+    expect(withSourceSilentEvidence(row, 'x', null, ledger)?.efforts).toEqual({
+      derivation: 'source-silent',
+      sourceUrl: url,
+      checkedAt: '2026-12-08',
+    })
+    // A page that lists the levels needs no silence.
+    const listed = { ...row, reasoning: { mode: 'effort', efforts: ['low'] } }
+    expect(
+      withSourceSilentEvidence(listed, 'x', null, ledger)?.efforts,
+    ).toBeUndefined()
   }
 })
 it('reads Mistral normative scoped control values and the model-specific override', () => {

@@ -63,3 +63,7 @@
 - `openai/gpt-6.2-astra-healthcare`: serverTools — no model page (the URL 404s) and the models index does not list this id, so no tool statement exists for it (#707), https://developers.openai.com/api/docs/models/all.md, checked 2026-12-04
 
 - `openai/gpt-6.2-sol-healthcare`: serverTools — no model page (the URL 404s) and the models index does not list this id, so no tool statement exists for it (#707), https://developers.openai.com/api/docs/models/all.md, checked 2026-12-04
+
+- `openai/gpt-6.2-astra`: efforts — Own exact model page says only that the API rejects reasoning effort `none` and lists no values; the Using GPT-6.2 guide names `medium` and `low` as starting points, not a list, and the reasoning guide says supported values are model-dependent (#838), https://developers.openai.com/api/docs/models/gpt-6.2-astra.md, checked 2026-12-08
+
+- `openai/gpt-6.2-sol`: efforts — Own exact model page says only that the API rejects reasoning effort `none` and lists no values; the Using GPT-6.2 guide names `medium` and `low` as starting points, not a list, and the reasoning guide says supported values are model-dependent (#838), https://developers.openai.com/api/docs/models/gpt-6.2-sol.md, checked 2026-12-08
