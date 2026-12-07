@@ -399,7 +399,8 @@ ones).
   Errors are always `{ error: { code, message } }` with remediation hints.
 - **Spec components from zod**: the RateCard family (`packages/rate-card`)
   and `CompactPricing`, `PricingRange`, `ModelReasoning`, `ChatRequestMap`
-  (`src/server/api-schemas.ts`) are zod schemas with a `.meta` id; the TS
+  (`src/server/api-schemas.ts`) and `CredentialMethod`, `CredentialRecord`,
+  `CredentialUnrecorded` (`src/server/credentials/schema.ts`) are zod schemas with a `.meta` id; the TS
   types are inferred from them and `openapi.ts` writes every id'd schema
   into `components.schemas`. Change the zod schema, not a hand-written
   component (the rest of `openapi.ts` is still hand-written). A spec change
@@ -452,7 +453,14 @@ ones).
   `DOPPLER_*` is stripped). Prod: `pnpm run secrets:push` or
   `wrangler secret put`. README has the full production-setup + runbook.
 
-API map: `GET /v1` (index) · `/v1/status` · `/v1/providers[/{p}/models]` ·
+Credential records (#837) live in `src/server/credentials/records/<id>.ts`,
+one file per provider, and are served at
+`GET /v1/providers/{p}/credentials` (MCP `get_provider_credentials`).
+A known provider with no file is `{ recorded: false }`. `staleCredentials`
+on `/v1/status` counts methods whose `verifiedAt` is older than 90 days
+and does not change `status`. Human-only gates are handed back to the person.
+
+API map: `GET /v1` (index) · `/v1/status` · `/v1/providers[/{p}[/models|/credentials]]` ·
 `/v1/models[?activity,provider,capability,q,pricing]` · `/v1/models/{p}/{id}` ·
 `/v1/schemas/{p}[/{activity}[/{endpointId}?kind,version]]` ·
 `POST /v1/validate` · `POST /v1/estimate` · `/v1/changes` · `POST /v1/agents/register-key` ·

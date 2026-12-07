@@ -53,6 +53,7 @@ import { Route as V1AdminExtractFalRouteImport } from './routes/v1/admin/extract
 import { Route as V1AdminProbesProviderRouteImport } from './routes/v1/admin/probes.$provider'
 import { Route as V1AdminSyncProviderRouteImport } from './routes/v1/admin/sync.$provider'
 import { Route as V1ModelsProviderModelIdRouteImport } from './routes/v1/models/$provider.$modelId'
+import { Route as V1ProvidersProviderCredentialsRouteImport } from './routes/v1/providers/$provider.credentials'
 import { Route as V1ProvidersProviderModelsRouteImport } from './routes/v1/providers/$provider.models'
 import { Route as V1SchemasProviderIndexRouteImport } from './routes/v1/schemas/$provider/index'
 import { Route as V1SchemasProviderActivityIndexRouteImport } from './routes/v1/schemas/$provider/$activity/index'
@@ -285,6 +286,12 @@ const V1ModelsProviderModelIdRoute = V1ModelsProviderModelIdRouteImport.update({
   path: '/v1/models/$provider/$modelId',
   getParentRoute: () => rootRouteImport,
 } as any)
+const V1ProvidersProviderCredentialsRoute =
+  V1ProvidersProviderCredentialsRouteImport.update({
+    id: '/credentials',
+    path: '/credentials',
+    getParentRoute: () => V1ProvidersProviderRoute,
+  } as any)
 const V1ProvidersProviderModelsRoute =
   V1ProvidersProviderModelsRouteImport.update({
     id: '/models',
@@ -354,6 +361,7 @@ export interface FileRoutesByFullPath {
   '/v1/admin/probes/$provider': typeof V1AdminProbesProviderRoute
   '/v1/admin/sync/$provider': typeof V1AdminSyncProviderRoute
   '/v1/models/$provider/$modelId': typeof V1ModelsProviderModelIdRoute
+  '/v1/providers/$provider/credentials': typeof V1ProvidersProviderCredentialsRoute
   '/v1/providers/$provider/models': typeof V1ProvidersProviderModelsRoute
   '/v1/schemas/$provider/': typeof V1SchemasProviderIndexRoute
   '/v1/schemas/$provider/$activity/$': typeof V1SchemasProviderActivitySplatRoute
@@ -404,6 +412,7 @@ export interface FileRoutesByTo {
   '/v1/admin/probes/$provider': typeof V1AdminProbesProviderRoute
   '/v1/admin/sync/$provider': typeof V1AdminSyncProviderRoute
   '/v1/models/$provider/$modelId': typeof V1ModelsProviderModelIdRoute
+  '/v1/providers/$provider/credentials': typeof V1ProvidersProviderCredentialsRoute
   '/v1/providers/$provider/models': typeof V1ProvidersProviderModelsRoute
   '/v1/schemas/$provider': typeof V1SchemasProviderIndexRoute
   '/v1/schemas/$provider/$activity/$': typeof V1SchemasProviderActivitySplatRoute
@@ -455,6 +464,7 @@ export interface FileRoutesById {
   '/v1/admin/probes/$provider': typeof V1AdminProbesProviderRoute
   '/v1/admin/sync/$provider': typeof V1AdminSyncProviderRoute
   '/v1/models/$provider/$modelId': typeof V1ModelsProviderModelIdRoute
+  '/v1/providers/$provider/credentials': typeof V1ProvidersProviderCredentialsRoute
   '/v1/providers/$provider/models': typeof V1ProvidersProviderModelsRoute
   '/v1/schemas/$provider/': typeof V1SchemasProviderIndexRoute
   '/v1/schemas/$provider/$activity/$': typeof V1SchemasProviderActivitySplatRoute
@@ -507,6 +517,7 @@ export interface FileRouteTypes {
     | '/v1/admin/probes/$provider'
     | '/v1/admin/sync/$provider'
     | '/v1/models/$provider/$modelId'
+    | '/v1/providers/$provider/credentials'
     | '/v1/providers/$provider/models'
     | '/v1/schemas/$provider/'
     | '/v1/schemas/$provider/$activity/$'
@@ -557,6 +568,7 @@ export interface FileRouteTypes {
     | '/v1/admin/probes/$provider'
     | '/v1/admin/sync/$provider'
     | '/v1/models/$provider/$modelId'
+    | '/v1/providers/$provider/credentials'
     | '/v1/providers/$provider/models'
     | '/v1/schemas/$provider'
     | '/v1/schemas/$provider/$activity/$'
@@ -607,6 +619,7 @@ export interface FileRouteTypes {
     | '/v1/admin/probes/$provider'
     | '/v1/admin/sync/$provider'
     | '/v1/models/$provider/$modelId'
+    | '/v1/providers/$provider/credentials'
     | '/v1/providers/$provider/models'
     | '/v1/schemas/$provider/'
     | '/v1/schemas/$provider/$activity/$'
@@ -973,6 +986,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof V1ModelsProviderModelIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/v1/providers/$provider/credentials': {
+      id: '/v1/providers/$provider/credentials'
+      path: '/credentials'
+      fullPath: '/v1/providers/$provider/credentials'
+      preLoaderRoute: typeof V1ProvidersProviderCredentialsRouteImport
+      parentRoute: typeof V1ProvidersProviderRoute
+    }
     '/v1/providers/$provider/models': {
       id: '/v1/providers/$provider/models'
       path: '/models'
@@ -1005,10 +1025,12 @@ declare module '@tanstack/react-router' {
 }
 
 interface V1ProvidersProviderRouteChildren {
+  V1ProvidersProviderCredentialsRoute: typeof V1ProvidersProviderCredentialsRoute
   V1ProvidersProviderModelsRoute: typeof V1ProvidersProviderModelsRoute
 }
 
 const V1ProvidersProviderRouteChildren: V1ProvidersProviderRouteChildren = {
+  V1ProvidersProviderCredentialsRoute: V1ProvidersProviderCredentialsRoute,
   V1ProvidersProviderModelsRoute: V1ProvidersProviderModelsRoute,
 }
 

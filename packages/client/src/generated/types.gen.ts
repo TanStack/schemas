@@ -87,6 +87,10 @@ export type ServiceStatus = {
      */
     staleProbes?: number
     /**
+     * Present only when a credential method on this provider was verified more than 90 days ago. The method stays served. Does not change status. Update the provider file under src/server/credentials/records/.
+     */
+    staleCredentials?: number
+    /**
      * Present only while polls refuse to clear most of the stored prices of the provider at once. The stored prices stay and may be stale. Does not change status.
      */
     priceClearsRefused?: {
@@ -633,6 +637,223 @@ export type ChatRequestMap = {
   reasoningEffort?: boolean | null
 }
 
+export type CredentialMethod = {
+  /**
+   * api, then cli, then oauth, then browser. The methods array is already in that order. The same kind may repeat.
+   */
+  kind: 'api' | 'cli' | 'oauth' | 'browser'
+  /**
+   * One line on what this method mints.
+   */
+  summary: string
+  /**
+   * A few sentences of markdown. Starts from a person who already owns the account. No click-path. A human-only step is named so the agent stops and hands it back.
+   */
+  runbook: string
+  /**
+   * How the source says a person signs in. null when the source does not say. An empty array is not used.
+   */
+  loginMethods: Array<
+    'email' | 'google' | 'github' | 'apple' | 'microsoft' | 'phone' | 'sso'
+  > | null
+  /**
+   * Gates the source states for this method. Empty means the source names none of card, phone, KYC, waitlist, region, or CAPTCHA. It does not mean the console cannot ask.
+   */
+  gates: Array<{
+    /**
+     * A human-only step the source states. The agent stops and hands it back.
+     */
+    kind: 'card' | 'phone' | 'kyc' | 'waitlist' | 'region' | 'captcha'
+    /**
+     * What the source says about this gate, including the handoff.
+     */
+    detail: string
+  }>
+  /**
+   * The least scope or preset the source names for the catalogued generation endpoints. null when the source names none, or when one value would not cover every catalogued route.
+   */
+  scopes: Array<string> | null
+  /**
+   * The provider page this method was read from.
+   */
+  sourceUrl: string
+  /**
+   * docs: read from the provider documentation on verifiedAt. performed: an agent ran this method on verifiedAt. A docs record is not a performed one.
+   */
+  derivation: 'docs' | 'performed'
+  /**
+   * YYYY-MM-DD. For derivation docs, the day the source was read. For derivation performed, the day an agent ran the flow. A date older than 90 days is still served and counted on GET /v1/status staleCredentials.
+   */
+  verifiedAt: string
+  /**
+   * True when verifiedAt is more than 90 days before the response. The method is still served.
+   */
+  stale: boolean
+}
+
+/**
+ * How an agent obtains this provider's API key. The agent does the obtaining. modelschemas only records the method.
+ */
+export type CredentialRecord = {
+  /**
+   * Provider id. See GET /v1/providers.
+   */
+  provider: string
+  /**
+   * key: the caller sets envVar. none: the provider needs no caller key. delegated: the key belongs to another provider account, named by delegatedTo.
+   */
+  obtains: 'key' | 'none' | 'delegated'
+  /**
+   * Provider id whose account holds the key, when obtains is delegated. Otherwise null.
+   */
+  delegatedTo: string | null
+  /**
+   * Environment variable the caller sets to the minted key. null when obtains is none, or when the source names no variable. Matches providers.auth_env_var when that column is set.
+   */
+  envVar: string | null
+  /**
+   * The shape of the secret the source publishes, such as a prefix. null when the source does not publish one. Never a real key.
+   */
+  keyFormat: string | null
+  /**
+   * Page where a signed-in person mints or views a key. null when the source names none.
+   */
+  consoleUrl: string | null
+  /**
+   * Where a person creates an account. null when the source names no separate signup URL. Runbooks do not perform signup.
+   */
+  signupUrl: string | null
+  /**
+   * What the source says about free credit or a free tier, including that it states no amount. null when the source says nothing about credit.
+   */
+  freeCredit: string | null
+  /**
+   * Shown on every record. Human-only steps are not bypassed.
+   */
+  handoff: 'A gate, a CAPTCHA, or any step the provider reserves for a person is handed back to that person. Nothing in this record describes a way around it. modelschemas never receives or stores the key.'
+  /**
+   * This provider has a credential record.
+   */
+  recorded: true
+  /**
+   * Ordered cheapest and least fragile first: api, cli, oauth, browser.
+   */
+  methods: Array<CredentialMethod>
+  /**
+   * True when any method is stale. Stale methods are still served.
+   */
+  stale: boolean
+  /**
+   * Links for this credential read.
+   */
+  _links: {
+    /**
+     * HAL link.
+     */
+    self: {
+      /**
+       * Path of this read.
+       */
+      href: string
+      /**
+       * HTTP method.
+       */
+      method: 'GET'
+      /**
+       * Response content type.
+       */
+      contentType: string
+      /**
+       * A concrete URL when href is a template.
+       */
+      example?: string
+    }
+    /**
+     * HAL link.
+     */
+    provider: {
+      /**
+       * Path of this read.
+       */
+      href: string
+      /**
+       * HTTP method.
+       */
+      method: 'GET'
+      /**
+       * Response content type.
+       */
+      contentType: string
+      /**
+       * A concrete URL when href is a template.
+       */
+      example?: string
+    }
+  }
+}
+
+export type CredentialUnrecorded = {
+  /**
+   * Provider id.
+   */
+  provider: string
+  /**
+   * This provider has no credential record. The body is this object, not an empty method list.
+   */
+  recorded: false
+  /**
+   * Shown on every response. Human-only steps are not bypassed.
+   */
+  handoff: 'A gate, a CAPTCHA, or any step the provider reserves for a person is handed back to that person. Nothing in this record describes a way around it. modelschemas never receives or stores the key.'
+  /**
+   * Links for this credential read.
+   */
+  _links: {
+    /**
+     * HAL link.
+     */
+    self: {
+      /**
+       * Path of this read.
+       */
+      href: string
+      /**
+       * HTTP method.
+       */
+      method: 'GET'
+      /**
+       * Response content type.
+       */
+      contentType: string
+      /**
+       * A concrete URL when href is a template.
+       */
+      example?: string
+    }
+    /**
+     * HAL link.
+     */
+    provider: {
+      /**
+       * Path of this read.
+       */
+      href: string
+      /**
+       * HTTP method.
+       */
+      method: 'GET'
+      /**
+       * Response content type.
+       */
+      contentType: string
+      /**
+       * A concrete URL when href is a template.
+       */
+      example?: string
+    }
+  }
+}
+
 export type HalLink = {
   /**
    * A path, or an RFC 6570 template when templated is true.
@@ -676,6 +897,7 @@ export type Provider = {
   _links: {
     self: HalLink
     models: HalLink
+    credentials: HalLink
     schemas: HalLink
     openapi?: HalLink
   }
@@ -1352,6 +1574,38 @@ export type ListProviderModelsResponses = {
 
 export type ListProviderModelsResponse =
   ListProviderModelsResponses[keyof ListProviderModelsResponses]
+
+export type GetProviderCredentialsData = {
+  body?: never
+  path: {
+    /**
+     * Provider slug (see GET /v1/providers).
+     */
+    provider: string
+  }
+  query?: never
+  url: '/v1/providers/{provider}/credentials'
+}
+
+export type GetProviderCredentialsErrors = {
+  /**
+   * Error
+   */
+  404: Error
+}
+
+export type GetProviderCredentialsError =
+  GetProviderCredentialsErrors[keyof GetProviderCredentialsErrors]
+
+export type GetProviderCredentialsResponses = {
+  /**
+   * Credential record, or an explicit unrecorded object.
+   */
+  200: CredentialRecord | CredentialUnrecorded
+}
+
+export type GetProviderCredentialsResponse =
+  GetProviderCredentialsResponses[keyof GetProviderCredentialsResponses]
 
 export type ListModelsData = {
   body?: never

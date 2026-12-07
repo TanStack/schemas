@@ -10,6 +10,7 @@ import { activities, changeTypes } from '#/db/schema.ts'
 import type { Activity, ChangeType } from '#/db/schema.ts'
 import { listChanges } from '#/server/changes-api.ts'
 import { getModelDetail, listModelsCatalog } from '#/server/catalog.ts'
+import { getProviderCredentials } from '#/server/credentials/serve.ts'
 import { estimateCost } from '#/server/estimate.ts'
 import { llmsTxt } from '#/server/llms-txt.ts'
 import {
@@ -48,6 +49,18 @@ export const TOOLS: Array<ToolDefinition> = [
         capability: { type: 'string' },
         q: { type: 'string' },
       },
+    },
+  },
+  {
+    name: 'get_provider_credentials',
+    description:
+      "How an agent obtains this provider's API key: console URL, methods in order api then cli then oauth then browser, gates, and key format. recorded false means there is no record yet. modelschemas does not mint or store the key. A gate or CAPTCHA is handed back to the person. A method older than 90 days is still served and counted on GET /v1/status staleCredentials.",
+    inputSchema: {
+      type: 'object',
+      properties: {
+        provider: { type: 'string' },
+      },
+      required: ['provider'],
     },
   },
   {
@@ -182,6 +195,19 @@ async function callTool(
         q: args.q as string | undefined,
       })
       return toolText(result)
+    }
+    case 'get_provider_credentials': {
+      const result = await getProviderCredentials(db, asText(args.provider))
+      if (!result.ok) {
+        return toolText(
+          {
+            error: 'unknown_provider',
+            hint: `Valid providers: ${result.ids.join(', ')}.`,
+          },
+          true,
+        )
+      }
+      return toolText(result.body)
     }
     case 'get_model': {
       const model = await getModelDetail(
