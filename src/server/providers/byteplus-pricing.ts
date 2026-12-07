@@ -1118,9 +1118,9 @@ function warnUnread(table: string, id: string, row: Array<string>): void {
 /**
  * Output frame rate and pixel size per Seedance model, from the video
  * generation tutorial. The page's token formula is
- * `(input s + output s) × width × height × fps / 1024`; cards apply it to
- * output seconds only, since a request with input video refuses the
- * estimate (see `compileSeedanceCard`).
+ * `(input s + output s) × width × height × fps / 1024`. Cards estimate
+ * output seconds alone when the request has no `video_url` part, and add
+ * the published minimum input length when it does (see `compileSeedanceCard`).
  */
 export interface SeedanceGeometry {
   fps: number
@@ -1417,9 +1417,11 @@ export function compileSeedreamProCard(
  * the Lark base, so a duration the table does not list refuses.
  *
  * Draft refuses outright on resolution-priced models: the page bills a draft
- * at a different resolution than the request names. Video input is not a
- * request field Ark exposes as one value (it rides in `content`), so the
- * caller states it as `usage.input_video`. Only models whose rates split on
+ * at a different resolution than the request names. Video input is not one
+ * request field (it rides in `content` as parts with `type: video_url`), so
+ * the billed lever stays `usage.input_video`. Omitted, it is estimated:
+ * true when `content` has a `video_url` part, false when it has none
+ * (text-to-video and image-to-video). Only models whose rates split on
  * video input take it.
  */
 /**
@@ -1485,6 +1487,19 @@ export function compileSeedanceCard(
       param: 'input_video',
       bound: 'usage',
       kind: 'boolean',
+      // Ark states video input as a content part, not a boolean. A
+      // text-to-video or image-to-video body has no video_url part.
+      estimate: {
+        inputs: {
+          content: {
+            param: 'content',
+            kind: 'count',
+            itemType: 'video_url',
+          },
+        },
+        value: { '>': [{ var: 'content' }, 0] },
+        source: { url: source.url, hash: source.hash },
+      },
     }
     variant = { if: [{ var: 'input_video' }, 'video', 'no_video'] }
     inputVideo = {

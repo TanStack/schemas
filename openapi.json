@@ -1940,6 +1940,11 @@
           "kind": {
             "type": "string",
             "const": "count"
+          },
+          "itemType": {
+            "description": "Count only objects whose `type` equals this (`video_url`). Other items do not count.",
+            "type": "string",
+            "minLength": 1
           }
         },
         "required": [
@@ -2036,7 +2041,7 @@
             "description": "Bound only when the estimate runs. Names may not repeat a card input."
           },
           "value": {
-            "description": "Expression yielding the estimated number; it also reads the card's own bound inputs.",
+            "description": "Expression yielding the omitted input: a number, or true or false for a boolean. It also reads the card's own bound inputs.",
             "$ref": "#/components/schemas/RateCardExpr"
           },
           "source": {
@@ -2049,7 +2054,7 @@
           "source"
         ],
         "additionalProperties": false,
-        "description": "The source-published way to estimate a number the caller did not supply. Used only when the input is absent; the result then names the input as estimated, never as a billed price. An input with an estimate has no default."
+        "description": "The source-published way to estimate an input the caller did not supply. Used only when the input is absent; the result then names the input as estimated, never as a billed price. An input with an estimate has no default."
       },
       "RateCardEstimatedNumberInput": {
         "type": "object",
@@ -2077,6 +2082,32 @@
         ],
         "additionalProperties": false
       },
+      "RateCardEstimatedBooleanInput": {
+        "type": "object",
+        "properties": {
+          "param": {
+            "$ref": "#/components/schemas/RateCardParam"
+          },
+          "bound": {
+            "$ref": "#/components/schemas/RateCardBound"
+          },
+          "kind": {
+            "type": "string",
+            "const": "boolean"
+          },
+          "default": {
+            "type": "boolean"
+          },
+          "estimate": {
+            "$ref": "#/components/schemas/RateCardEstimate"
+          }
+        },
+        "required": [
+          "param",
+          "kind"
+        ],
+        "additionalProperties": false
+      },
       "RateCardInput": {
         "oneOf": [
           {
@@ -2086,7 +2117,7 @@
             "$ref": "#/components/schemas/RateCardEnumInput"
           },
           {
-            "$ref": "#/components/schemas/RateCardBooleanInput"
+            "$ref": "#/components/schemas/RateCardEstimatedBooleanInput"
           },
           {
             "$ref": "#/components/schemas/RateCardCountInput"

@@ -112,7 +112,7 @@ function sourceHashes(card: RateCard): string {
   return [
     card.source.hash,
     ...Object.values(card.inputs).flatMap((input) =>
-      input.kind === 'number' && input.estimate
+      (input.kind === 'number' || input.kind === 'boolean') && input.estimate
         ? [input.estimate.source.hash]
         : [],
     ),

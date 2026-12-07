@@ -688,6 +688,83 @@ describe('unread keys and defaults', () => {
     })
   })
 
+  it('estimates a boolean from a typed count before a number that reads it', () => {
+    const ref = { url: source.url, hash: source.hash }
+    const videoCard: RateCard = {
+      inputs: {
+        tokens: {
+          param: 'tokens',
+          bound: 'usage',
+          kind: 'number',
+          estimate: {
+            inputs: {},
+            value: { if: [{ var: 'has_video' }, 2, 1] },
+            source: ref,
+          },
+        },
+        has_video: {
+          param: 'has_video',
+          bound: 'usage',
+          kind: 'boolean',
+          estimate: {
+            inputs: {
+              content: {
+                param: 'content',
+                kind: 'count',
+                itemType: 'video_url',
+              },
+            },
+            value: { '>': [{ var: 'content' }, 0] },
+            source: ref,
+          },
+        },
+      },
+      tables: {},
+      price: { var: 'tokens' },
+      examples: [],
+      source,
+    }
+    expect(rateCardSchema.parse(videoCard)).toEqual(videoCard)
+    const text = [{ type: 'text' }, { type: 'image_url' }]
+    expect(priceDetailed(videoCard, { content: text })).toMatchObject({
+      amount: 1,
+      estimated: ['tokens', 'has_video'],
+      defaulted: [],
+    })
+    expect(
+      priceDetailed(videoCard, {
+        content: [{ type: 'video_url' }, { type: 'text' }, 'nope'],
+      }),
+    ).toMatchObject({ amount: 2, estimated: ['tokens', 'has_video'] })
+    expect(
+      priceDetailed(
+        videoCard,
+        { content: text },
+        { has_video: true, tokens: 4 },
+      ),
+    ).toMatchObject({ amount: 4, estimated: [], ignored: [] })
+    // No content array: the count is an empty list, so the input is not video.
+    expect(priceDetailed(videoCard, {})).toMatchObject({
+      amount: 1,
+      estimated: ['tokens', 'has_video'],
+      defaulted: ['content'],
+    })
+    expect(() => price(videoCard, { content: text }, { tokens: 4 })).toThrow(
+      /has_video \(has_video\): required/,
+    )
+    const hasVideo = videoCard.inputs.has_video
+    if (hasVideo?.kind !== 'boolean') throw new Error('shape')
+    expect(
+      rateCardSchema.safeParse({
+        ...videoCard,
+        inputs: {
+          ...videoCard.inputs,
+          has_video: { ...hasVideo, default: false },
+        },
+      }).success,
+    ).toBe(false)
+  })
+
   it('names a default an estimate input took', () => {
     const estimated = rateCardSchema.parse({
       ...cardFor({ var: 'tokens' }),
