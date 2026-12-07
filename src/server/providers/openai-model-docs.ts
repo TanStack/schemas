@@ -70,6 +70,9 @@ export const OPENAI_MODELS_INDEX_URL =
   'https://developers.openai.com/api/docs/models/all.md'
 export const OPENAI_PRICING_URL =
   'https://developers.openai.com/api/docs/pricing.md'
+/** Chat Completions search models have no model page. This guide names them. */
+export const OPENAI_WEB_SEARCH_GUIDE_URL =
+  'https://developers.openai.com/api/docs/guides/tools-web-search.md'
 export const OPENAI_MODEL_PAGE = (slug: string) =>
   `https://developers.openai.com/api/docs/models/${slug}.md`
 
@@ -401,6 +404,48 @@ export function parseOpenAiSearchPricing(
       out.cacheReadNotOffered.add(model)
     }
     out.set(model, rates)
+  }
+  return out
+}
+
+/**
+ * Context windows from the web search guide's Chat Completions limitations
+ * table. The Responses section's 128k limit is the `web_search` tool, not
+ * these models. Exact ids only: a dated snapshot the table does not name
+ * is not this window. Throws when the heading is gone, a window cell is
+ * unreadable, or `gpt-5-search-api` is missing, so a reshape keeps the
+ * stored window (#839).
+ */
+export function parseOpenAiSearchContext(
+  markdown: string,
+): Map<string, number> {
+  const heading = '\n#### Chat Completions API'
+  const start = markdown.indexOf(heading)
+  if (start < 0) {
+    throw new Error('openai web search guide: no Chat Completions API heading')
+  }
+  const rest = markdown.slice(start + heading.length)
+  const next = rest.search(/\n#### /)
+  const section = next < 0 ? rest : rest.slice(0, next)
+  const out = new Map<string, number>()
+  for (const [model = '', window = ''] of markdownTableRows(section)) {
+    const id = model.replace(/`/g, '').trim()
+    if (id === '' || id.toLowerCase() === 'model') continue
+    const cell = window.trim()
+    const tokens = /^[\d,]+(?:\.\d+)?\s*[kKmM]?$/.test(cell)
+      ? tokenCount(cell)
+      : null
+    if (tokens === null || tokens <= 0) {
+      throw new Error(
+        `openai web search guide: unreadable context window "${cell}" for ${id}`,
+      )
+    }
+    out.set(id, tokens)
+  }
+  if (!out.has('gpt-5-search-api')) {
+    throw new Error(
+      'openai web search guide: Chat Completions table does not name gpt-5-search-api',
+    )
   }
   return out
 }
@@ -1418,6 +1463,11 @@ const SEARCH_PRICING = z.object({
   extractedAt: z.string(),
 })
 
+const SEARCH_CONTEXT = z.object({
+  windows: z.record(z.string(), z.number()),
+  hash: z.string(),
+})
+
 const SERVICE_TIER = z.object({
   rates: RATES,
   tiers: z
@@ -1808,7 +1858,69 @@ export async function openaiModelFacts(
       ? { ...facts, absent }
       : facts
   }
-  return (rawId) => mcpFacts(rawId, familyFacts(rawId))
+  // Only the undated search id. A dated snapshot is a different row, and a
+  // poll that does not list this id does not fetch the guide.
+  const searchListed = rawIds.includes('gpt-5-search-api')
+  const searchContext = searchListed
+    ? await tryDocs(run, OPENAI_WEB_SEARCH_GUIDE_URL, (cached) =>
+        cached(
+          kv,
+          OPENAI_WEB_SEARCH_GUIDE_URL,
+          async () => {
+            const markdown = await fetchText(
+              OPENAI_WEB_SEARCH_GUIDE_URL,
+              undefined,
+              fetcher,
+            )
+            return {
+              windows: Object.fromEntries(parseOpenAiSearchContext(markdown)),
+              hash: await sha256Text(markdown),
+            }
+          },
+          SEARCH_CONTEXT,
+        ),
+      )
+    : null
+  return (rawId) =>
+    searchContextFacts(rawId, mcpFacts(rawId, familyFacts(rawId)))
+  /**
+   * The web search guide's Chat Completions table is the context window
+   * for `gpt-5-search-api`. A page that already stated one wins. A failed
+   * guide keeps the stored window (#839).
+   */
+  function searchContextFacts(
+    rawId: string,
+    facts: OpenAiDocsFacts,
+  ): OpenAiDocsFacts {
+    if (!searchListed || rawId !== 'gpt-5-search-api') return facts
+    const window = searchContext?.windows[rawId]
+    if (searchContext && window !== undefined && facts.contextWindow == null) {
+      const absent = { ...facts.absent }
+      delete absent.contextWindow
+      const { absent: _prior, ...rest } = facts
+      return {
+        ...rest,
+        ...(Object.keys(absent).length > 0 ? { absent } : {}),
+        contextWindow: window,
+        factSources: {
+          ...facts.factSources,
+          contextWindow: {
+            derivation: 'docs-derived',
+            sourceUrl: OPENAI_WEB_SEARCH_GUIDE_URL,
+            sourceHash: searchContext.hash,
+            path: 'Limitations; Chat Completions API',
+          },
+        },
+      }
+    }
+    if (!searchContext && facts.contextWindow == null) {
+      return {
+        ...facts,
+        absent: { ...facts.absent, contextWindow: 'unavailable' },
+      }
+    }
+    return facts
+  }
   /** A realtime id the MCP guide's samples name takes hosted `mcp` (#707). */
   function mcpFacts(rawId: string, facts: OpenAiDocsFacts): OpenAiDocsFacts {
     if (

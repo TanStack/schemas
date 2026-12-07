@@ -193,18 +193,17 @@ const NOT_MEDIA = new Set(['word annotation', 'word annotations'])
 
 /**
  * `Text, Image, Video, Audio, and PDF` → media, or null on any other word.
- * A parenthetical is a qualifier (`Audio (MP3)`, `Video (up to 10s)`) and is
- * dropped, unless it names a medium itself (`Text (and Image, Audio)`): then
- * the list is inside it and the cell is not read.
+ * A markdown link is its label (`[Documents](/docs/document-processing)`).
+ * A parenthetical is a qualifier (`Audio (MP3)`, `Video (up to 10s)`,
+ * `Documents (PDF, Office, OpenDocument)`) and is dropped when every medium
+ * it names is already in the list. A medium only the parenthetical names
+ * (`Text (and Image, Audio)`) is not read: the list may be inside it.
  */
 function mediaList(cell: string): Array<string> | null {
+  const text = cell.replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
+  const outer = text.replace(/\([^)]*\)/g, '')
   const found = new Set<string>()
-  for (const [, inside = ''] of cell.matchAll(/\(([^)]*)\)/g)) {
-    const words = inside.toLowerCase().match(/[a-z]+/g) ?? []
-    if (words.some((word) => word in MEDIA)) return null
-  }
-  const items = cell
-    .replace(/\([^)]*\)/g, '')
+  const items = outer
     .split(/,|\band\b/i)
     .map((item) => item.trim().toLowerCase())
     .filter((item) => item !== '')
@@ -214,7 +213,35 @@ function mediaList(cell: string): Array<string> | null {
     if (!medium) return null
     found.add(medium)
   }
-  return found.size > 0 ? MEDIA_ORDER.filter((m) => found.has(m)) : null
+  if (found.size === 0) return null
+  for (const [, inside = ''] of text.matchAll(/\(([^)]*)\)/g)) {
+    const words = inside.toLowerCase().match(/[a-z]+/g) ?? []
+    if (words.some((word) => word in MEDIA && !found.has(MEDIA[word] ?? ''))) {
+      return null
+    }
+  }
+  return MEDIA_ORDER.filter((medium) => found.has(medium))
+}
+
+/** The page has a Supported data types row. Null modalities then means unread. */
+function statesDataTypes(markdown: string): boolean {
+  return /^\| Supported data types \|/m.test(markdown)
+}
+
+/** The Supported data types cell, one line, for an unread-cell report. */
+function dataTypesCell(markdown: string): string {
+  const cell = markdown.match(
+    /^\| Supported data types \|\s*(.*?)\s*\|\s*$/m,
+  )?.[1]
+  return (cell ?? '').replace(/\s+/g, ' ').trim()
+}
+
+/**
+ * An embedding page says `Text embeddings`. It is not a chat row, so an
+ * unread cell there keeps the stored list and is not a docs failure (#839).
+ */
+function embeddingDataTypes(cell: string): boolean {
+  return /\btext embeddings\b/i.test(cell)
 }
 
 /**
@@ -579,6 +606,13 @@ export interface GeminiPageSection {
   codes: Array<string>
   versions: Array<string>
   modalities: { input: Array<string>; output: Array<string> } | null
+  /**
+   * The Supported data types row is present and names something that is not
+   * a medium. The poll keeps stored modalities instead of writing null.
+   * `modalitiesCell` is that row, for the docs failure a chat page reports.
+   */
+  modalitiesUnreadable?: true
+  modalitiesCell?: string
   tools: Array<string>
   /** The section has a Capabilities row, so `tools` is its whole list. */
   statesTools?: true
@@ -609,11 +643,18 @@ function sectionFrom(chunk: string): GeminiPageSection {
     (id) => !codes.includes(id),
   )
   const outputVideo = parsePageOutputVideo(chunk)
+  const modalities = parsePageModalities(chunk)
   return {
     ids: [...codes, ...versions],
     codes,
     versions,
-    modalities: parsePageModalities(chunk),
+    modalities,
+    ...(statesDataTypes(chunk) && !modalities
+      ? {
+          modalitiesUnreadable: true as const,
+          modalitiesCell: dataTypesCell(chunk),
+        }
+      : {}),
     tools: parsePageTools(chunk),
     ...(capabilitiesRow(chunk) ? { statesTools: true as const } : {}),
     ...(parsePageThinkingSupported(chunk) ? { thinking: true as const } : {}),
@@ -637,13 +678,20 @@ export function parsePageSections(page: string): Array<GeminiPageSection> {
   const modalities = parsePageModalities(markdown)
   const tools = parsePageTools(markdown)
   const statesTools = capabilitiesRow(markdown) !== undefined
-  return modalities || statesTools
+  const unreadable = statesDataTypes(markdown) && !modalities
+  return modalities || statesTools || unreadable
     ? [
         {
           ids: [],
           codes: [],
           versions: [],
           modalities,
+          ...(unreadable
+            ? {
+                modalitiesUnreadable: true as const,
+                modalitiesCell: dataTypesCell(markdown),
+              }
+            : {}),
           tools,
           ...(statesTools ? { statesTools: true as const } : {}),
         },
@@ -677,6 +725,11 @@ type GeminiFeatures = Pick<ModelInfo, 'absent'> & {
   modalities: { input: Array<string>; output: Array<string> } | null
   /** The model page states an output video limit: a video model. */
   outputVideo?: GeminiOutputVideo
+  /**
+   * The models index or this id's page was not read. A data-types cell that
+   * does not parse is not this: the page was read (#839).
+   */
+  pageUnread?: true
   factSources: ModelFactSources
 }
 
@@ -690,6 +743,7 @@ interface LoadedPage {
 
 interface BoundSection {
   modalities: GeminiPageSection['modalities']
+  modalitiesUnreadable?: true
   outputVideo?: GeminiOutputVideo
   tools: Array<string>
   statesTools?: true
@@ -732,6 +786,8 @@ const MODEL_PAGE = z.object({
       modalities: z
         .object({ input: z.array(z.string()), output: z.array(z.string()) })
         .nullable(),
+      modalitiesUnreadable: z.literal(true).optional(),
+      modalitiesCell: z.string().optional(),
       tools: z.array(z.string()),
       statesTools: z.literal(true).optional(),
       thinking: z.literal(true).optional(),
@@ -889,6 +945,25 @@ export async function geminiModelFeatures(
       `gemini model pages: 0 of ${String(loaded.length)} state modalities`,
     )
   }
+  // A chat cell the parser does not read keeps the stored list and is
+  // reported here, so the next rewording shows up in docsFailing. An
+  // embedding page ("Text embeddings") is not a chat row. A video model
+  // states its output-video limit on the same section and is not one either.
+  for (const page of loaded) {
+    for (const section of page.sections) {
+      if (!section.modalitiesUnreadable || section.outputVideo) continue
+      const cell = section.modalitiesCell ?? ''
+      if (embeddingDataTypes(cell)) continue
+      run.failed++
+      if (run.first.length < 5) {
+        run.first.push({
+          source: page.url,
+          error: `unreadable Supported data types: ${cell.slice(0, 80)}`,
+          elapsedMs: 0,
+        })
+      }
+    }
+  }
   // A page with no Capabilities row states tools only through the guide it
   // links (#707). Each guide loads once, under its own cache key.
   const guideOf = new Map(
@@ -972,7 +1047,9 @@ export async function geminiModelFeatures(
     if (facts.length === 0) return result
     return {
       ...result,
-      ...(!index ? { serverTools: null, modalities: null } : {}),
+      ...(!index
+        ? { serverTools: null, modalities: null, pageUnread: true as const }
+        : {}),
       absent: { ...result.absent, ...unavailable(...facts).absent },
     }
   }
@@ -1029,6 +1106,7 @@ export async function geminiModelFeatures(
         serverTools: null,
         modalities: null,
         factSources,
+        pageUnread: true,
         ...unavailable(...absentFacts),
       }
     }
@@ -1093,8 +1171,17 @@ export async function geminiModelFeatures(
       )
     }
     const guideFailed = guideUrl !== undefined && guide === null
+    const absent = {
+      ...(guideFailed ? { serverTools: 'unavailable' as const } : {}),
+      // A row that had modalities must not be nulled by a cell the parser
+      // no longer reads (#839). `unavailable` keeps the stored value. A
+      // chat cell is also a docs failure, recorded above.
+      ...(!bound.modalities && bound.modalitiesUnreadable
+        ? { modalities: 'unavailable' as const }
+        : {}),
+    }
     return {
-      ...(guideFailed ? unavailable('serverTools') : {}),
+      ...(Object.keys(absent).length > 0 ? { absent } : {}),
       reasoning,
       budget,
       serverTools: tools.length > 0 ? tools : null,
@@ -1187,6 +1274,7 @@ function sectionPlacements(
   if (named.length === 1 && named[0]) {
     const bound: BoundSection = {
       modalities: named[0].modalities,
+      modalitiesUnreadable: named[0].modalitiesUnreadable,
       outputVideo: named[0].outputVideo,
       tools: named[0].tools,
       statesTools: named[0].statesTools,
@@ -1208,6 +1296,7 @@ function sectionPlacements(
   if (named.length === 0 && page.sections[0]) {
     const bound: BoundSection = {
       modalities: page.sections[0].modalities,
+      modalitiesUnreadable: page.sections[0].modalitiesUnreadable,
       outputVideo: page.sections[0].outputVideo,
       tools: page.sections[0].tools,
       statesTools: page.sections[0].statesTools,
@@ -1223,6 +1312,7 @@ function sectionPlacements(
   for (const section of named) {
     const bound: BoundSection = {
       modalities: section.modalities,
+      modalitiesUnreadable: section.modalitiesUnreadable,
       outputVideo: section.outputVideo,
       tools: section.tools,
       statesTools: section.statesTools,
