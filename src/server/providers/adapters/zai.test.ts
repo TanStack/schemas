@@ -748,9 +748,10 @@ Prices per 1M tokens.
   })
 
   it('names the variant and quotes the text when max_tokens states no cap', () => {
-    // PostHog ingest_failed 2026-12-05 (25 polls) carried only
-    // "zai: max_tokens description states no output cap": no variant, no
-    // text. The throw stays; it now says where and what it read.
+    // PostHog ingest_failed (2026-12-05 to 2026-12-07, 23 polls in a row on
+    // 12-07) carried only "zai: max_tokens description states no output
+    // cap": no variant, no text. The throw stays; it now says where and
+    // what it read.
     const plain = 'The maximum number of tokens for model output.'
     expect(() => zaiSpecFacts(spec({ visionMaxTokens: plain }))).toThrow(
       'zai: max_tokens description states no output cap at paas/v4/chat/completions max_tokens (model glm-5.3-flashx, glm-5.3-flash, glm-4.6v, glm-4.5v): "The maximum number of tokens for model output."',
@@ -758,40 +759,6 @@ Prices per 1M tokens.
     expect(() => zaiSpecFacts(spec({ textMaxTokens: '' }))).toThrow(
       /states no output cap at paas\/v4\/chat\/completions max_tokens \(model glm-5\.3, .*\): \(no description\)$/,
     )
-  })
-
-  it('reads a max_tokens description written beside a $ref', () => {
-    // OpenAPI 3.1 allows `{ $ref, description }`. Following the $ref alone
-    // drops the sibling and reads "(no description)", so the poll would
-    // throw "states no output cap" on a description that states the caps.
-    const document = spec()
-    const schemas = document.components.schemas as Record<string, unknown>
-    schemas.MaxTokens = { type: 'integer', maximum: 131072 }
-    const text = schemas.ChatCompletionTextRequest as {
-      properties: Record<string, unknown>
-    }
-    text.properties.max_tokens = {
-      $ref: '#/components/schemas/MaxTokens',
-      description: TEXT_MAX_TOKENS,
-    }
-    expect(zaiSpecFacts(document).get('glm-5.3')?.maxOutput).toBe(131_072)
-  })
-
-  it('stores no output cap for a request variant with no max_tokens', () => {
-    // Without a `max_tokens` property there is no description to read, and
-    // the old throw said one "states no output cap". The variant states no
-    // cap, so its ids get null.
-    const document = spec()
-    const vision = document.components.schemas.ChatCompletionVisionRequest
-      .properties as Record<string, unknown>
-    delete vision.max_tokens
-    const facts = zaiSpecFacts(document)
-    expect(facts.get('glm-4.6v')).toMatchObject({
-      activity: 'chat',
-      maxOutput: null,
-    })
-    // The text variant still states its own caps.
-    expect(facts.get('glm-5.3')?.maxOutput).toBe(131_072)
   })
 
   it('drops a flag whose "supported by" clause it cannot read', () => {

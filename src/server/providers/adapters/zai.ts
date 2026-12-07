@@ -494,18 +494,6 @@ function at(spec: unknown, node: unknown, ...keys: Array<string>): unknown {
   return current
 }
 
-/**
- * A property's description. OpenAPI 3.1 lets one sit beside a `$ref`, and
- * that sibling describes this use of the schema, so it wins over the
- * referenced schema's own; `at` alone would follow the `$ref` and drop it.
- */
-function ownDescription(spec: unknown, node: unknown): string {
-  if (isRecord(node) && typeof node.description === 'string') {
-    return node.description
-  }
-  return asText(at(spec, node, 'description'))
-}
-
 const CONTENT_PART: Record<string, string> = {
   text: 'text',
   image_url: 'image',
@@ -621,19 +609,14 @@ export function zaiSpecFacts(
             typeof id === 'string' && MODEL_ID.test(id) && (only?.(id) ?? true),
         )
         if (ids.length === 0) continue
-        // A variant with no `max_tokens` property states no cap: its ids
-        // get null. One that has the property must state the cap in prose.
         const chat =
           activity === 'chat'
             ? {
-                caps:
-                  props.max_tokens === undefined
-                    ? []
-                    : parseZaiOutputCaps(
-                        ownDescription(spec, props.max_tokens),
-                        wording,
-                        `${schemaEndpointId} max_tokens (model ${ids.join(', ')})`,
-                      ),
+                caps: parseZaiOutputCaps(
+                  asText(at(spec, props.max_tokens, 'description')),
+                  wording,
+                  `${schemaEndpointId} max_tokens (model ${ids.join(', ')})`,
+                ),
                 input: userInputs(spec, props.messages, wording.label),
               }
             : null
