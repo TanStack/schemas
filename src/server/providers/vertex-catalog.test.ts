@@ -77,6 +77,22 @@ const THINKING = `
 <p>You can't turn off thinking for Gemini 2.5 Pro.</p>
 `
 
+// docs.cloud.google.com locations page, 2026-12-08. The card hrefs are
+// `/gemini/platform/models/…`. A `#cyber` href is a section of the card
+// above it, not a second page.
+const LIVE_LOCATIONS = `
+<h2 id="google-models" data-text="Google model endpoint locations">Google model endpoint locations</h2>
+<a href="/gemini/platform/models/gemini/3-7-flash">Gemini 3.7 Flash</a>
+<code style="font-size: .75rem" translate="no" dir="ltr">(gemini-3.7-flash)</code>
+<a href="/gemini/platform/models/gemini/4-carbon">Gemini 4 Carbon</a>
+<code style="font-size: .75rem" translate="no" dir="ltr">(gemini-4-carbon)</code>
+<a href="/gemini/platform/models/gemini/4-carbon#cyber">Gemini 4 Carbon for cyber</a>
+<code style="font-size: .75rem" translate="no" dir="ltr">(gemini-4-carbon-cyber-permissive)</code>
+<a href="/gemini/platform/models/vto/virtual-try-on-001">Virtual Try-On</a>
+<code style="font-size: .75rem" translate="no" dir="ltr">(virtual-try-on-001)</code>
+<h2 id="genai-partner-models">Google Cloud partner model endpoint locations</h2>
+`
+
 describe('vertex locations', () => {
   it('reads Google model ids and drops Chirp and partner models', () => {
     expect(parseLocationModels(LOCATIONS)).toEqual([
@@ -93,6 +109,27 @@ describe('vertex locations', () => {
         rawId: 'gemini-3.5-transcribe-live',
         cardPath:
           '/gemini-enterprise-agent-platform/models/gemini/3-5-transcribe',
+      },
+    ])
+  })
+
+  it('reads the platform card links and skips a fragment section', () => {
+    expect(parseLocationModels(LIVE_LOCATIONS)).toEqual([
+      {
+        rawId: 'gemini-3.7-flash',
+        cardPath: '/gemini/platform/models/gemini/3-7-flash',
+      },
+      {
+        rawId: 'gemini-4-carbon',
+        cardPath: '/gemini/platform/models/gemini/4-carbon',
+      },
+      {
+        rawId: 'gemini-4-carbon-cyber-permissive',
+        cardPath: null,
+      },
+      {
+        rawId: 'virtual-try-on-001',
+        cardPath: '/gemini/platform/models/vto/virtual-try-on-001',
       },
     ])
   })

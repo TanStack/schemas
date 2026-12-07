@@ -337,10 +337,17 @@ export const DOCS_TTL_SECONDS = 6 * 60 * 60
 // parentheses (`Documents (PDF, Office, OpenDocument)`, #839). A v59
 // entry stored `modalities: null` for the Gemini 4 rows.
 // v61: Gemini decision rows gained input media and no output medium (#855).
+// A Gemini decision page reads "Calibrated probabilities" as `output: []`
+// (#854). A v60 entry stored `modalities: null`.
 // v62: the xAI models page cache also holds per-input-image prices (#759).
 // A base v61 entry can lack image prices; a head v61 entry can contain
 // Gemini decision rows parsed before the input media change.
-const DOCS_CACHE_VERSION = 'v62'
+// v62 on main: Vertex location cards moved to `/gemini/platform/models/`
+// (#857). A v61 entry stored `cardPath: null`, so a stored price was kept
+// and `pricing_lost` was logged for six hours.
+// v63: combine the xAI image prices and Vertex location card changes. A v62
+// entry from either branch can lack the other branch's parsed data.
+const DOCS_CACHE_VERSION = 'v63'
 
 /** Fresh-window key for one parsed docs page. Shared with the stale copy. */
 export function docsCacheKey(url: string): string {
