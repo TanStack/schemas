@@ -41,6 +41,12 @@ export interface ChatCompletionsProbe {
    * completion no rule can read.
    */
   checks: Array<ProbeCheck>
+  /**
+   * The body field that caps output tokens, when it is not `max_tokens`.
+   * OpenAI's newer models refuse `max_tokens` by name (#846), which is a
+   * 400 no rule reads.
+   */
+  tokensParam?: 'max_completion_tokens'
 }
 
 export type MandatoryRule = 'groq' | 'openai'
@@ -66,11 +72,13 @@ const OVERSIZED_MAX_TOKENS = 10_000_000
 /**
  * Every body streams and the prober cancels a 2xx unread. Cancelling does
  * not guarantee the provider stops billing; the real bound is the one-word
- * prompt (and `max_tokens: 1` on every check but `limits`).
+ * prompt (and a cap of one token on every check but `limits`). The cap is
+ * sent as the provider's `tokensParam`.
  */
 export function probeBody(
   check: ProbeCheck,
   model: string,
+  tokensParam: 'max_tokens' | 'max_completion_tokens' = 'max_tokens',
 ): Record<string, unknown> {
   const hi = [{ role: 'user', content: 'hi' }]
   if (check === 'limits') {
@@ -78,14 +86,14 @@ export function probeBody(
       model,
       stream: true,
       messages: hi,
-      max_tokens: OVERSIZED_MAX_TOKENS,
+      [tokensParam]: OVERSIZED_MAX_TOKENS,
     }
   }
   if (check === 'replay') {
     return {
       model,
       stream: true,
-      max_tokens: 1,
+      [tokensParam]: 1,
       messages: [
         ...hi,
         { role: 'assistant', content: 'ok', reasoning_content: 'x' },
@@ -96,7 +104,7 @@ export function probeBody(
   return {
     model,
     stream: true,
-    max_tokens: 1,
+    [tokensParam]: 1,
     messages: hi,
     reasoning_effort: 'none',
   }

@@ -497,7 +497,7 @@ export async function runProbes(deps: ProbeDeps): Promise<ProbeRunOutcome> {
       continue
     }
     const key = keys.get(probe.provider)!
-    const body = probeBody(check, rawId)
+    const body = probeBody(check, rawId, probe.tokensParam)
     outcome.sent++
     const { status, text } = await sendProbe(probe.url, body, key, fetcher)
     const result = classifyProbeResponse(

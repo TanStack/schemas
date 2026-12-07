@@ -13,8 +13,9 @@ import type { ServedProbeFact } from './types.ts'
 
 /**
  * Real bodies from live probe calls on 2026-11-21 (account ids and a
- * masked key fragment replaced). Every one that is not listed in
- * `DECIDED` must record nothing.
+ * masked key fragment replaced); the `gpt-6.2` and `openai-off-gpt-4o-mini`
+ * ones on 2026-12-08, sent with `max_completion_tokens` (#846). Every one
+ * that is not listed in `DECIDED` must record nothing.
  */
 const DECIDED: Record<string, unknown> = {
   'openai-limits-gpt-4o-mini': { fact: 'maxOutput', value: 16384 },
@@ -32,6 +33,9 @@ const DECIDED: Record<string, unknown> = {
     value: true,
   },
   'openai-off-gpt-5-mini': { fact: 'reasoning.mandatory', value: true },
+  'openai-limits-gpt-6.2-astra': { fact: 'maxOutput', value: 128000 },
+  'openai-off-gpt-6.2-astra': { fact: 'reasoning.mandatory', value: true },
+  'openai-off-gpt-6.2-sol': { fact: 'reasoning.mandatory', value: true },
 }
 
 /** The `mandatoryRule` each captured provider would opt in with. */
@@ -99,6 +103,19 @@ describe('classifyProbeResponse', () => {
     expect(probeBody('replay', 'm').max_tokens).toBe(1)
     expect(probeBody('off', 'm').max_tokens).toBe(1)
     expect(probeBody('limits', 'm').stream).toBe(true)
+  })
+
+  it('caps OpenAI output with max_completion_tokens, never max_tokens (#846)', () => {
+    // GPT-6.2 answers `max_tokens` with a 400 no rule reads (fixture
+    // openai-limits-max_tokens-gpt-6.2-astra).
+    const openai = chatProbes.find((probe) => probe.provider === 'openai')!
+    for (const check of probeChecks(openai)) {
+      const body = probeBody(check, 'm', openai.tokensParam)
+      expect(body).not.toHaveProperty('max_tokens')
+      expect(body.max_completion_tokens).toBe(
+        check === 'limits' ? 10_000_000 : 1,
+      )
+    }
   })
 
   it('redacts the key and its leading and trailing fragments', () => {
