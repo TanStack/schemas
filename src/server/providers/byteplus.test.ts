@@ -26,10 +26,12 @@ import {
 } from './byteplus-pricing.ts'
 import type { ByteplusDoc } from './byteplus-pricing.ts'
 import modelListProviders from './fixtures/byteplus-model-list-providers.json'
+import { BYTEPLUS_AUDIO_GENERATION_PRICING_URL } from './byteplus-audio-generation.ts'
 import {
   BYTEPLUS_ASR_PRICING_URL,
   BYTEPLUS_AUDIO_API_URL,
   BYTEPLUS_AUDIO_PRICING_URL,
+  BYTEPLUS_TTS_BILLING_URL,
 } from './byteplus-speech-pricing.ts'
 import { SEEDANCE_DURATION_DOCS } from './byteplus-video-duration.ts'
 import { BYTEPLUS_REASONING_URL } from './reasoning-config.ts'
@@ -130,6 +132,40 @@ const DOC_FIXTURES: Record<string, () => string> = {
         ['Pay-as-you-go', '-', '0.36', 'USD / Hour', '-'],
       ],
     ]),
+  [BYTEPLUS_TTS_BILLING_URL]: () =>
+    docFixtureHtml([
+      'TTS 3.0 Pricing',
+      [
+        ['Payment', 'Fee (USD)', 'Unit'],
+        ['Pay-as-you-go', '$20', 'USD / million characters'],
+      ],
+      'TTS 2.0 Pricing',
+      [
+        ['Payment', 'Package', 'Fee (USD)', 'Unit', 'Valid Period'],
+        ['Pay-as-you-go', '-', '$30', 'USD / million characters', '-'],
+      ],
+      'Each Chinese character counts as two',
+      'Each English or Greek letter, punctuation mark, special symbol, space, or carriage return counts as one character',
+      'Speech Synthesis Markup Language (SSML) characters count toward billing',
+      'Audio tag characters also count toward billing at USD 20 / million characters',
+    ]),
+  [BYTEPLUS_AUDIO_GENERATION_PRICING_URL]: () =>
+    [
+      '## Audio generation models',
+      '',
+      'Billed on usage.duration_ms.',
+      'Audio track separation is billed separately for each output track.',
+      'A composite track counts as one output track.',
+      '',
+      '| Model name | Task | Online inference |',
+      '| --- | --- | --- |',
+      '| dola-seed-audio-1-5 | Text-to-audio | $0.15 |',
+      '| ^^ | Multimodal reference-to-audio (input without video) | $0.15 |',
+      '| ^^ | Multimodal reference-to-audio (input with video) | $0.90 |',
+      '| ^^ | Video translation and dubbing | $0.60 |',
+      '| ^^ | Audio track separation | $0.05 |',
+      '',
+    ].join('\n'),
 }
 
 const PRICING_TABLES: Array<PricingTable> = [
@@ -330,10 +366,12 @@ describe('byteplus spec generated from the Go SDK', () => {
     ).toEqual([
       ['byteplus/auc/bigmodel/recognize/flash', 'audio'],
       ['byteplus/chat/completions', 'chat'],
+      ['byteplus/contents/generations', 'audio'],
       ['byteplus/contents/generations/tasks', 'video'],
       ['byteplus/contents/generations/tasks/{id}', 'video'],
       ['byteplus/contents/generations/tasks/{id}:delete', 'video'],
       ['byteplus/images/generations', 'image'],
+      ['byteplus/text-to-speech/{voice_id}/streaming', 'audio'],
       ['byteplus/tts/create', 'audio'],
     ])
 
@@ -413,7 +451,7 @@ describe('byteplus spec generated from the Go SDK', () => {
     // Degraded freshness, not a degraded service: every endpoint survives.
     const { endpoints, warnings } = classifyAndBundle(byteplusProvider, fetched)
     expect(warnings).toEqual([])
-    expect(endpoints).toHaveLength(7)
+    expect(endpoints).toHaveLength(9)
   })
 
   it.each(['ok', 'unreachable'] as const)(
@@ -679,9 +717,30 @@ describe('byteplus maker (#710)', () => {
     // seed-1-6-flash is a different family. Its page names the id and no vendor.
     expect(row('seed-1-6-flash-250715')?.maker).toBeUndefined()
     expect(row('seed-1-6-flash-250715')?.factSources?.maker).toBeUndefined()
-    expect(row('seed-asr')?.maker).toBeUndefined()
-    expect(row('seed-asr')?.factSources?.maker).toBeUndefined()
-    expect(row('seed-audio-1.0')?.factSources?.maker).toBeUndefined()
+    // Seed Speech is BytePlus's own product. The voice page names no company.
+    expect(row('seed-asr')).toMatchObject({
+      maker: null,
+      factSources: {
+        maker: { sourceUrl: BYTEPLUS_ASR_PRICING_URL, path: 'unstated' },
+      },
+    })
+    expect(row('seed-audio-1.0')).toMatchObject({
+      maker: null,
+      factSources: {
+        maker: { sourceUrl: BYTEPLUS_AUDIO_PRICING_URL, path: 'unstated' },
+      },
+    })
+    expect(row('dola-seed-tts-3.0')).toMatchObject({
+      maker: null,
+      factSources: {
+        maker: { sourceUrl: BYTEPLUS_TTS_BILLING_URL, path: 'unstated' },
+      },
+    })
+    // The 2026 release table names ByteDance, so the square page is not read.
+    expect(row('dola-seed-audio-1-5-261128')).toMatchObject({
+      maker: 'ByteDance',
+      factSources: { maker: { sourceUrl: RELEASES_2026, path: 'Provider' } },
+    })
   })
 
   it('keeps the stored maker when that family page is down', async () => {
@@ -717,6 +776,21 @@ describe('byteplus Seed Speech cards (#672)', () => {
       inputs: { audio_seconds: { bound: 'usage' } },
       source: { url: BYTEPLUS_ASR_PRICING_URL },
     })
+    expect(
+      models.find((m) => m.rawId === 'dola-seed-tts-3.0')?.pricing,
+    ).toMatchObject({
+      inputs: { characters: { bound: 'usage' } },
+      source: { url: BYTEPLUS_TTS_BILLING_URL },
+    })
+    const audio15 = models.find((m) => m.rawId === 'dola-seed-audio-1-5-261128')
+    expect(audio15?.absent?.pricing).toBeUndefined()
+    expect(audio15?.pricing).toMatchObject({
+      inputs: {
+        duration_ms: { bound: 'usage' },
+        task: { bound: 'usage' },
+      },
+      source: { url: BYTEPLUS_AUDIO_GENERATION_PRICING_URL },
+    })
   })
 
   it('keeps the stored card and reports the page when one is down', async () => {
@@ -726,6 +800,15 @@ describe('byteplus Seed Speech cards (#672)', () => {
     const audio = models.find((m) => m.rawId === 'seed-audio-1.0')
     expect(audio?.pricing).toBeFalsy()
     expect(audio?.absent?.pricing).toBe('unavailable')
+    // The billing page still loaded, so the maker source stands.
+    expect(audio?.factSources?.maker).toMatchObject({
+      sourceUrl: BYTEPLUS_AUDIO_PRICING_URL,
+      path: 'unstated',
+    })
+    const asrDown = await listWith({ [BYTEPLUS_ASR_PRICING_URL]: null })
+    expect(
+      asrDown.models.find((m) => m.rawId === 'seed-asr')?.absent?.maker,
+    ).toBe('unavailable')
     expect(docsFailures?.first.map((f) => f.source)).toContain(
       BYTEPLUS_AUDIO_API_URL,
     )
@@ -744,6 +827,9 @@ describe('byteplus ids the pricing page no longer names (#646)', () => {
     expect(row('glm-4-7-251222')?.absent?.pricing).toBe('cleared')
     // A priced row carries no reason.
     expect(row('seed-2-0-pro-260328')?.absent?.pricing).toBeUndefined()
+    // Named on the audio-generation page, so the Ark clearer does not run.
+    expect(row('dola-seed-audio-1-5-261128')?.absent?.pricing).toBeUndefined()
+    expect(row('dola-seed-audio-1-5-261128')?.pricing).toBeTruthy()
   })
 
   it('keeps the stored card of an id the page names but no table prices', async () => {
@@ -832,9 +918,9 @@ describe('byteplus curated models (no ARK_API_KEY)', () => {
       error: 'ARK_API_KEY is unset; serving the embedded catalog',
       elapsedMs: 0,
     })
-    // 18 chat + 7 video + 5 image + 2 speech.
-    expect(models).toHaveLength(32)
-    expect(new Set(models.map((m) => m.rawId)).size).toBe(32)
+    // 18 chat + 7 video + 5 image + 4 audio.
+    expect(models).toHaveLength(34)
+    expect(new Set(models.map((m) => m.rawId)).size).toBe(34)
 
     const byActivity = new Map<string, number>()
     for (const m of models) {
@@ -847,7 +933,7 @@ describe('byteplus curated models (no ARK_API_KEY)', () => {
     expect(byActivity.get('chat')).toBe(18)
     expect(byActivity.get('video')).toBe(7)
     expect(byActivity.get('image')).toBe(5)
-    expect(byActivity.get('audio')).toBe(2)
+    expect(byActivity.get('audio')).toBe(4)
 
     const seedance = models.find((m) => m.rawId === 'seedance-1-5-pro-251215')
     expect(seedance?.releasedAt).toBe(Date.parse('2025-12-15') / 1000)
@@ -872,9 +958,17 @@ describe('byteplus curated models (no ARK_API_KEY)', () => {
     // Seed Speech is priced from the voice billing pages (#672).
     expect(priced('seed-asr')).toBeTruthy()
     expect(priced('seed-audio-1.0')).toBeTruthy()
+    expect(priced('dola-seed-tts-3.0')).toBeTruthy()
+    expect(priced('dola-seed-audio-1-5-261128')).toBeTruthy()
     // Undated Seed Speech ids keep their poll-time firstSeenAt.
     const asr = models.find((m) => m.rawId === 'seed-asr')
     expect(asr?.releasedAt).toBeNull()
+    expect(
+      models.find((m) => m.rawId === 'dola-seed-tts-3.0')?.releasedAt,
+    ).toBeNull()
+    expect(
+      models.find((m) => m.rawId === 'dola-seed-audio-1-5-261128')?.releasedAt,
+    ).toBe(Date.parse('2026-11-28') / 1000)
 
     const glm = models.find((m) => m.rawId === 'glm-5-2-260617')
     expect(glm?.contextWindow).toBe(1_024_000)
@@ -1089,6 +1183,8 @@ describe('byteplus live models (ARK_API_KEY set)', () => {
     // Seed Speech lives on another host and is in no Ark listing.
     expect(ids).toContain('seed-audio-1.0')
     expect(ids).toContain('seed-asr')
+    expect(ids).toContain('dola-seed-tts-3.0')
+    expect(ids).toContain('dola-seed-audio-1-5-261128')
     // Served by Ark but absent from its own listing.
     expect(ids).toContain('seedream-5-0-lite-260128')
     // A live row must not be duplicated by its curated twin.
@@ -1235,6 +1331,15 @@ describe('byteplus schema provenance', () => {
       'docs-derived',
       null,
     ])
+    // Spliced from the public docs, including when the Go SDK succeeds.
+    expect(by.get('byteplus/contents/generations')).toEqual([
+      'docs-derived',
+      null,
+    ])
+    expect(by.get('byteplus/text-to-speech/{voice_id}/streaming')).toEqual([
+      'docs-derived',
+      null,
+    ])
   })
 
   it('downgrades Ark to a dated claim when it falls back to the embedded doc', async () => {
@@ -1251,5 +1356,14 @@ describe('byteplus schema provenance', () => {
     )
     expect(cancel?.derivation).toBe('docs-derived')
     expect(cancel?.verifiedAt).toBeNull()
+    const audio = endpoints.find(
+      (e) => e.dbId === 'byteplus/contents/generations',
+    )
+    expect(audio?.derivation).toBe('docs-derived')
+    expect(
+      endpoints.find(
+        (e) => e.dbId === 'byteplus/text-to-speech/{voice_id}/streaming',
+      )?.derivation,
+    ).toBe('docs-derived')
   })
 })

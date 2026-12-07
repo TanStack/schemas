@@ -936,6 +936,41 @@ describe('assembleProviderOpenApi', () => {
     expect(audio.document.security).toEqual([{ apiKey: [] }])
   })
 
+  it('keeps Seed Audio 1.5 on Ark when the audio selection also has voice paths', async () => {
+    const ark = 'https://ark.ap-southeast.bytepluses.com/api/v3'
+    const voice = 'https://voice.ap-southeast-1.bytepluses.com/api/v3'
+    await db
+      .insert(endpoints)
+      .values({
+        id: 'byteplus/contents/generations',
+        providerId: 'byteplus',
+        activity: 'audio',
+        method: 'POST',
+        path: '/contents/generations',
+      })
+      .onConflictDoNothing()
+    const audio = await assembleProviderOpenApi(db, 'byteplus', {
+      activity: 'audio',
+    })
+    expect(audio.ok).toBe(true)
+    if (!audio.ok) return
+    const paths = audio.document.paths as Record<
+      string,
+      {
+        servers?: Array<{ url: string }>
+        post?: { security?: Array<Record<string, Array<string>>> }
+      }
+    >
+    expect((audio.document.servers as Array<{ url: string }>)[0]?.url).toBe(ark)
+    expect(audio.document.security).toEqual([{ bearerAuth: [] }])
+    expect(paths['/contents/generations']?.servers).toBeUndefined()
+    expect(paths['/contents/generations']?.post?.security).toBeUndefined()
+    for (const path of ['/tts/create', '/auc/bigmodel/recognize/flash']) {
+      expect(paths[path]?.servers).toEqual([{ url: voice }])
+      expect(paths[path]?.post?.security).toEqual([{ apiKey: [] }])
+    }
+  })
+
   it('publishes per-model Seedance durations and GET/DELETE task status', async () => {
     await db
       .insert(providers)

@@ -1951,7 +1951,8 @@ const SQUARE_MAKER = z.object({
  * (#751). One detail page per family. `displayName` is the maker; a page
  * that names the family and no vendor leaves the id unnamed (not
  * `unstated`: the page is one family, so a blank vendor does not say the
- * id was listed beside other makers). A page that fails to load, or that
+ * id was listed beside other makers). Seed Speech is the exception, and
+ * its voice billing page records `unstated` itself. A page that fails to load, or that
  * never mentions the family, keeps the stored maker of that family's ids.
  * Ids outside `rawIds` get nothing, so a dated sibling the docs already
  * named keeps that spelling.
