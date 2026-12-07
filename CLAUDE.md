@@ -197,7 +197,13 @@ ones).
   maximum; `seed-asr` is the "Audio File ASR Fast Mode" rate. FAL cards come from `extract-fal-pricing.ts`:
   `fal-unit-rate.ts` compiles the common `$X per <unit>` sections with no
   model call, leftovers go to one extract model per distinct Pricing-section
-  hash and are copied onto every row sharing it. A priced leftover must
+  hash and are copied onto every row sharing it. A card whose one lever is
+  usage-bound `megapixels` gets an `estimate` from the row's own
+  `image_size` and `num_images` (#760, `fal-megapixel-estimate.ts`): the
+  preset sizes and the `ceil(w*h/1024²) × num_images` pattern are read
+  from two FAL docs pages on each run, and a page that stops saying so is
+  reported and leaves the cards as they are. No estimate when the Pricing
+  text also bills inputs or references, and no default for `auto`. A priced leftover must
   become a card (one repair turn, same model); a failed one rewinds the
   cursor so the next shard retries it once. The prompt states today's
   date: a promo that has ended is priced at the regular rate the section

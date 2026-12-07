@@ -15,6 +15,11 @@ import {
   schemaVersions,
 } from '../../db/schema.ts'
 import { falLlmsTxtUrl } from '../providers/fal.ts'
+import {
+  FAL_IMAGE_SIZE_PRESETS_URL,
+  FAL_MEGAPIXEL_METHOD_URL,
+} from './fal-megapixel-estimate.ts'
+import { METHOD_PAGE, PRESETS_PAGE } from './fixtures/fal-megapixel-docs.ts'
 import { modelDbId } from './poll-models.ts'
 import { POSTHOG_CAPTURE_URL } from './ingest-signals.ts'
 import type { PostHogBatch } from './ingest-signals.ts'
@@ -882,6 +887,85 @@ describe('extractFalPricing', () => {
       await pricingSectionHash(pricingSection(UNIT_LLMS)),
     )
     expect(card?.source.url).toBe(falLlmsTxtUrl('fal-ai/unit'))
+  })
+
+  it("adds a megapixels estimate from each row's own image_size, to stored cards too (#760)", async () => {
+    const providerId = 'extract-megapixels'
+    await seedProvider(providerId)
+    const size = (dflt: string) => ({
+      default: dflt,
+      anyOf: [
+        { $ref: '#/$defs/ImageSize' },
+        { enum: ['square_hd', 'square', 'landscape_4_3'], type: 'string' },
+      ],
+    })
+    const ids = [
+      await seedCandidate({
+        providerId,
+        rawId: 'fal-ai/a',
+        properties: { image_size: size('landscape_4_3') },
+      }),
+      await seedCandidate({
+        providerId,
+        rawId: 'fal-ai/b',
+        properties: {
+          image_size: size('square'),
+          num_images: { type: 'integer', default: 1 },
+        },
+      }),
+    ]
+    const docsDown = { down: true }
+    const deps = {
+      db: getDb(env),
+      kv: env.SCHEMA_CACHE,
+      secrets: {},
+      now: () => NOW,
+      providerId,
+      fetchText: (url: string) =>
+        Promise.resolve(
+          url === FAL_IMAGE_SIZE_PRESETS_URL
+            ? docsDown.down
+              ? { status: 503 }
+              : PRESETS_PAGE
+            : url === FAL_MEGAPIXEL_METHOD_URL
+              ? METHOD_PAGE
+              : UNIT_LLMS,
+        ),
+      extractCard: () => {
+        throw new Error('the parser should have handled this section')
+      },
+    }
+    const estimates = async () =>
+      Promise.all(
+        ids.map(async (id) => {
+          const row = await getDb(env).query.models.findFirst({
+            where: eq(models.id, id),
+          })
+          const lever = (row?.pricing as RateCard | null)?.inputs.megapixels
+          return lever?.kind === 'number' ? lever.estimate?.inputs : undefined
+        }),
+      )
+
+    // Docs unreadable: the cards are stored as before, with no estimate.
+    expect(await extractFalPricing(deps)).toMatchObject({ written: 2 })
+    expect(await estimates()).toEqual([undefined, undefined])
+
+    // Same Pricing text next run: the stored cards still get the estimate,
+    // each with its own default size, not the sibling's.
+    docsDown.down = false
+    expect(await extractFalPricing(deps)).toMatchObject({
+      written: 2,
+      hashSkipped: 0,
+    })
+    expect(await estimates()).toMatchObject([
+      { image_size: { default: 'landscape_4_3' } },
+      { image_size: { default: 'square' }, num_images: { default: 1 } },
+    ])
+
+    expect(await extractFalPricing(deps)).toMatchObject({
+      written: 0,
+      hashSkipped: 2,
+    })
   })
 
   it('copies one extract onto every row sharing a Pricing hash', async () => {
