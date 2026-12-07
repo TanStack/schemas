@@ -146,7 +146,12 @@ function statedFree(rawId: string, pricing: Record<string, unknown>): boolean {
   const rates = TOKEN_LEVERS.map(([key]) =>
     statedRate(rawId, key, pricing[key]),
   )
+  // A key this does not read (`web_search`, a duration cost) may bill.
+  const onlyTokenKeys = Object.keys(pricing).every((key) =>
+    TOKEN_LEVERS.some(([lever]) => lever === key),
+  )
   return (
+    onlyTokenKeys &&
     rates[0] === 0 &&
     rates[1] === 0 &&
     rates.every((rate) => rate === undefined || rate === 0)

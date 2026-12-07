@@ -2,6 +2,7 @@ import { price } from '@modelschemas/rate-card'
 import type { RateCard } from '@modelschemas/rate-card'
 import { afterEach, describe, expect, it } from 'vitest'
 
+import zeroPriceRow from '../fixtures/vercel-subq-savant-zero-price.json'
 import { OPENAI_SPEC_URL } from '../openai.ts'
 
 import {
@@ -491,20 +492,24 @@ describe('vercel', () => {
   })
 
   it('clears a row that publishes a zero price and throws on an unreadable one (vercel pricing_lost)', () => {
-    // Production, 2026-12-07: subquadratic/subq-savant-1.4 logged
-    // pricing_lost parser_miss on 24 polls. The listing could not be read
-    // from the fix job, so these are the two silent paths that ended in a
-    // null card with no reason, not the captured row.
+    // The row as `GET /v1/models` served it on 2026-12-08 (#860): it
+    // logged pricing_lost parser_miss on every poll from 2026-12-07 16:19
+    // UTC, when its price became `input: "0", output: "0"`.
+    const [captured] = parseVercelModels(zeroPriceRow, SOURCE)
+    expect(captured?.rawId).toBe('subquadratic/subq-savant-1.4')
+    expect(captured?.pricing).toBeNull()
+    expect(captured?.absent).toEqual({ pricing: 'cleared' })
+    expect(captured?.factSources?.pricing).toBeUndefined()
+
     const row = (pricing: unknown) => ({
       data: [{ id: 'subquadratic/subq-savant-1.4', type: 'language', pricing }],
     })
-    const [free] = parseVercelModels(
-      row({ input: '0', output: '0', input_cache_read: '0' }),
+    // Zero tokens beside a key this does not read is not stated free.
+    const [other] = parseVercelModels(
+      row({ input: '0', output: '0', web_search: '1' }),
       SOURCE,
     )
-    expect(free?.pricing).toBeNull()
-    expect(free?.absent).toEqual({ pricing: 'cleared' })
-    expect(free?.factSources?.pricing).toBeUndefined()
+    expect(other?.absent).toBeUndefined()
 
     // One lever billed: not free, and not a full token card either, so the
     // poller keeps the stored card and reports it.
