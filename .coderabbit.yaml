@@ -1,0 +1,10 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+# CodeRabbit is installed on the TanStack org. This turns it off for this
+# repository: no reviews, no summary in the PR description, no status.
+reviews:
+  auto_review:
+    enabled: false
+  high_level_summary: false
+  review_status: false
+  review_progress: false
+  commit_status: false
