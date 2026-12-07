@@ -24,6 +24,9 @@ import type {
   GetModelData,
   GetModelErrors,
   GetModelResponses,
+  GetProviderCredentialsData,
+  GetProviderCredentialsErrors,
+  GetProviderCredentialsResponses,
   GetProviderData,
   GetProviderErrors,
   GetProviderOpenApiData,
@@ -144,6 +147,24 @@ export const listProviderModels = <ThrowOnError extends boolean = false>(
     ListProviderModelsErrors,
     ThrowOnError
   >({ url: '/v1/providers/{provider}/models', ...options })
+
+/**
+ * How an agent obtains this provider's API key
+ *
+ * The record of how to obtain a key. modelschemas does not mint, store, or proxy the key. recorded false means this provider has no record yet, and the body is that object rather than an empty method list. Methods are ordered api, cli, oauth, browser. A method older than 90 days stays served; GET /v1/status counts it on staleCredentials. A gate, a CAPTCHA, or any step the provider reserves for a person is handed back to that person.
+ */
+export const getProviderCredentials = <ThrowOnError extends boolean = false>(
+  options: Options<GetProviderCredentialsData, ThrowOnError>,
+): RequestResult<
+  GetProviderCredentialsResponses,
+  GetProviderCredentialsErrors,
+  ThrowOnError
+> =>
+  (options.client ?? client).get<
+    GetProviderCredentialsResponses,
+    GetProviderCredentialsErrors,
+    ThrowOnError
+  >({ url: '/v1/providers/{provider}/credentials', ...options })
 
 /**
  * Cross-provider model catalog

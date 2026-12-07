@@ -8,6 +8,7 @@
 import { z } from 'zod'
 
 import '#/server/api-schemas.ts'
+import '#/server/credentials/schema.ts'
 
 /**
  * Every schema with a `.meta` id (RateCard and its parts, CompactPricing,
@@ -433,6 +434,31 @@ export const openApiDocument = {
             content: {
               'application/json': {
                 schema: { $ref: '#/components/schemas/ProviderModelList' },
+              },
+            },
+          },
+          '404': errorResponse,
+        },
+      },
+    },
+    '/v1/providers/{provider}/credentials': {
+      get: {
+        operationId: 'getProviderCredentials',
+        summary: "How an agent obtains this provider's API key",
+        description:
+          'The record of how to obtain a key. modelschemas does not mint, store, or proxy the key. recorded false means this provider has no record yet, and the body is that object rather than an empty method list. Methods are ordered api, cli, oauth, browser. A method older than 90 days stays served; GET /v1/status counts it on staleCredentials. A gate, a CAPTCHA, or any step the provider reserves for a person is handed back to that person.',
+        parameters: [providerParam],
+        responses: {
+          '200': {
+            description: 'Credential record, or an explicit unrecorded object.',
+            content: {
+              'application/json': {
+                schema: {
+                  oneOf: [
+                    { $ref: '#/components/schemas/CredentialRecord' },
+                    { $ref: '#/components/schemas/CredentialUnrecorded' },
+                  ],
+                },
               },
             },
           },
@@ -1064,6 +1090,11 @@ export const openApiDocument = {
                   description:
                     'Present only when this provider has probed facts last verified more than 90 days ago. The probed facts stay served. Does not change status. The Worker re-verifies probed facts weekly.',
                 },
+                staleCredentials: {
+                  type: 'integer',
+                  description:
+                    'Present only when a credential method on this provider was verified more than 90 days ago. The method stays served. Does not change status. Update the provider file under src/server/credentials/records/.',
+                },
                 priceClearsRefused: {
                   type: 'object',
                   description:
@@ -1370,10 +1401,11 @@ export const openApiDocument = {
           },
           _links: {
             type: 'object',
-            required: ['self', 'models', 'schemas'],
+            required: ['self', 'models', 'credentials', 'schemas'],
             properties: {
               self: { $ref: '#/components/schemas/HalLink' },
               models: { $ref: '#/components/schemas/HalLink' },
+              credentials: { $ref: '#/components/schemas/HalLink' },
               schemas: { $ref: '#/components/schemas/HalLink' },
               openapi: { $ref: '#/components/schemas/HalLink' },
             },

@@ -45,6 +45,7 @@ describe('agent-auth provider surface', () => {
       'listModels',
       'getModel',
       'listProviders',
+      'getProviderCredentials',
       'listProviderSchemas',
       'getActivitySchemas',
       'validatePayload',
