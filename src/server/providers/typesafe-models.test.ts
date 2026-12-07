@@ -55,7 +55,10 @@ describe('typesafe models page', () => {
     expect(
       price(card, {}, { input_tokens: 1e6, output_tokens: 1e6 }),
     ).toBeCloseTo(0.042)
-    expect(card.tables.rate?.base).toEqual({
+    const standard = card.tables.rate?.standard
+    expect(
+      standard && typeof standard === 'object' ? standard.base : null,
+    ).toEqual({
       input_tokens: 42 / 1e9,
       output_tokens: 0,
     })

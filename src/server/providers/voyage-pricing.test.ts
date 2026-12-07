@@ -38,7 +38,7 @@ describe('voyage pricing page', () => {
         ? compileTokenCard({ input_tokens: priced.inputTokens }, [], SOURCE)
         : null,
     ).toMatchObject({
-      tables: { rate: { base: { input_tokens: 0.06 / 1e6 } } },
+      tables: { rate: { standard: { base: { input_tokens: 0.06 / 1e6 } } } },
     })
     expect(rates.get('voyage-3-large')?.inputTokens).toBe(0.18 / 1e6)
     expect(rates.get('voyage-law-2')?.inputTokens).toBe(0.12 / 1e6)

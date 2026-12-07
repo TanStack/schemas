@@ -552,10 +552,16 @@ describe('amazon-bedrock', () => {
       (model) =>
         model.rawId === 'global.anthropic.claude-sonnet-4-5-20250929-v1:0',
     )
-    expect((base!.pricing as RateCard).tables.rate?.base).toMatchObject({
+    const baseSheet = (base!.pricing as RateCard).tables.rate?.standard
+    expect(
+      baseSheet && typeof baseSheet === 'object' ? baseSheet.base : null,
+    ).toMatchObject({
       input_tokens: 9 / 1e6,
     })
-    expect((global!.pricing as RateCard).tables.rate?.base).toMatchObject({
+    const globalSheet = (global!.pricing as RateCard).tables.rate?.standard
+    expect(
+      globalSheet && typeof globalSheet === 'object' ? globalSheet.base : null,
+    ).toMatchObject({
       input_tokens: 7 / 1e6,
     })
     expect(global?.factSources?.pricing?.sourceUrl).toBe(

@@ -284,7 +284,12 @@ function rateRows(row: ModelRow): Array<Record<string, unknown>> {
   if (isModelsDev(row)) return []
   const rate = row.pricing?.tables?.rate
   if (!rate) return []
-  const rows = 'base' in rate ? [rate.base] : Object.values(rate)
+  // Token cards key `rate` by service tier. Score the standard sheet,
+  // which is the price an omitted tier pays.
+  const nested = rate.standard
+  const sheet =
+    nested && typeof nested === 'object' && 'base' in nested ? nested : rate
+  const rows = 'base' in sheet ? [sheet.base] : Object.values(sheet)
   return rows.every((r) => typeof r === 'object' && r !== null)
     ? (rows as Array<Record<string, unknown>>)
     : []

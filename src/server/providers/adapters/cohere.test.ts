@@ -165,7 +165,11 @@ describe('cohere listModels', () => {
       expect(r7b?.reasoning).toBeUndefined()
       expect(r7b?.pricing).toMatchObject({
         tables: {
-          rate: { base: { input_tokens: 3.75e-8, output_tokens: 1.5e-7 } },
+          rate: {
+            standard: {
+              base: { input_tokens: 3.75e-8, output_tokens: 1.5e-7 },
+            },
+          },
         },
       })
       expect(r7b?.factSources).toMatchObject({
@@ -196,7 +200,7 @@ describe('cohere listModels', () => {
       expect(expanse?.exactCapabilities).toBe(true)
       expect(expanse?.maxOutput).toBe(4000)
       expect(expanse?.pricing).toMatchObject({
-        tables: { rate: { base: { input_tokens: 5e-7 } } },
+        tables: { rate: { standard: { base: { input_tokens: 5e-7 } } } },
       })
 
       // Absent from the models page: listing facts only, no output cap.

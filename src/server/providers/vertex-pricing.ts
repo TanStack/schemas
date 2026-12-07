@@ -344,7 +344,10 @@ export async function vertexModelPricing(
 /** The rate map compileTokenCard stored, for tests. */
 export function baseRates(card: RateCard): Record<string, number> {
   const table = card.tables.rate
-  const base = table && typeof table === 'object' ? table.base : undefined
+  const nested = table?.standard
+  const sheet =
+    nested && typeof nested === 'object' && 'base' in nested ? nested : table
+  const base = sheet && typeof sheet === 'object' ? sheet.base : undefined
   if (!base || typeof base !== 'object') return {}
   return Object.fromEntries(
     Object.entries(base).filter(

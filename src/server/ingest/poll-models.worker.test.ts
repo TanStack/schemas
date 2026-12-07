@@ -2662,7 +2662,7 @@ describe('docs failures (tryDocs)', () => {
     expect(facts(kept)).toEqual(facts(good))
     expect(kept.pricing).not.toEqual(good.pricing)
     expect(kept.pricing).toMatchObject({
-      tables: { rate: { base: { input_tokens: 0.000002 } } },
+      tables: { rate: { standard: { base: { input_tokens: 0.000002 } } } },
     })
 
     // Docs back: nothing to repair, and the failure is gone.
@@ -2911,9 +2911,9 @@ describe('Hugging Face prices follow provider agreement', () => {
     }
     const inputRate = async () => {
       const card = (await storedRow(deps, id, 'org/model')).pricing as {
-        tables: { rate: { base: { input_tokens: number } } }
+        tables: { rate: { standard: { base: { input_tokens: number } } } }
       } | null
-      return card?.tables.rate.base.input_tokens ?? null
+      return card?.tables.rate.standard.base.input_tokens ?? null
     }
 
     expect((await pollWithEvents(deps, provider)).outcome).toMatchObject({
@@ -3150,7 +3150,7 @@ describe('model.updated facts', () => {
     const rateChange = (await written()).at(-1)
     const changed = (rateChange!.payload as { changed?: Array<string> }).changed
     expect(changed?.length).toBeGreaterThan(0)
-    expect(changed).toContain('pricing.tables.rate.base.input_tokens')
+    expect(changed).toContain('pricing.tables.rate.standard.base.input_tokens')
 
     const dated = structuredClone(raised)
     dated.source = { ...dated.source, expiresAt: '2026-12-01T00:00:00.000Z' }

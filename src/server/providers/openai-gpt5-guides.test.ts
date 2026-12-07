@@ -35,6 +35,20 @@ Standard
 | Category | Model | Input | Cached input | Output |
 | --- | --- | --- | --- | --- |
 | Search | gpt-5-search-api | $1.25 | $0.125 | $10.00 |
+
+Short context: ≤272K input tokens. Long context: >272K input tokens.
+
+Flex
+
+| Model | Input | Output | Cached input |
+| --- | --- | --- | --- |
+| gpt-5-mini | $0.125 | $1.00 | $0.0125 |
+
+Fast
+
+| Model | Input | Output | Cached input |
+| --- | --- | --- | --- |
+| gpt-5-mini | $0.45 | $3.60 | $0.045 |
 `
 
 const proPage = `Model ID: \`gpt-5-pro\`
@@ -212,6 +226,7 @@ it('keeps the listing when the docs host forbids the index or a page (#371)', as
   expect(run.first.map((failure) => failure.source)).toEqual([
     OPENAI_MODELS_INDEX_URL,
     OPENAI_PRICING_URL,
+    `${OPENAI_PRICING_URL}#service-tiers`,
   ])
 
   serve(allGuides, { 'gpt-5-pro': proPage })
@@ -272,6 +287,7 @@ it('marks only unpriced rows when the pricing page alone fails (#371)', async ()
   expect(facts('gpt-5-mini').absent?.contextWindow).toBeUndefined()
   expect(run.first.map((failure) => failure.source)).toEqual([
     OPENAI_PRICING_URL,
+    `${OPENAI_PRICING_URL}#service-tiers`,
   ])
 })
 
