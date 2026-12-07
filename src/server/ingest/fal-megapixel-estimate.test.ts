@@ -9,6 +9,7 @@ import {
   FAL_MEGAPIXEL_METHOD_URL,
   loadFalMegapixelDocs,
   withMegapixelEstimate,
+  withSizePresets,
 } from './fal-megapixel-estimate.ts'
 import { compileFalUnitCard } from './fal-unit-rate.ts'
 import { METHOD_PAGE, PRESETS_PAGE } from './fixtures/fal-megapixel-docs.ts'
@@ -161,5 +162,63 @@ describe('withMegapixelEstimate (#760)', () => {
     await expect(
       loadFalMegapixelDocs(() => Promise.resolve({ status: 503 })),
     ).rejects.toThrow(/503/)
+  })
+})
+
+describe('withSizePresets (#770)', () => {
+  // Seedream 5 Pro: $0.0675 up to 1536x1536, $0.135 above.
+  const area = { '*': [{ var: 'size.width' }, { var: 'size.height' }] }
+  const card: RateCard = {
+    inputs: {
+      size: {
+        param: 'image_size',
+        bound: 'request',
+        kind: 'dimensions',
+        // What a model might write: never kept.
+        presets: { square_hd: [1, 1] },
+        default: 'square_hd',
+      },
+    },
+    tables: {},
+    price: { if: [{ '<=': [area, 1536 * 1536] }, 0.0675, 0.135] },
+    examples: [],
+    source: {
+      url: 'https://fal.ai/models/x/llms.txt',
+      hash: 'a'.repeat(64),
+      extractedAt: '2026-12-07T00:00:00.000Z',
+    },
+  }
+
+  it('prices a preset, an object and a WxH string from FAL sizes', async () => {
+    const { presets } = await pages()
+    const sized = withSizePresets(
+      card,
+      { image_size: sizeSchema('auto_2K', [...NAMES, 'auto_2K']) },
+      presets,
+    )
+    expect(rateCardSchema.safeParse(sized).success).toBe(true)
+    expect(sized.inputs.size).toEqual({
+      param: 'image_size',
+      bound: 'request',
+      kind: 'dimensions',
+      presets: Object.fromEntries(NAMES.map((name) => [name, presets[name]])),
+    })
+    expect(price(sized, { image_size: 'landscape_16_9' })).toBe(0.0675)
+    expect(price(sized, { image_size: { width: 2048, height: 2048 } })).toBe(
+      0.135,
+    )
+    expect(price(sized, { image_size: '1536x1536' })).toBe(0.0675)
+    // No size for `auto_2K` in FAL's table: refused, not guessed.
+    expect(() => price(sized, {})).toThrow()
+    expect(() => price(sized, { image_size: 'auto_2K' })).toThrow()
+  })
+
+  it('strips presets and default with no table', () => {
+    expect(withSizePresets(card, {}, {}).inputs.size).toEqual({
+      param: 'image_size',
+      bound: 'request',
+      kind: 'dimensions',
+      presets: {},
+    })
   })
 })

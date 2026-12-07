@@ -111,6 +111,60 @@ describe('compileTokenCard', () => {
     )
   })
 
+  it('prices priority and flex from their own sheets and refuses a tier the card does not publish', () => {
+    const card = compileTokenCard(
+      { input_tokens: 2e-6, output_tokens: 8e-6 },
+      [{ minPromptTokens: 272_000, rates: { input_tokens: 4e-6 } }],
+      source,
+      {
+        serviceTiers: {
+          priority: {
+            rates: { input_tokens: 4e-6, output_tokens: 16e-6 },
+            tiers: [
+              { minPromptTokens: 272_000, rates: { input_tokens: 8e-6 } },
+            ],
+          },
+          flex: { rates: { input_tokens: 1e-6, output_tokens: 4e-6 } },
+        },
+      },
+    )
+    if (!card) throw new Error('did not compile')
+    expect(card.inputs.service_tier).toMatchObject({
+      bound: 'request',
+      kind: 'enum',
+      values: ['standard', 'priority', 'flex'],
+      default: 'standard',
+    })
+    const at = (service_tier: string, input_tokens: number) =>
+      price(card, { service_tier }, { input_tokens, output_tokens: 0 })
+    // 272k is the threshold; a million tokens is already the long sheet.
+    expect(at('standard', 1_000)).toBeCloseTo(1_000 * 2e-6, 9)
+    expect(at('standard', 272_001)).toBeCloseTo(272_001 * 4e-6, 9)
+    // Flex publishes no long-context re-quote, so the short rate holds.
+    expect(at('flex', 272_001)).toBeCloseTo(272_001 * 1e-6, 9)
+    expect(at('priority', 1_000)).toBeCloseTo(1_000 * 4e-6, 9)
+    expect(at('priority', 272_001)).toBeCloseTo(272_001 * 8e-6, 9)
+    // Omitted tier is the default, standard.
+    expect(
+      price(card, {}, { input_tokens: 1_000, output_tokens: 0 }),
+    ).toBeCloseTo(0.002)
+    const standardOnly = compile({ input_tokens: 2e-6, output_tokens: 8e-6 })
+    expect(() =>
+      price(
+        standardOnly,
+        { service_tier: 'priority' },
+        { input_tokens: 1, output_tokens: 0 },
+      ),
+    ).toThrow(expect.objectContaining({ code: 'missing-key' }))
+    expect(() =>
+      price(
+        standardOnly,
+        { service_tier: 'batch' },
+        { input_tokens: 1, output_tokens: 0 },
+      ),
+    ).toThrow(expect.objectContaining({ code: 'bad-input' }))
+  })
+
   it('is null when nothing is priced', () => {
     expect(compileTokenCard({}, [], source)).toBeNull()
     expect(

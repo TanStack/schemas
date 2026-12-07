@@ -1,3 +1,7 @@
+import { z } from 'zod'
+
+import { modelReasoningSchema } from '#/server/api-schemas.ts'
+
 import {
   GEMINI_LIVE_GUIDE_URL,
   geminiNativeAudioThinking,
@@ -393,10 +397,17 @@ export function parsePageThinking(page: string): ModelReasoning | null {
   )?.[1]
   if (cell) {
     if (cell.trim() === 'interleaved reasoning') return null
-    const declared = cell.split(/,|\band\b/).map((value) => value.trim())
-    if (!declared.every((value) => EFFORT_WORDS.includes(value)))
-      throw new Error('gemini model page: unreadable native thinking levels')
-    sets.push(declared)
+    // `configurable` (gemini-4-live, #832) says levels exist and lists
+    // none: the page's prose is then the only place that names them.
+    if (cell.trim() !== 'configurable') {
+      const declared = cell.split(/,|\band\b/).map((value) => value.trim())
+      if (!declared.every((value) => EFFORT_WORDS.includes(value))) {
+        throw new Error(
+          `gemini model page: unreadable native thinking levels "${cell.trim().slice(0, 80)}"`,
+        )
+      }
+      sets.push(declared)
+    }
   }
   for (const para of prose.split(/\n\s*\n/)) {
     if (!/thinking[_\s-]?levels?/i.test(para)) continue
@@ -698,6 +709,58 @@ function docMatches(rawId: string, doc: GeminiIndexDoc): boolean {
   return slug !== null && familyOf(rawId, [slug]) === slug
 }
 
+const MODEL_INDEX = z.array(
+  z.object({ url: z.string(), ids: z.array(z.string()) }),
+)
+
+const THINKING_PAGE = z.object({
+  reasoning: z.record(z.string(), modelReasoningSchema),
+  budgets: z.record(
+    z.string(),
+    z.object({ on: z.number(), off: z.number().nullable() }),
+  ),
+  hash: z.string(),
+})
+
+const MODEL_PAGE = z.object({
+  url: z.string(),
+  sections: z.array(
+    z.object({
+      ids: z.array(z.string()),
+      codes: z.array(z.string()),
+      versions: z.array(z.string()),
+      modalities: z
+        .object({ input: z.array(z.string()), output: z.array(z.string()) })
+        .nullable(),
+      tools: z.array(z.string()),
+      statesTools: z.literal(true).optional(),
+      thinking: z.literal(true).optional(),
+      outputVideo: z
+        .union([
+          z.object({ minSeconds: z.number(), maxSeconds: z.number() }),
+          z.object({
+            stream: z.object({
+              width: z.number(),
+              height: z.number(),
+              fps: z.number(),
+              tokensPerFrame: z.number(),
+              tokensPerSecond: z.number(),
+            }),
+          }),
+        ])
+        .optional(),
+    }),
+  ),
+  reasoning: modelReasoningSchema.nullable(),
+  hash: z.string(),
+  guide: z.string().nullable(),
+})
+
+const GUIDE_TOOLS = z.object({
+  tools: z.array(z.string()),
+  hash: z.string(),
+})
+
 /**
  * Reasoning, server tools and modalities per listed id, with provenance.
  * A model page that fails to load is that family's alone: its rows keep the
@@ -720,27 +783,37 @@ export async function geminiModelFeatures(
   const run = docsRun()
   const [index, thinking, nativeAudio] = await Promise.all([
     tryDocs(run, GEMINI_MODELS_INDEX_URL, (cached) =>
-      cached(kv, GEMINI_MODELS_INDEX_URL, async () => {
-        const parsed = parseModelIndexDocs(
-          await fetchText(GEMINI_MODELS_INDEX_URL),
-        )
-        if (!parsed.some((doc) => modelSlug(doc.url))) {
-          throw new Error('gemini models index: 0 slugs')
-        }
-        return parsed
-      }),
+      cached(
+        kv,
+        GEMINI_MODELS_INDEX_URL,
+        async () => {
+          const parsed = parseModelIndexDocs(
+            await fetchText(GEMINI_MODELS_INDEX_URL),
+          )
+          if (!parsed.some((doc) => modelSlug(doc.url))) {
+            throw new Error('gemini models index: 0 slugs')
+          }
+          return parsed
+        },
+        MODEL_INDEX,
+      ),
     ),
     tryDocs(run, GEMINI_THINKING_URL, (cached) =>
-      cached(kv, GEMINI_THINKING_URL, async () => {
-        const markdown = await fetchText(GEMINI_THINKING_URL)
-        const parsed = parseThinkingPage(markdown)
-        assertParsed(parsed, 'gemini thinking page')
-        return {
-          reasoning: Object.fromEntries(parsed),
-          budgets: Object.fromEntries(parseThinkingBudgets(markdown)),
-          hash: await sha256Text(markdown),
-        }
-      }),
+      cached(
+        kv,
+        GEMINI_THINKING_URL,
+        async () => {
+          const markdown = await fetchText(GEMINI_THINKING_URL)
+          const parsed = parseThinkingPage(markdown)
+          assertParsed(parsed, 'gemini thinking page')
+          return {
+            reasoning: Object.fromEntries(parsed),
+            budgets: Object.fromEntries(parseThinkingBudgets(markdown)),
+            hash: await sha256Text(markdown),
+          }
+        },
+        THINKING_PAGE,
+      ),
     ),
     tryDocs(run, GEMINI_LIVE_GUIDE_URL, (cached) =>
       geminiNativeAudioThinking(rawIds, kv, cached),
@@ -784,20 +857,25 @@ export async function geminiModelFeatures(
     const url = pageUrl(doc.url)
     const optional = unindexed.includes(doc)
     return tryDocs(run, url, (cached) =>
-      cached(kv, url, async () => {
-        const markdown = optional
-          ? ((await fetchOptional(url)) ?? '')
-          : await fetchText(url)
-        const sections = markdown === '' ? [] : parsePageSections(markdown)
-        const named = sections.filter((section) => section.ids.length > 0)
-        return {
-          url,
-          sections,
-          reasoning: named.length <= 1 ? parsePageThinking(markdown) : null,
-          hash: await sha256Text(markdown),
-          guide: parsePageGuide(markdown),
-        }
-      }),
+      cached(
+        kv,
+        url,
+        async () => {
+          const markdown = optional
+            ? ((await fetchOptional(url)) ?? '')
+            : await fetchText(url)
+          const sections = markdown === '' ? [] : parsePageSections(markdown)
+          const named = sections.filter((section) => section.ids.length > 0)
+          return {
+            url,
+            sections,
+            reasoning: named.length <= 1 ? parsePageThinking(markdown) : null,
+            hash: await sha256Text(markdown),
+            guide: parsePageGuide(markdown),
+          }
+        },
+        MODEL_PAGE,
+      ),
     )
   })
   const loaded = pages.flatMap((page) => (page ? [page] : []))
@@ -827,13 +905,18 @@ export async function geminiModelFeatures(
           [
             url,
             await tryDocs(run, url, (cached) =>
-              cached(kv, url, async () => {
-                const markdown = await fetchText(url)
-                return {
-                  tools: parseGuideTools(markdown),
-                  hash: await sha256Text(markdown),
-                }
-              }),
+              cached(
+                kv,
+                url,
+                async () => {
+                  const markdown = await fetchText(url)
+                  return {
+                    tools: parseGuideTools(markdown),
+                    hash: await sha256Text(markdown),
+                  }
+                },
+                GUIDE_TOOLS,
+              ),
             ),
           ] as const,
       ),

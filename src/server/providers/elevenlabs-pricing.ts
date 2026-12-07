@@ -29,8 +29,11 @@
  * Speech-to-text add-ons (keyterms, transcript editing) are left off: the
  * base hourly rate is the model's price.
  */
+import { z } from 'zod'
+
 import { compileUnitCard, price } from '@modelschemas/rate-card'
 import type { RateCard } from '@modelschemas/rate-card'
+import { rateCardSchema } from '@modelschemas/rate-card/schema'
 
 import { tagDocsFacts } from './fact-sources.ts'
 import type { cachedDocs } from './model-facts.ts'
@@ -361,6 +364,11 @@ export function compileElevenLabsCards(
 
 type PricedFacts = Pick<ModelInfo, 'pricing' | 'factSources'>
 
+const MODEL_CARDS = z.object({
+  cards: z.record(z.string(), rateCardSchema),
+  hash: z.string(),
+})
+
 export async function elevenLabsModelPricing(
   kv: KVNamespace | undefined,
   cached: typeof cachedDocs,
@@ -383,6 +391,7 @@ export async function elevenLabsModelPricing(
         hash: source.hash,
       }
     },
+    MODEL_CARDS,
   )
   return (rawId) => {
     const pricing = doc.cards[rawId]

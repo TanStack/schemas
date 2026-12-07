@@ -49,9 +49,12 @@ import {
   arkGoFileUrl,
   buildArkSpecFromGo,
 } from './byteplus-ark-build.ts'
+import { byteplusAudioGenerationPricing } from './byteplus-audio-generation.ts'
+import { withSeedAudioGeneration } from './byteplus-audio-spec.ts'
 import {
   byteplusModelMakers,
   byteplusModelPricing,
+  byteplusSquareMakers,
 } from './byteplus-pricing.ts'
 import { byteplusSpeechPricing } from './byteplus-speech-pricing.ts'
 import { byteplusServerTools } from './byteplus-tools.ts'
@@ -93,6 +96,17 @@ import type {
 const ARK_MODELS_URL = 'https://ark.ap-southeast.bytepluses.com/api/v3/models'
 
 /**
+ * Voice-host paths. Ark audio (`/contents/generations`) is not in this
+ * list: an activity-wide voice override would send that call to the wrong
+ * host.
+ */
+const BYTEPLUS_VOICE_PATHS = [
+  '/tts/create',
+  '/auc/bigmodel/recognize/flash',
+  '/text-to-speech/{voice_id}/streaming',
+]
+
+/**
  * Both hosts' generation surfaces classify by exact path (the Ark and voice
  * documents have no overlapping paths).
  */
@@ -105,7 +119,7 @@ function classify(path: string): Activity | null {
   ) {
     return 'video'
   }
-  if (path === '/tts/create' || path === '/auc/bigmodel/recognize/flash') {
+  if (path === '/contents/generations' || BYTEPLUS_VOICE_PATHS.includes(path)) {
     return 'audio'
   }
   return null
@@ -135,7 +149,7 @@ async function fetchArkSpec(env: ProviderSecrets): Promise<{
     )
     const { spec, warnings } = buildArkSpecFromGo(files)
     return {
-      spec,
+      spec: withSeedAudioGeneration(spec),
       source: {
         url: ARK_GO_SOURCE_URL,
         // One document from many files: hash their concatenation in the
@@ -304,11 +318,25 @@ const BYTEPLUS_MODELS: Array<CuratedModel> = [
   image('seedream-5-0-lite-260128', 14),
   image('seedream-4-5-251128', 14),
   image('seedream-4-0-250828', 14),
-  // Seed Speech (voice host — separate product and API key)
+  // Seed Audio 1.5 is ModelArk (POST /contents/generations), not the
+  // voice host. Seed Speech is the voice host and a separate API key.
+  // seed-audio-1.0 stays on POST /tts/create. TTS 3.0 does not share it.
+  {
+    rawId: 'dola-seed-audio-1-5-261128',
+    activity: 'audio',
+    input: ['text', 'image', 'audio', 'video'],
+    output: ['audio', 'video'],
+  },
   {
     rawId: 'seed-audio-1.0',
     activity: 'audio',
     input: ['text', 'audio'],
+    output: ['audio'],
+  },
+  {
+    rawId: 'dola-seed-tts-3.0',
+    activity: 'audio',
+    input: ['text'],
     output: ['audio'],
   },
   {
@@ -425,6 +453,7 @@ function arkFamilyActivity(rawId: string): Activity | null {
   const id = rawId.toLowerCase()
   if (id.includes('seedream')) return 'image'
   if (id.includes('seedance')) return 'video'
+  if (id.includes('seed-audio') || id.includes('seed-tts')) return 'audio'
   return null
 }
 
@@ -623,17 +652,23 @@ async function listModels(
       elapsedMs: 0,
     })
   }
-  const [pricing, speech, reasoning, tools, makers] = await Promise.all([
-    byteplusModelPricing(docs, kv),
-    byteplusSpeechPricing(docs, kv),
-    byteplusModelReasoning(kv),
-    byteplusServerTools(docs, kv),
-    byteplusModelMakers(docs, kv),
-  ])
+  const [pricing, speech, audioGeneration, reasoning, tools, makers] =
+    await Promise.all([
+      byteplusModelPricing(docs, kv),
+      byteplusSpeechPricing(docs, kv),
+      byteplusAudioGenerationPricing(docs, kv),
+      byteplusModelReasoning(kv),
+      byteplusServerTools(docs, kv),
+      byteplusModelMakers(docs, kv),
+    ])
   const withPricing = (models: Array<ModelInfo>): Array<ModelInfo> =>
     models.map((model) => {
-      // Seed Speech is priced on the voice billing pages, not the Ark one.
-      const priced = speech(model.rawId) ?? pricing(model.rawId)
+      // Voice rows and Seed Audio 1.5 are priced on their own pages. The
+      // Ark pricing page must not clear an id those pages price.
+      const priced =
+        speech(model.rawId) ??
+        audioGeneration(model.rawId) ??
+        pricing(model.rawId)
       const hosted = tools(model.rawId)
       // Both pages may name tools for one row; keep every one of them.
       const merged = [
@@ -667,8 +702,19 @@ async function listModels(
         makers(model.rawId),
       )
     })
+  // Square vendors only for ids the list and the releases leave unnamed.
+  // A dated sibling those pages already named keeps their spelling.
+  const withMakers = async (
+    models: Array<ModelInfo>,
+  ): Promise<Array<ModelInfo>> => {
+    const open = models
+      .filter((model) => Object.keys(makers(model.rawId)).length === 0)
+      .map((model) => model.rawId)
+    const square = await byteplusSquareMakers(docs, kv, open)
+    return models.map((model) => overlayModelFacts(model, square(model.rawId)))
+  }
   if (!key) {
-    const models = withPricing(curatedModels())
+    const models = await withMakers(withPricing(curatedModels()))
     noteMissingSeedanceDurations(models)
     return {
       models,
@@ -691,7 +737,7 @@ async function listModels(
   // Ark serves but does not enumerate.
   const liveIds = new Set(live.map((m) => m.rawId))
   const gapFillers = curatedModels().filter((m) => !liveIds.has(m.rawId))
-  const models = withPricing([...live, ...gapFillers])
+  const models = await withMakers(withPricing([...live, ...gapFillers]))
   noteMissingSeedanceDurations(models)
   return {
     models,
@@ -716,13 +762,14 @@ export const byteplusProvider: ProviderConfig = {
   defaultDerivation: 'probe-verified',
   specGrain: 'provider',
   // Default document is Ark. Seed Speech uses the voice host and
-  // X-Api-Key. A mixed document keeps those paths and overrides `servers`
-  // and `security` on each, so the Ark bearer profile is not sent there.
-  // `?activity=audio` is still the voice document on its own.
+  // X-Api-Key, and only on the voice paths. Seed Audio 1.5 is audio on
+  // the Ark host, so an audio-only document that also contains it stays
+  // on Ark and stamps the voice host on the voice paths.
   connect: bearerConnect(BYTEPLUS_ARK_BASE_URL, 'Ark'),
   connectByActivity: {
     audio: headerApiKeyConnect(BYTEPLUS_VOICE_BASE_URL, 'X-Api-Key'),
   },
+  connectByActivityPaths: { audio: BYTEPLUS_VOICE_PATHS },
   fetchSpec,
   listModels,
   classify,

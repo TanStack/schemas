@@ -205,7 +205,24 @@ It is never read from an id's shape.
   ([2026](https://docs.byteplus.com/docs/en/modelark/model-release-announcement.md),
   [2025](https://docs.byteplus.com/docs/en/modelark/model-release-announcement-2025.md)),
   where an older table's Model Name and Model Version are joined into the
-  id (`GPT-OSS-120B` + `250805`); Mistral an overview Summary that opens
+  id (`GPT-OSS-120B` + `250805`) and a leading `bytedance-` on a versioned
+  id is also the catalog id (`bytedance-seed-1.6` + `250615` is
+  `seed-1-6-250615`); else `vendor.displayName` on the public
+  [model-square detail page](https://ai.byteplus.com/ark/region:ap-southeast-1/model/detail?Id=seed-1-6)
+  for the family (a trailing `YYMMDD` or `YYYYMMDD` comes off the catalog
+  id) when those pages name none. Seed Speech (`seed-audio-1.0`,
+  `seed-asr`, `dola-seed-tts-3.0`) is `unstated` from its
+  [voice billing pages](https://docs.byteplus.com/en/docs/byteplusvoice/audiopricing)
+  (TTS 3.0 from
+  [TTS billing](https://docs.byteplus.com/en/docs/byteplusvoice/TTS_Billing)):
+  BytePlus's own product, and those pages name no company, so `maker`
+  stays null and `firstParty` is true. Seed Audio 1.5
+  (`dola-seed-audio-1-5-261128`) uses that same order; the 2026 release
+  announcement names ByteDance. Its price is on the
+  [ModelArk pricing markdown](https://ai.byteplus.com/ark/region:ap-southeast-1/docs/model-pricing.md)
+  (`usage.duration_ms / 60000` times the task rate, no track-count
+  multiplier). TTS 3.0 is $20 per million characters on the TTS billing
+  page (a Chinese character counts as two); Mistral an overview Summary that opens
   "A third-party ... model from Z.ai"
   ([models](https://docs.mistral.ai/models)), copied onto the listing's
   alias group, and the record's `third-party` tag when the Summary names
@@ -554,7 +571,9 @@ reviewer; deployment branches limited to `main` and tags `v*`.
 3. That merge's Publish run sees no changesets and a version npm lacks,
    so it runs CI, packs, then (after the `npm` environment approval)
    `npm stage publish`. Inspect the tarball artifacts on the run. Pushing
-   a `vX.Y.Z` tag still works as a manual trigger.
+   a `vX.Y.Z` tag still works as a manual trigger. Approve within 7 days:
+   the tarball artifact expires then, and the approved job fails. Cancel
+   a run left waiting longer and rerun Publish on main.
 4. On [npmjs.com](https://www.npmjs.com) → **Staged Packages**, 2FA-approve
    in the same order as bootstrap. Until you approve, `npm install` cannot
    see the version.

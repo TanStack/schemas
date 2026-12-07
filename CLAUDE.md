@@ -128,6 +128,12 @@ ones).
   Seed Speech document, which no SDK covers. The model catalog is live when
   `ARK_API_KEY` is set (Ark `GET /models`), with the embedded catalog filling
   the gaps that listing omits — Seed Speech and unlisted-but-served ids.
+  Seed Audio 1.5 is spliced onto the Ark document as docs-derived
+  `POST /contents/generations` (the Go SDK has no type for it, so it is
+  not an `ARK_ENDPOINTS` entry). TTS 3.0 is
+  `POST /text-to-speech/{voice_id}/streaming` on the voice document.
+  `connectByActivityPaths` keeps that Ark audio path on the Ark host;
+  only the voice paths use the voice host.
 - **Gemini video** (#658) is the Interactions API (`POST /v1beta/interactions`),
   which the Discovery document lacks. `gemini-video.ts` builds one endpoint
   per video model at sync time: Google's Interactions OpenAPI request with
@@ -175,7 +181,15 @@ ones).
   and the poller refuses a poll that would clear 5 or more stored prices
   and over half of the priced rows the provider lists (`refusesPriceClears`).
   A refused mass clear repeats every poll until the adapter or the bound
-  changes, or the stale cards are nulled by hand in D1. Wrap a
+  changes, or the stale cards are nulled by hand in D1. Every
+  `cachedDocs`/`cachedGoogleDocs` call passes the parser's zod schema as
+  `shape` (#752): a stored entry of another shape is a miss reported as
+  `ingest_failed` (`providerId: 'docs-cache'`), and a load of another shape
+  throws unstored. Raw page text is `DOCS_TEXT`; `ModelInfo` and
+  `UnitCardSpec` have shared schemas (`model-info-shape.ts`,
+  `unit-card-shape.ts`). A schema that reuses `rateCardSchema` refuses the
+  whole page for one bad card. The schema states the shape only: a parse
+  whose values change still needs the `DOCS_CACHE_VERSION` bump. Wrap a
   docs load in `tryDocs` (`model-facts.ts`) so its throw marks rows
   `unavailable(...)` and is reported as `docsFailures` instead of failing
   the provider's poll; the listing itself is never wrapped. While a
@@ -205,7 +219,12 @@ ones).
   Speech cards come from the voice billing pages
   (`byteplus-speech-pricing.ts`): Seed Audio bills the response's
   `original_duration` and estimates it at the published 120 second
-  maximum; `seed-asr` is the "Audio File ASR Fast Mode" rate. FAL cards come from `extract-fal-pricing.ts`:
+  maximum; `seed-asr` is the "Audio File ASR Fast Mode" rate; TTS 3.0
+  (`dola-seed-tts-3.0`) is $20 per million characters (a Chinese
+  character counts as two). Seed Audio 1.5
+  (`dola-seed-audio-1-5-261128`) is priced from the ModelArk pricing
+  markdown (`byteplus-audio-generation.ts`): `usage.duration_ms / 60000`
+  times the task rate, with no track-count multiplier. FAL cards come from `extract-fal-pricing.ts`:
   `fal-unit-rate.ts` compiles the common `$X per <unit>` sections with no
   model call, leftovers go to one extract model per distinct Pricing-section
   hash and are copied onto every row sharing it. A card whose one lever is
@@ -224,7 +243,23 @@ ones).
   footnote (`gemini-video-estimate.ts`). On that card only, omitted
   `input_tokens` and `output_tokens` default to 0 so a duration-only
   estimate matches the published clip price, and a supplied count still
-  wins. A priced leftover must
+  wins.
+  FAL's
+  poll lists `status=deprecated` rows too (#764): still served, so they
+  stay rows with `deprecatedAt` set, and the extract prices a deprecated
+  row the newest poll listed. Ids no FAL listing names
+  (`FAL_UNLISTED_ENDPOINT_IDS`) are looked up by id with no key, since a
+  keyed lookup answers them with no metadata. A
+  request-bound lever must read its property as the row's input schema
+  types and spells it (#766, `fal-lever-shapes.ts`): the extract prompt
+  lists each property's type, values and default, a card that disagrees
+  is rejected into the repair turn and never copied onto such a row, and
+  a stored one is re-extracted though its Pricing text is unchanged. The
+  same check (#770) refuses an enum that omits a value the schema lists
+  (an unpriced value stays in `values` and out of the table, so pricing
+  it refuses), and an enum on a property that takes `{width, height}`:
+  that is a `dimensions` input, whose presets and default come from FAL's
+  size table and the row's schema (`withSizePresets`), never the model. A priced leftover must
   become a card (one repair turn, same model); a failed one rewinds the
   cursor so the next shard retries it once. The prompt states today's
   date: a promo that has ended is priced at the regular rate the section
@@ -270,7 +305,15 @@ ones).
   source that says another company makes it and names none (Mistral's
   record tag; `firstParty` false); an unlisted id gets no entry. BytePlus
   reads its model list, then its two release announcement pages
-  (`BYTEPLUS_RELEASE_URLS`). Groq model pages fill `openWeights`
+  (`BYTEPLUS_RELEASE_URLS`; a versioned id with a leading `bytedance-`
+  is also stored on the catalog id), then `vendor.displayName` on the
+  public model-square detail page for an id none of those name
+  (`BYTEPLUS_SQUARE_DETAIL`). Seed Speech (`seed-audio-1.0`, `seed-asr`,
+  `dola-seed-tts-3.0`) is `unstated` from its voice billing page:
+  BytePlus's own product, and that page names no company, so `maker`
+  stays null and `firstParty` is true. Seed Audio 1.5
+  (`dola-seed-audio-1-5-261128`) takes its maker from the same order;
+  the 2026 release announcement names ByteDance. Groq model pages fill `openWeights`
   (`groqPageOpenWeights`). A stored row's first `releasedAt`, `providerMetadata` or `maker`
   is written with no `model.updated`. Migration `0014` is a drizzle custom
   migration that converted the stored lists. A fact the provider's docs do not state can

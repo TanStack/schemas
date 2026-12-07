@@ -237,6 +237,30 @@ export function requestSchemaProperties(
 }
 
 /**
+ * Positive numeric defaults of top-level request properties. A string
+ * default that parses as a number (`"60"`) counts; zero and non-numeric
+ * defaults do not, because an estimate cannot price them.
+ */
+export function requestSchemaNumberDefaults(
+  schema: unknown,
+): Map<string, number> {
+  const defaults = new Map<string, number>()
+  if (!isRecord(schema)) return defaults
+  for (const [name, node] of Object.entries(propertiesOf(schema, schema))) {
+    if (!isRecord(node)) continue
+    const raw = node.default
+    const value =
+      typeof raw === 'number'
+        ? raw
+        : typeof raw === 'string' && raw.trim() !== ''
+          ? Number(raw)
+          : Number.NaN
+    if (Number.isFinite(value) && value > 0) defaults.set(name, value)
+  }
+  return defaults
+}
+
+/**
  * One `[model id, request schema]` per entry of a `model` discriminator.
  * A union walked whole would give every model its siblings' fields.
  */

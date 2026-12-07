@@ -273,13 +273,17 @@ describe('sambanova listModels docs', () => {
       expect(minimax?.modalities).toEqual(TEXT)
       expect(minimax?.capabilities).toContain('seed')
       const card = minimax?.pricing as {
-        tables?: { rate?: { base?: Record<string, number> } }
+        tables?: {
+          rate?: { standard?: { base?: Record<string, number> } }
+        }
       }
-      expect(card.tables?.rate?.base?.cache_read_tokens).toBeCloseTo(
+      expect(card.tables?.rate?.standard?.base?.cache_read_tokens).toBeCloseTo(
         0.00000006,
         12,
       )
-      expect(card.tables?.rate?.base?.cache_write_tokens).toBeUndefined()
+      expect(
+        card.tables?.rate?.standard?.base?.cache_write_tokens,
+      ).toBeUndefined()
     } finally {
       globalThis.fetch = original
     }

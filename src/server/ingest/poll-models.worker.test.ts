@@ -1,3 +1,4 @@
+import { z } from 'zod'
 import { bodyText, requestUrl } from '#/lib/text.ts'
 import { describe, expect, it, vi } from 'vitest'
 import { compileTokenCard } from '@modelschemas/rate-card'
@@ -2661,7 +2662,7 @@ describe('docs failures (tryDocs)', () => {
     expect(facts(kept)).toEqual(facts(good))
     expect(kept.pricing).not.toEqual(good.pricing)
     expect(kept.pricing).toMatchObject({
-      tables: { rate: { base: { input_tokens: 0.000002 } } },
+      tables: { rate: { standard: { base: { input_tokens: 0.000002 } } } },
     })
 
     // Docs back: nothing to repair, and the failure is gone.
@@ -2852,7 +2853,8 @@ describe('docs failures (tryDocs)', () => {
   it('serves cached docs and skips the rest once failures have cost the budget', async () => {
     const kv = env.SCHEMA_CACHE
     const cachedUrl = `${DOC}?cached`
-    await cachedDocs(kv, cachedUrl, () => Promise.resolve({ rows: 3 }))
+    const ROWS = z.object({ rows: z.number() })
+    await cachedDocs(kv, cachedUrl, () => Promise.resolve({ rows: 3 }), ROWS)
     // One load that hung to its timeout.
     const run = { ...docsRun(), failed: 1, lostMs: 60_000 }
     let fetches = 0
@@ -2862,12 +2864,14 @@ describe('docs failures (tryDocs)', () => {
     }
     expect(
       await tryDocs(run, cachedUrl, (cached) =>
-        cached(kv, cachedUrl, fetchDoc),
+        cached(kv, cachedUrl, fetchDoc, ROWS),
       ),
     ).toEqual({ rows: 3 })
     const missUrl = `${DOC}?miss`
     expect(
-      await tryDocs(run, missUrl, (cached) => cached(kv, missUrl, fetchDoc)),
+      await tryDocs(run, missUrl, (cached) =>
+        cached(kv, missUrl, fetchDoc, ROWS),
+      ),
     ).toBeNull()
     expect(fetches).toBe(0)
     expect(docsReport(run)).toEqual({ failed: 1, skipped: 1, first: [] })
@@ -2907,9 +2911,9 @@ describe('Hugging Face prices follow provider agreement', () => {
     }
     const inputRate = async () => {
       const card = (await storedRow(deps, id, 'org/model')).pricing as {
-        tables: { rate: { base: { input_tokens: number } } }
+        tables: { rate: { standard: { base: { input_tokens: number } } } }
       } | null
-      return card?.tables.rate.base.input_tokens ?? null
+      return card?.tables.rate.standard.base.input_tokens ?? null
     }
 
     expect((await pollWithEvents(deps, provider)).outcome).toMatchObject({
@@ -3146,7 +3150,7 @@ describe('model.updated facts', () => {
     const rateChange = (await written()).at(-1)
     const changed = (rateChange!.payload as { changed?: Array<string> }).changed
     expect(changed?.length).toBeGreaterThan(0)
-    expect(changed).toContain('pricing.tables.rate.base.input_tokens')
+    expect(changed).toContain('pricing.tables.rate.standard.base.input_tokens')
 
     const dated = structuredClone(raised)
     dated.source = { ...dated.source, expiresAt: '2026-12-01T00:00:00.000Z' }

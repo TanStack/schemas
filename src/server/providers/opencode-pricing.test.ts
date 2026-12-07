@@ -93,7 +93,7 @@ const doc = (text: string) => ({
 })
 
 type Card = RateCard & {
-  tables: { rate: Record<string, Record<string, number>> }
+  tables: { rate: { standard?: { base?: Record<string, number> } } }
 }
 
 describe('parseOpenCodePricing', () => {
@@ -109,27 +109,33 @@ describe('parseOpenCodePricing', () => {
     const card = (id: string) => cards.get(id) as Card
     expect(card('opus').source.url).toBe(OPENCODE_PRICING_URL)
     expect(card('opus').tables.rate).toEqual({
-      base: {
-        input_tokens: 4 / 1e6,
-        output_tokens: 20 / 1e6,
-        cache_read_tokens: 0.2 / 1e6,
-        cache_write_tokens: 5 / 1e6,
+      standard: {
+        base: {
+          input_tokens: 4 / 1e6,
+          output_tokens: 20 / 1e6,
+          cache_read_tokens: 0.2 / 1e6,
+          cache_write_tokens: 5 / 1e6,
+        },
       },
     })
     expect(card('gpt').tables.rate).toEqual({
-      base: {
-        input_tokens: 5 / 1e6,
-        output_tokens: 30 / 1e6,
-        cache_read_tokens: 0.5 / 1e6,
-      },
-      '272000': {
-        input_tokens: 10 / 1e6,
-        output_tokens: 45 / 1e6,
-        cache_read_tokens: 1 / 1e6,
+      standard: {
+        base: {
+          input_tokens: 5 / 1e6,
+          output_tokens: 30 / 1e6,
+          cache_read_tokens: 0.5 / 1e6,
+        },
+        '272000': {
+          input_tokens: 10 / 1e6,
+          output_tokens: 45 / 1e6,
+          cache_read_tokens: 1 / 1e6,
+        },
       },
     })
     // The billed price, not the struck-through list price.
-    expect(card('mistral').tables.rate.base?.input_tokens).toBe(0.68 / 1e6)
+    expect(card('mistral').tables.rate.standard?.base?.input_tokens).toBe(
+      0.68 / 1e6,
+    )
     expect(
       price(card('jev'), {}, { input_tokens: 1_000_000, output_tokens: 5 }),
     ).toBeCloseTo(0.042)
@@ -148,10 +154,12 @@ describe('parseOpenCodePricing', () => {
     // with no rule, so the row is unverified rather than billed at $0.04.
     expect(cards.has('grok-imagine-image-2.0')).toBe(false)
     expect(sun.tables.rate).toEqual({
-      base: {
-        input_tokens: 8 / 1e6,
-        output_tokens: 30 / 1e6,
-        cache_read_tokens: 2 / 1e6,
+      standard: {
+        base: {
+          input_tokens: 8 / 1e6,
+          output_tokens: 30 / 1e6,
+          cache_read_tokens: 2 / 1e6,
+        },
       },
     })
     expect(sun.inputs.num_images).toEqual({
@@ -176,10 +184,12 @@ describe('parseOpenCodePricing', () => {
       price(sun, {}, { num_images: 2, input_tokens: 0, output_tokens: 0 }),
     ).toBeCloseTo(2)
     expect(banana.tables.rate).toEqual({
-      base: {
-        input_tokens: 1.5 / 1e6,
-        output_tokens: 7.5 / 1e6,
-        image_output_tokens: 30 / 1e6,
+      standard: {
+        base: {
+          input_tokens: 1.5 / 1e6,
+          output_tokens: 7.5 / 1e6,
+          image_output_tokens: 30 / 1e6,
+        },
       },
     })
     // The "About $0.034 per 1K" clause is not a resolution price.
@@ -200,10 +210,15 @@ describe('parseOpenCodePricing', () => {
   it('prices embedding rows on input tokens only', () => {
     const cards = parseOpenCodePricing(doc(EMBEDDING_PAGE))
     const small = cards.get('text-embedding-3-small') as Card
-    expect(small.tables.rate).toEqual({ base: { input_tokens: 0.02 / 1e6 } })
-    expect(Object.keys(small.inputs)).toEqual(['input_tokens'])
+    expect(small.tables.rate).toEqual({
+      standard: { base: { input_tokens: 0.02 / 1e6 } },
+    })
+    expect(Object.keys(small.inputs)).toEqual(['service_tier', 'input_tokens'])
     expect(price(small, {}, { input_tokens: 1_000_000 })).toBeCloseTo(0.02)
-    expect((cards.get('qwen3-embedding-8b') as Card).tables.rate.base).toEqual({
+    expect(
+      (cards.get('qwen3-embedding-8b') as Card | undefined)?.tables.rate
+        .standard?.base,
+    ).toEqual({
       input_tokens: 0.01 / 1e6,
     })
   })

@@ -353,6 +353,10 @@ export type RateCardCountInput = {
   param: RateCardParam
   bound?: RateCardBound
   kind: 'count'
+  /**
+   * Count only objects whose `type` equals this (`video_url`). Other items do not count.
+   */
+  itemType?: string
 }
 
 /**
@@ -389,7 +393,7 @@ export type RateCardEstimateInput =
   | RateCardDimensionsInput
 
 /**
- * The source-published way to estimate a number the caller did not supply. Used only when the input is absent; the result then names the input as estimated, never as a billed price. An input with an estimate has no default.
+ * The source-published way to estimate an input the caller did not supply. Used only when the input is absent; the result then names the input as estimated, never as a billed price. An input with an estimate has no default.
  */
 export type RateCardEstimate = {
   /**
@@ -399,7 +403,7 @@ export type RateCardEstimate = {
     [key: string]: RateCardEstimateInput
   }
   /**
-   * Expression yielding the estimated number; it also reads the card's own bound inputs.
+   * Expression yielding the omitted input: a number, or true or false for a boolean. It also reads the card's own bound inputs.
    */
   value: RateCardExpr
   source: RateCardSourceRef
@@ -413,10 +417,18 @@ export type RateCardEstimatedNumberInput = {
   estimate?: RateCardEstimate
 }
 
+export type RateCardEstimatedBooleanInput = {
+  param: RateCardParam
+  bound?: RateCardBound
+  kind: 'boolean'
+  default?: boolean
+  estimate?: RateCardEstimate
+}
+
 export type RateCardInput =
   | RateCardEstimatedNumberInput
   | RateCardEnumInput
-  | RateCardBooleanInput
+  | RateCardEstimatedBooleanInput
   | RateCardCountInput
   | RateCardDimensionsInput
 
@@ -930,7 +942,7 @@ export type Model = {
    */
   weightsUrl: string | null
   /**
-   * The maker as the host names it: Groq's owned_by, the Provider column of BytePlus's model list or of its release announcements, Mistral's "A third-party ... model from X" summary, the Authors line of Google's Gemma model card. Never read from an id prefix, never copied from another provider; it can name the host's own company. null with factSources.maker path unstated when the host's page lists the model and names no maker; null with path third-party when the page says another company makes it and does not name that company (firstParty is then false); null with no factSources.maker when the page does not list the model. Telling a host's own models from hosted ones is decidable from this field on Mistral and Gemini only.
+   * The maker as the host names it: Groq's owned_by, the Provider column of BytePlus's model list or of its release announcements, or vendor.displayName on BytePlus's model-square page when those name none, Mistral's "A third-party ... model from X" summary, the Authors line of Google's Gemma model card. Never read from an id prefix, never copied from another provider; it can name the host's own company. null with factSources.maker path unstated when the host's page lists the model and names no maker; null with path third-party when the page says another company makes it and does not name that company (firstParty is then false); null with no factSources.maker when the page does not list the model. Telling a host's own models from hosted ones is decidable from this field on Mistral and Gemini only.
    */
   maker: string | null
   /**
@@ -1078,7 +1090,7 @@ export type ExportModel = {
    */
   weightsUrl: string | null
   /**
-   * The maker as the host names it: Groq's owned_by, the Provider column of BytePlus's model list or of its release announcements, Mistral's "A third-party ... model from X" summary, the Authors line of Google's Gemma model card. Never read from an id prefix, never copied from another provider; it can name the host's own company. null with factSources.maker path unstated when the host's page lists the model and names no maker; null with path third-party when the page says another company makes it and does not name that company (firstParty is then false); null with no factSources.maker when the page does not list the model. Telling a host's own models from hosted ones is decidable from this field on Mistral and Gemini only.
+   * The maker as the host names it: Groq's owned_by, the Provider column of BytePlus's model list or of its release announcements, or vendor.displayName on BytePlus's model-square page when those name none, Mistral's "A third-party ... model from X" summary, the Authors line of Google's Gemma model card. Never read from an id prefix, never copied from another provider; it can name the host's own company. null with factSources.maker path unstated when the host's page lists the model and names no maker; null with path third-party when the page says another company makes it and does not name that company (firstParty is then false); null with no factSources.maker when the page does not list the model. Telling a host's own models from hosted ones is decidable from this field on Mistral and Gemini only.
    */
   maker: string | null
   /**

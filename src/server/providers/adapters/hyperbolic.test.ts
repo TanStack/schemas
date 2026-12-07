@@ -117,9 +117,9 @@ describe('hyperbolic listModels', () => {
         expect(model.exactCapabilities).toBe(true)
         const base = (
           model.pricing as {
-            tables: { rate: { base: Record<string, number> } }
+            tables: { rate: { standard: { base: Record<string, number> } } }
           }
-        ).tables.rate.base
+        ).tables.rate.standard.base
         expect(Object.keys(base).sort()).toEqual([
           'input_tokens',
           'output_tokens',

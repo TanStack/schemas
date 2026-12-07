@@ -871,11 +871,19 @@ export interface ProviderConfig {
   openModelNames?: true
   /**
    * Per-activity override when one provider has multiple data planes
-   * (BytePlus Ark vs Seed Speech). A selection that is only that activity
-   * uses the override as the document profile. A mixed selection keeps
-   * the paths and sets the override's `servers` and `security` on each.
+   * (BytePlus Ark vs Seed Speech). A selection whose every endpoint
+   * resolves to that override uses it as the document profile. A mixed
+   * selection keeps {@link connect} and sets the override's `servers`
+   * and `security` on the paths that take it.
    */
   connectByActivity?: Partial<Record<Activity, ProviderConnect>>
+  /**
+   * Paths that take {@link connectByActivity}. Other paths of that
+   * activity stay on {@link connect}. Omitted means every path of the
+   * activity takes the override. BytePlus lists the voice paths here so
+   * Seed Audio 1.5 (`POST /contents/generations`) stays on Ark.
+   */
+  connectByActivityPaths?: Partial<Record<Activity, ReadonlyArray<string>>>
   /**
    * Stored endpoints are realtime commands, not HTTP on `connect.servers`.
    * `GET /v1/openapi/{id}` keeps their schemas as components tagged

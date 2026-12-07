@@ -16,10 +16,10 @@ import { changes, providers } from '#/db/schema.ts'
 import { openApiDocument } from '#/server/openapi.ts'
 
 export const MODEL_ROW_SHAPE = {
-  version: 14,
-  hash: '438101508e04efc8077b7229da37c435323071b65ed08feec5b428b31f5ed84e',
+  version: 15,
+  hash: 'da2db141dc8f2721629bb33d1bee47a3cd3763f91542fc5efa1f6bcfcaed5fa6',
   notes:
-    'Rows gained schemaEndpointIds: every route the model runs on, schemaEndpointId first (issue #758). Version 13 added sameAsRoot, firstParty and factSources.firstParty, and name-inferred sameAs sources (#719); version 12 added maker and factSources.maker (#710); version 11 added factSources.reasoningMandatory (#717).',
+    'A rate card boolean input may carry an estimate, and a count input may name itemType (issue #767). Version 14 added schemaEndpointIds (#758); version 13 added sameAsRoot, firstParty and factSources.firstParty (#719); version 12 added maker and factSources.maker (#710); version 11 added factSources.reasoningMandatory (#717).',
 } as const
 
 /** Every component schema a /v1 model row response is built from. */

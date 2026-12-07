@@ -4,6 +4,7 @@
  * whose own reasoning object names an effort control.
  */
 import { parse } from 'yaml'
+import { z } from 'zod'
 
 import { cachedDocs } from './model-facts.ts'
 import { SHARED_EFFORT_LEVELS } from './request-map.ts'
@@ -106,13 +107,26 @@ export function parseMistralChatWire(
   }
 }
 
+const MISTRAL_CHAT_WIRE = z.object({
+  maxTokensField: z.enum(['max_completion_tokens', 'max_tokens']).nullable(),
+  developerRole: z.boolean().nullable(),
+  reasoningEffort: z.boolean().nullable(),
+  replayReasoningContent: z.boolean().nullable(),
+  hash: z.string(),
+})
+
 export async function mistralChatWire(
   kv?: KVNamespace,
 ): Promise<MistralChatWire> {
-  return cachedDocs(kv, MISTRAL_OPENAPI_URL, async () => {
-    const text = await fetchText(MISTRAL_OPENAPI_URL)
-    return { ...parseMistralChatWire(text), hash: await sha256Text(text) }
-  })
+  return cachedDocs(
+    kv,
+    MISTRAL_OPENAPI_URL,
+    async () => {
+      const text = await fetchText(MISTRAL_OPENAPI_URL)
+      return { ...parseMistralChatWire(text), hash: await sha256Text(text) }
+    },
+    MISTRAL_CHAT_WIRE,
+  )
 }
 
 function effortLevels(efforts: Array<string>): EffortLevelMap {

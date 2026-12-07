@@ -4,8 +4,14 @@
  * capabilities. Docs parses fail closed (zero rows throws). Parsed docs
  * live in KV for six hours so cron isolates do not refetch every tick.
  */
+import { z } from 'zod'
+
 import { errorMessage } from '#/server/errors.ts'
-import { noteIngest, parseRowsEvent } from '#/server/ingest/ingest-signals.ts'
+import {
+  ingestFailedEvent,
+  noteIngest,
+  parseRowsEvent,
+} from '#/server/ingest/ingest-signals.ts'
 import { getJson, putJson } from '#/server/kv.ts'
 
 import type { DocsFailures, ModelFact, ModelInfo } from './types.ts'
@@ -322,35 +328,80 @@ export const DOCS_TTL_SECONDS = 6 * 60 * 60
 // (GPT-6 Cyber, #750) now prices; a v55 entry holds `pricing: null`.
 // v57: a Grok model page keeps its Aliases line (#707). A v56 entry has
 // none, so a multi-agent sample cannot bind through that alias.
-// v58: a Gemini token section may carry video-output tokens per second
-// (#765). A v57 entry has none, so Omni would stay usage-only until the
+// v58: a BytePlus release maker is also stored on the catalog id under a
+// leading `bytedance-` (#751). A v57 `#makers` entry lacks that alias.
+// v59: an Anthropic pricing entry gained `priority` (fast mode, #769).
+// A v58 entry has none, so a fast-mode request would price standard
+// for six hours.
+// v60: a Gemini token section may carry video-output tokens per second
+// (#765). A v59 entry has none, so Omni would stay usage-only until the
 // pricing page expired from cache.
-const DOCS_CACHE_VERSION = 'v58'
+const DOCS_CACHE_VERSION = 'v60'
 
 /** Fresh-window key for one parsed docs page. Shared with the stale copy. */
 export function docsCacheKey(url: string): string {
   return `docs:${DOCS_CACHE_VERSION}:${url}`
 }
 
+/** `shape` for a cached page body that is not parsed. */
+export const DOCS_TEXT = z.string()
+
+/**
+ * A stored docs entry, or null. With `shape` (the parser's own schema) an
+ * entry of another shape is a miss, reported as `ingest_failed`: two parses
+ * cached under one key, or a parser changed with no version bump, reload
+ * instead of handing the caller a value its type does not describe.
+ */
+export async function readDocs<T>(
+  kv: KVNamespace,
+  key: string,
+  shape: z.ZodType<T>,
+): Promise<T | null> {
+  const hit = await getJson<unknown>(kv, key)
+  if (hit === null) return null
+  const read = shape.safeParse(hit)
+  // The entry itself, not `read.data`: zod drops a key the schema omits.
+  if (read.success) return hit as T
+  noteIngest(
+    ingestFailedEvent(
+      'models-poll',
+      'docs-cache',
+      `docs cache entry is not the shape this parse reads (another parse shares the key, or DOCS_CACHE_VERSION was not bumped): ${read.error.message}`,
+      key,
+    ),
+  )
+  return null
+}
+
+/**
+ * What a cache hit of this load would return: a Map, Set or Date that JSON
+ * does not keep then breaks the first poll and every test, not only the
+ * polls after it. With `shape`, a load of another shape throws unstored.
+ */
+export function docsValue<T>(loaded: T, shape: z.ZodType<T>): T {
+  const value = JSON.parse(JSON.stringify(loaded)) as T
+  shape.parse(value)
+  return value
+}
+
 /**
  * KV cache for parsed docs, keyed by source URL. A failed load is not
  * stored, so the next poll retries. `kv` is omitted in unit tests that
- * never hit the network.
+ * never hit the network. Pass `shape` wherever the key or the parser comes
+ * from a caller: see `readDocs`.
  */
 export async function cachedDocs<T>(
   kv: KVNamespace | undefined,
   url: string,
   load: () => Promise<T>,
+  shape: z.ZodType<NoInfer<T>>,
 ): Promise<T> {
   const key = docsCacheKey(url)
   if (kv) {
-    const hit = await getJson<T>(kv, key)
+    const hit = await readDocs(kv, key, shape)
     if (hit !== null) return hit
   }
-  // A fresh load returns what a cache hit would: a Map, Set or Date that
-  // JSON does not keep then breaks the first poll and every test, not only
-  // the polls after it.
-  const value = JSON.parse(JSON.stringify(await load())) as T
+  const value = docsValue(await load(), shape)
   if (kv) {
     await putJson(kv, key, value, { expirationTtl: DOCS_TTL_SECONDS })
   }
@@ -391,8 +442,8 @@ export function docsReport(run: DocsRun): DocsFailures {
 class DocsSkipped extends Error {}
 
 /** `cachedDocs` that serves a KV hit and refuses to fetch. */
-const cachedOnly: typeof cachedDocs = (kv, url) =>
-  cachedDocs(kv, url, () => Promise.reject(new DocsSkipped()))
+const cachedOnly: typeof cachedDocs = (kv, url, _load, shape) =>
+  cachedDocs(kv, url, () => Promise.reject(new DocsSkipped()), shape)
 
 /**
  * Load and parse one docs source for `listModels`. A throw is counted in

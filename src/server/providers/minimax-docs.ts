@@ -13,6 +13,8 @@
  * Chinese: `MINIMAX_CN` holds its URLs and wording. Its prices are yuan
  * per 1M tokens, stored as CNY cards.
  */
+import { z } from 'zod'
+
 import { compileTokenCard } from '@modelschemas/rate-card'
 import type { TokenRateTier } from '@modelschemas/rate-card'
 
@@ -26,6 +28,7 @@ import {
 } from './model-facts.ts'
 import type { ModelFacts } from './model-facts.ts'
 import { minimaxPricingSection } from './minimax-pricing-mdx.ts'
+import { MODEL_INFO } from './model-info-shape.ts'
 import { sha256Text } from './types.ts'
 import type { ModelReasoning } from './types.ts'
 
@@ -71,7 +74,10 @@ export interface MinimaxPlatform {
   inputBound: RegExp
   /** Header of the context-window column. */
   contextWindow: string
-  /** `Messages Field Support` status: every model. */
+  /**
+   * `Messages Field Support` status: every model. `Supported` since
+   * 2026-12; `Fully supported` on the page fetched before that.
+   */
   allModels: RegExp
   /**
    * Status naming the only models that take the type: group 1 is the
@@ -112,14 +118,14 @@ export const MINIMAX: MinimaxPlatform = {
   permanent: /<span[^>]*>\s*Permanent\b/,
   inputBound: /([≤>])\s*([\d.]+[kKmM]?) input tokens/,
   contextWindow: 'Context Window',
-  allModels: /^fully supported$/i,
+  allModels: /^(?:fully )?supported$/i,
   onlyModels: /^(M\d[\w.-]*(?:\s*\/\s*M\d[\w.-]*)*) only$/i,
   thinkingOn: /^thinking on$/i,
   cannotDisable: /(?:^|[—;,] )thinking (?:cannot be disabled|remains on)$/i,
   thinkingOff: /^thinking stays off$/i,
-  efforts: /Accepts ([^;.]+)/,
+  efforts: /accepts ([^;.•]+)/i,
   clause: /;|\.\s/,
-  maximum: /the maximum is ([\d,]+)/i,
+  maximum: /(?:the maximum is|maximum) ([\d,]+)/i,
   otherModels: /other models/i,
 }
 
@@ -149,12 +155,12 @@ export const MINIMAX_CN: MinimaxPlatform = {
   permanent: /<span[^>]*>\s*永久/,
   inputBound: /([≤>])\s*([\d.]+[kKmM]?) 输入 tokens/,
   contextWindow: '上下文窗口',
-  allModels: /^完全支持$/,
+  allModels: /^(?:完全)?支持$/,
   onlyModels: /^仅\s*(M\d[\w.-]*(?:\s*\/\s*M\d[\w.-]*)*)$/,
   thinkingOn: /^开启 thinking$/,
   cannotDisable: /(?:^|，)thinking (?:无法关闭|仍保持开启)$/,
   thinkingOff: /^保持 thinking 关闭$/,
-  efforts: /可取([^；。]+)/,
+  efforts: /可取([^；。•]+)/,
   clause: /；|。/,
   // `推荐值上限为` is a cap on the recommended value, not on output.
   maximum: /(?<!推荐值)上限为\s*([\d,]+)/,
@@ -205,10 +211,10 @@ const INPUT_TYPES = new Set(['text', 'image', 'video', 'audio'])
 
 /**
  * The `Messages Field Support` table. A `type="image"` row is every model
- * when its status is `Fully supported`, and otherwise only the models the
- * status names (`M3.1-Flash-Preview / M3 only`). Empty when a status reads
- * as neither or names a model the page does not list, so a reworded row
- * (`M2.x not supported`) cannot move a type between models.
+ * when its status is `Supported` (or `Fully supported`), and otherwise only
+ * the models the status names (`M3.1-Flash-Preview / M3 only`). Empty when
+ * a status reads as neither or names a model the page does not list, so a
+ * reworded row (`M2.x not supported`) cannot move a type between models.
  */
 export function parseMinimaxInputModalities(
   markdown: string,
@@ -237,11 +243,29 @@ export function parseMinimaxInputModalities(
 }
 
 /**
+ * Backtick ids when the cell is only that list. Null when it is not a list
+ * (`M2.x`, or prose around one id).
+ */
+function backtickList(cell: string): Array<string> | null {
+  const listed = [...cell.matchAll(/`([^`]+)`/g)].flatMap((match) =>
+    match[1] ? [match[1]] : [],
+  )
+  if (listed.length === 0) return null
+  const rest = cell.replace(/`[^`]+`/g, '').replace(/[\s,、，]+/g, '')
+  return rest === '' ? listed : null
+}
+
+/** A clause that says the model does not take `output_config.effort`. */
+const EFFORT_REFUSAL = /does not support|ignores this field|不支持|会被忽略/
+
+/**
  * The `Thinking Control` table: every model takes `thinking.type: adaptive`,
- * and the `disabled` column says whether thinking can be turned off. A
- * `M2.x` row covers the listed `MiniMax-M2…` ids that have no row of their
- * own. Effort names come from the `output_config.effort` parameter row,
- * for the models that row names.
+ * and the `disabled` column says whether thinking can be turned off. A cell
+ * may name several backtick ids (`MiniMax-M4`, `MiniMax-M3.1-Flash`); a
+ * list that names an id the page does not list is skipped. A `M2.x` row
+ * covers the listed `MiniMax-M2…` ids that have no row of their own. Effort
+ * names come from the `output_config.effort` row, for a model that row
+ * names in a clause that does not say the field is ignored.
  */
 export function parseMinimaxReasoning(
   markdown: string,
@@ -266,10 +290,13 @@ export function parseMinimaxReasoning(
     if (!mandatory && !platform.thinkingOff.test(off)) continue
     const reasoning: ModelReasoning = { mode: 'adaptive', mandatory }
     const model = cells[0] ?? ''
-    const id = model.match(/^`([^`]+)`$/)?.[1]
+    const listed = backtickList(model)
     const family = model.match(/^(M\d+)\.x$/)?.[1]
-    if (id && ids.includes(id)) out.set(id, reasoning)
-    else if (family) families.push([`${ID_PREFIX}${family}`, reasoning])
+    if (listed !== null) {
+      if (listed.every((id) => ids.includes(id))) {
+        for (const id of listed) out.set(id, reasoning)
+      }
+    } else if (family) families.push([`${ID_PREFIX}${family}`, reasoning])
   }
   for (const [prefix, reasoning] of families) {
     for (const id of ids) {
@@ -280,12 +307,23 @@ export function parseMinimaxReasoning(
   }
   const effort = rows.find((cells) => cells[0] === '`output_config.effort`')
   const description = effort?.[2] ?? ''
-  const efforts = [
-    ...(description.match(platform.efforts)?.[1] ?? '').matchAll(/`([a-z]+)`/g),
-  ].flatMap((match) => (match[1] ? [match[1]] : []))
+  const efforts: Array<string> = []
+  for (const match of (description.match(platform.efforts)?.[1] ?? '').matchAll(
+    /`([a-z]+)`/g,
+  )) {
+    const name = match[1]
+    if (name && !efforts.includes(name)) efforts.push(name)
+  }
+  const refused = new Set<string>()
+  for (const segment of description.split('•')) {
+    if (!EFFORT_REFUSAL.test(segment)) continue
+    for (const id of ids) if (names(segment, id)) refused.add(id)
+  }
   if (efforts.length > 0) {
     for (const [id, reasoning] of out) {
-      if (names(description, id)) out.set(id, { ...reasoning, efforts })
+      if (names(description, id) && !refused.has(id)) {
+        out.set(id, { ...reasoning, efforts })
+      }
     }
   }
   return out
@@ -293,7 +331,8 @@ export function parseMinimaxReasoning(
 
 /**
  * The spec's `max_completion_tokens` description: `For A and B … the
- * maximum is N; for other models … the maximum is M`. The `other models`
+ * maximum is N; for other models … the maximum is M`, or a bullet
+ * `maximum N` per named model. The `other models`
  * number goes only to ids the description never names. Empty unless every
  * id it does name got a maximum from its own clause, so a reworded clause
  * cannot hand a named model the catch-all. Also empty when one clause
@@ -546,6 +585,22 @@ export async function fetchMinimaxPage(
   return response.text()
 }
 
+const MINIMAX_FACTS = z.object({
+  facts: z.record(
+    z.string(),
+    MODEL_INFO.pick({
+      contextWindow: true,
+      maxOutput: true,
+      modalities: true,
+      capabilities: true,
+      pricing: true,
+      reasoning: true,
+      serverTools: true,
+      factSources: true,
+    }),
+  ),
+})
+
 /** Facts for one chat id; `{}` when the docs do not name it. */
 export async function minimaxModelFacts(
   kv?: KVNamespace,
@@ -553,75 +608,80 @@ export async function minimaxModelFacts(
 ): Promise<(rawId: string) => Partial<ModelFacts>> {
   const { label, sdkUrl, chatSpecUrl, pricingUrl } = platform
   const fetchPage = (url: string) => fetchMinimaxPage(url, platform)
-  const doc = await cachedDocs(kv, sdkUrl, async () => {
-    const [sdk, pricingHtml, specText] = await Promise.all([
-      fetchPage(sdkUrl),
-      fetchPage(pricingUrl),
-      fetchPage(chatSpecUrl),
-    ])
-    // Hashed as the rendered section: the HTML around it changes with
-    // every docs deploy.
-    const pricingPage = minimaxPricingSection(
-      pricingHtml,
-      platform.priceSection,
-      `${label} pricing page`,
-    )
-    const windows = parseMinimaxContextWindows(sdk, platform)
-    assertParsed(windows, `${label} context windows`)
-    const ids = [...windows.keys()]
-    const inputs = parseMinimaxInputModalities(sdk, ids, platform)
-    assertParsed(inputs, `${label} input modalities`)
-    const reasoning = parseMinimaxReasoning(sdk, ids, platform)
-    assertParsed(reasoning, `${label} thinking table`)
-    const caps = parseMinimaxMaxOutput(
-      maxCompletionTokensDescription(JSON.parse(specText) as unknown),
-      ids,
-      platform,
-    )
-    assertParsed(caps, `${label} max output`)
-    const prices = parseMinimaxPricing(pricingPage, platform)
-    assertParsed(prices, `${label} pricing page`)
+  const doc = await cachedDocs(
+    kv,
+    sdkUrl,
+    async () => {
+      const [sdk, pricingHtml, specText] = await Promise.all([
+        fetchPage(sdkUrl),
+        fetchPage(pricingUrl),
+        fetchPage(chatSpecUrl),
+      ])
+      // Hashed as the rendered section: the HTML around it changes with
+      // every docs deploy.
+      const pricingPage = minimaxPricingSection(
+        pricingHtml,
+        platform.priceSection,
+        `${label} pricing page`,
+      )
+      const windows = parseMinimaxContextWindows(sdk, platform)
+      assertParsed(windows, `${label} context windows`)
+      const ids = [...windows.keys()]
+      const inputs = parseMinimaxInputModalities(sdk, ids, platform)
+      assertParsed(inputs, `${label} input modalities`)
+      const reasoning = parseMinimaxReasoning(sdk, ids, platform)
+      assertParsed(reasoning, `${label} thinking table`)
+      const caps = parseMinimaxMaxOutput(
+        maxCompletionTokensDescription(JSON.parse(specText) as unknown),
+        ids,
+        platform,
+      )
+      assertParsed(caps, `${label} max output`)
+      const prices = parseMinimaxPricing(pricingPage, platform)
+      assertParsed(prices, `${label} pricing page`)
 
-    const [sdkHash, pricingHash, specHash] = await Promise.all([
-      sha256Text(sdk),
-      sha256Text(pricingPage),
-      sha256Text(specText),
-    ])
-    const extractedAt = new Date().toISOString()
-    const facts: Record<string, Partial<ModelFacts>> = {}
-    for (const id of ids) {
-      const input = inputs.get(id)
-      const fromSdk = {
-        contextWindow: windows.get(id) ?? null,
-        modalities: input ? { input, output: ['text'] } : null,
-        reasoning: reasoning.get(id) ?? null,
+      const [sdkHash, pricingHash, specHash] = await Promise.all([
+        sha256Text(sdk),
+        sha256Text(pricingPage),
+        sha256Text(specText),
+      ])
+      const extractedAt = new Date().toISOString()
+      const facts: Record<string, Partial<ModelFacts>> = {}
+      for (const id of ids) {
+        const input = inputs.get(id)
+        const fromSdk = {
+          contextWindow: windows.get(id) ?? null,
+          modalities: input ? { input, output: ['text'] } : null,
+          reasoning: reasoning.get(id) ?? null,
+        }
+        // A maximum equal to the model's whole context window is the context
+        // bound, not an output cap: nothing is stored for it.
+        const cap = caps.get(id)
+        const maxOutput =
+          cap === undefined || cap === fromSdk.contextWindow ? null : cap
+        const rates = prices.get(id)
+        const pricing = rates
+          ? compileTokenCard(
+              rates.base,
+              rates.tiers,
+              { url: pricingUrl, hash: pricingHash, extractedAt },
+              { currency: platform.currency },
+            )
+          : null
+        facts[id] = {
+          ...fromSdk,
+          maxOutput,
+          pricing,
+          factSources: {
+            ...tagDocsFacts(fromSdk, sdkUrl, sdkHash),
+            ...tagDocsFacts({ maxOutput }, chatSpecUrl, specHash),
+            ...tagDocsFacts({ pricing }, pricingUrl, pricingHash),
+          },
+        }
       }
-      // A maximum equal to the model's whole context window is the context
-      // bound, not an output cap: nothing is stored for it.
-      const cap = caps.get(id)
-      const maxOutput =
-        cap === undefined || cap === fromSdk.contextWindow ? null : cap
-      const rates = prices.get(id)
-      const pricing = rates
-        ? compileTokenCard(
-            rates.base,
-            rates.tiers,
-            { url: pricingUrl, hash: pricingHash, extractedAt },
-            { currency: platform.currency },
-          )
-        : null
-      facts[id] = {
-        ...fromSdk,
-        maxOutput,
-        pricing,
-        factSources: {
-          ...tagDocsFacts(fromSdk, sdkUrl, sdkHash),
-          ...tagDocsFacts({ maxOutput }, chatSpecUrl, specHash),
-          ...tagDocsFacts({ pricing }, pricingUrl, pricingHash),
-        },
-      }
-    }
-    return { facts }
-  })
+      return { facts }
+    },
+    MINIMAX_FACTS,
+  )
   return (rawId) => doc.facts[rawId] ?? {}
 }

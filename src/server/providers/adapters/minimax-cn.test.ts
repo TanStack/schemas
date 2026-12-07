@@ -16,6 +16,7 @@ const FIXTURE = `
 
 | **模型名称** | **介绍** |
 | :- | :- |
+| [MiniMax-M4](/docs/api-reference/text-anthropic-api) | 原生多模态旗舰 |
 | [MiniMax-M2.7](/docs/api-reference/text-anthropic-api) | 开启模型的自我迭代 |
 | <a href="/docs/api-reference/text-anthropic-api">MiniMax-M3</a> | Frontier |
 | [MiniMax-M3.1-Flash-Preview](/docs/api-reference/text-anthropic-api) | 思考深度可调 |
@@ -96,6 +97,7 @@ describe('minimax-cn', () => {
 
     expect(listed.models.map((model) => [model.rawId, model.activity])).toEqual(
       [
+        ['MiniMax-M4', 'chat'],
         ['MiniMax-M2.7', 'chat'],
         ['MiniMax-M3', 'chat'],
         ['MiniMax-M3.1-Flash-Preview', 'chat'],
@@ -116,12 +118,14 @@ describe('minimax-cn', () => {
         price: { currency: ['CNY', expect.anything() as unknown] },
         tables: {
           rate: {
-            base: {
-              input_tokens: 2.1 / 1e6,
-              output_tokens: 8.4 / 1e6,
-              cache_read_tokens: 0.42 / 1e6,
+            standard: {
+              base: {
+                input_tokens: 2.1 / 1e6,
+                output_tokens: 8.4 / 1e6,
+                cache_read_tokens: 0.42 / 1e6,
+              },
+              '512000': { input_tokens: 4.2 / 1e6 },
             },
-            '512000': { input_tokens: 4.2 / 1e6 },
           },
         },
         source: { url: MINIMAX_CN.pricingUrl },
@@ -142,20 +146,26 @@ describe('minimax-cn', () => {
         reasoning: { sourceUrl: MINIMAX_CN.sdkUrl },
       },
     })
-    // No pay-as-you-go price is published for the M Plan preview model.
+    // The preview id is not on the SDK page, so it gets no docs facts.
     const preview = listed.models.find(
       (model) => model.rawId === 'MiniMax-M3.1-Flash-Preview',
     )
-    expect(preview?.pricing).toBeNull()
-    expect(preview?.factSources?.pricing).toBeUndefined()
+    expect(preview).toEqual({
+      rawId: 'MiniMax-M3.1-Flash-Preview',
+      activity: 'chat',
+      pricing: null,
+    })
     // Only the model with an effort list takes `reasoning_effort`.
     expect(m3?.capabilities).toBeUndefined()
     expect(m3?.factSources?.capabilities).toBeUndefined()
-    const flash = listed.models.find(
-      (model) => model.rawId === 'MiniMax-M3.1-Flash-Preview',
-    )
-    expect(flash?.capabilities).toEqual(['reasoning_effort'])
-    expect(flash?.factSources?.capabilities).toMatchObject({
+    const m4 = listed.models.find((model) => model.rawId === 'MiniMax-M4')
+    expect(m4?.maxOutput).toBe(262_144)
+    expect(m4?.modalities).toEqual({
+      input: ['text', 'image', 'video'],
+      output: ['text'],
+    })
+    expect(m4?.capabilities).toEqual(['reasoning_effort'])
+    expect(m4?.factSources?.capabilities).toMatchObject({
       // The chat spec is the page that names `reasoning_effort`.
       reasoning_effort: { sourceUrl: MINIMAX_CN.chatSpecUrl },
     })

@@ -1,4 +1,6 @@
 /** Xiaomi MiMo: live native documentation, never another provider's catalog. */
+import { z } from 'zod'
+
 import { compileTokenCard } from '@modelschemas/rate-card'
 import type { RateCard } from '@modelschemas/rate-card'
 import { bearerConnect } from '../connect.ts'
@@ -215,19 +217,30 @@ export function multimodalModels(text: string): Set<string> {
   return supported
 }
 
+const XIAOMI_PAGE = z.object({
+  text: z.string(),
+  hash: z.string(),
+  extractedAt: z.string(),
+})
+
 async function load(
   url: string,
   kv?: KVNamespace,
   cached: typeof cachedDocs = cachedDocs,
 ) {
-  return cached(kv, url, async () => {
-    const text = await fetchText(url)
-    return {
-      text,
-      hash: await sha256Text(text),
-      extractedAt: new Date().toISOString(),
-    }
-  })
+  return cached(
+    kv,
+    url,
+    async () => {
+      const text = await fetchText(url)
+      return {
+        text,
+        hash: await sha256Text(text),
+        extractedAt: new Date().toISOString(),
+      }
+    },
+    XIAOMI_PAGE,
+  )
 }
 
 export const provider: ProviderConfig = {
