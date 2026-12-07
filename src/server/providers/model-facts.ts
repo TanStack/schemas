@@ -336,7 +336,7 @@ export const DOCS_TTL_SECONDS = 6 * 60 * 60
 // v60: Gemini model pages read a Documents link and a format list in
 // parentheses (`Documents (PDF, Office, OpenDocument)`, #839). A v59
 // entry stored `modalities: null` for the Gemini 4 rows.
-const DOCS_CACHE_VERSION = 'v60'
+const DOCS_CACHE_VERSION = 'v61'
 
 /** Fresh-window key for one parsed docs page. Shared with the stale copy. */
 export function docsCacheKey(url: string): string {

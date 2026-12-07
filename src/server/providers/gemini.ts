@@ -246,7 +246,8 @@ function hasSegment(rawId: string, segment: string): boolean {
 /**
  * Model-level activity. Google's models API doesn't label modality, so
  * derive it from the signals it does carry: `predict`, `predictLongRunning`,
- * and `embedContent` uniquely identify Imagen, Veo, and embedding models.
+ * `embedContent` and `createDecision` uniquely identify Imagen, Veo,
+ * embedding and decision models.
  * The generateContent surface also serves music (Lyria), image (Nano
  * Banana), transcription, TTS, and Live models. Those are classified by
  * the id, because the shared route is not what the model does (#661).
@@ -264,6 +265,8 @@ export function geminiModelActivity(
   if (methods.includes('embedContent') || methods.includes('embedText')) {
     return 'embeddings'
   }
+  // The Decisions API (`POST /v1beta/decisions`): scores, no generation.
+  if (methods.includes('createDecision')) return 'decision'
   if (rawId.startsWith('lyria')) return 'audio'
   if (rawId.includes('nano-banana') || hasSegment(rawId, 'image')) {
     return 'image'
