@@ -54,12 +54,34 @@
 
 - `openai/gpt-5-search-api`: serverTools — always searches; takes no tool type. No model page; the web search guide says Chat Completions search models always search before responding (#707), https://developers.openai.com/api/docs/guides/tools-web-search.md, checked 2026-11-21
 
+- `openai/gpt-5-search-api`: modalities — no model page (the URL 404s) and the models index omits this id; the web search guide states a 200k context window and does not state input or output media (#839), https://developers.openai.com/api/docs/guides/tools-web-search.md, checked 2026-12-08
+
 - `openai/gpt-5-search-api-2025-10-14`: serverTools — always searches; takes no tool type. No model page; the web search guide says Chat Completions search models always search before responding (#707), https://developers.openai.com/api/docs/guides/tools-web-search.md, checked 2026-11-21
+
+- `openai/gpt-5-search-api-2025-10-14`: modalities — the web search guide names gpt-5-search-api only; this snapshot has no model page (the URL 404s) and the models index omits it, so no page states its media (#839), https://developers.openai.com/api/docs/guides/tools-web-search.md, checked 2026-12-08
+
+- `openai/gpt-5-search-api-2025-10-14`: contextWindow — the web search guide names gpt-5-search-api only; this snapshot has no model page (the URL 404s) and the models index omits it, so no page states a token window (#839), https://developers.openai.com/api/docs/guides/tools-web-search.md, checked 2026-12-08
 
 - `openai/gpt-6-astra-healthcare`: serverTools — no model page (the URL 404s) and the models index does not list this id, so no tool statement exists for it (#707), https://developers.openai.com/api/docs/models/all.md, checked 2026-12-04
 
+- `openai/gpt-6-astra-healthcare`: modalities — no model page (the URL 404s) and the models index omits this id; the pricing page prices short and long context rows and states no media (#839), https://developers.openai.com/api/docs/pricing.md, checked 2026-12-08
+
+- `openai/gpt-6-astra-healthcare`: contextWindow — no model page (the URL 404s) and the models index omits this id; the pricing page prices short and long context rows and states no single token window (#839), https://developers.openai.com/api/docs/pricing.md, checked 2026-12-08
+
 - `openai/gpt-6.1-sol-healthcare`: serverTools — no model page (the URL 404s) and the models index does not list this id, so no tool statement exists for it (#707), https://developers.openai.com/api/docs/models/all.md, checked 2026-12-04
+
+- `openai/gpt-6.1-sol-healthcare`: modalities — no model page (the URL 404s) and the models index omits this id; the pricing page prices short and long context rows and states no media (#839), https://developers.openai.com/api/docs/pricing.md, checked 2026-12-08
+
+- `openai/gpt-6.1-sol-healthcare`: contextWindow — no model page (the URL 404s) and the models index omits this id; the pricing page prices short and long context rows and states no single token window (#839), https://developers.openai.com/api/docs/pricing.md, checked 2026-12-08
 
 - `openai/gpt-6.2-astra-healthcare`: serverTools — no model page (the URL 404s) and the models index does not list this id, so no tool statement exists for it (#707), https://developers.openai.com/api/docs/models/all.md, checked 2026-12-04
 
+- `openai/gpt-6.2-astra-healthcare`: modalities — no model page (the URL 404s) and the models index omits this id; the pricing page prices short and long context rows and states no media (#839), https://developers.openai.com/api/docs/pricing.md, checked 2026-12-08
+
+- `openai/gpt-6.2-astra-healthcare`: contextWindow — no model page (the URL 404s) and the models index omits this id; the pricing page prices short and long context rows and states no single token window (#839), https://developers.openai.com/api/docs/pricing.md, checked 2026-12-08
+
 - `openai/gpt-6.2-sol-healthcare`: serverTools — no model page (the URL 404s) and the models index does not list this id, so no tool statement exists for it (#707), https://developers.openai.com/api/docs/models/all.md, checked 2026-12-04
+
+- `openai/gpt-6.2-sol-healthcare`: modalities — no model page (the URL 404s) and the models index omits this id; the pricing page prices short and long context rows and states no media (#839), https://developers.openai.com/api/docs/pricing.md, checked 2026-12-08
+
+- `openai/gpt-6.2-sol-healthcare`: contextWindow — no model page (the URL 404s) and the models index omits this id; the pricing page prices short and long context rows and states no single token window (#839), https://developers.openai.com/api/docs/pricing.md, checked 2026-12-08

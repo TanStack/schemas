@@ -300,6 +300,34 @@ describe('gemini features (issue #77)', () => {
     expect(
       parsePageModalities(row('**Inputs** Audio **Output** Word annotations')),
     ).toBeNull()
+    // A link's URL is not a parenthetical, and a format list inside one
+    // (`PDF`) is the file medium the label already named (#839).
+    expect(
+      parsePageModalities(
+        row(
+          '**Inputs** Text, Image, Video, Audio, and [Documents](/docs/document-processing) (PDF, Office, OpenDocument) **Output** Text',
+        ),
+      ),
+    ).toEqual({
+      input: ['text', 'image', 'audio', 'video', 'file'],
+      output: ['text'],
+    })
+  })
+
+  it('reads the Gemini 4 Documents cell after the Markdoc table is flattened (#839)', () => {
+    const page = `
+{% table variant="model" %}
+  * Supported data types
+  * **Inputs** Text, Image, Video, Audio, and [Documents](/docs/document-processing) (PDF, Office, OpenDocument)
+
+    **Output** Text
+{% /table %}
+`
+    expect(parsePageSections(page)[0]?.modalities).toEqual({
+      input: ['text', 'image', 'audio', 'video', 'file'],
+      output: ['text'],
+    })
+    expect(parsePageSections(page)[0]?.modalitiesUnreadable).toBeUndefined()
   })
 
   describe('model pages', () => {
@@ -348,6 +376,28 @@ describe('gemini features (issue #77)', () => {
         globalThis.fetch = original
       }
     }
+
+    it('keeps stored modalities when a data-types row does not name media (#839)', async () => {
+      const { features, docsFailures } = await withPages(
+        {
+          'gemini-2.5-flash': page('**Inputs** Text, images **Output** Text'),
+          'gemini-embedding-001': page(
+            '**Input** Text **Output** Text embeddings',
+          ),
+        },
+        () => geminiModelFeatures(['gemini-2.5-flash', 'gemini-embedding-001']),
+      )
+      expect(features('gemini-embedding-001', false)).toMatchObject({
+        modalities: null,
+        serverTools: ['googleSearch'],
+        absent: { modalities: 'unavailable' },
+      })
+      expect(features('gemini-2.5-flash', false)).toMatchObject({
+        modalities: { input: ['text', 'image'], output: ['text'] },
+      })
+      expect(features('gemini-2.5-flash', false).absent).toBeUndefined()
+      expect(docsFailures.failed).toBe(0)
+    })
 
     it('keeps stored facts, and records the failure, when a page fails to load', async () => {
       const { features, docsFailures } = await withPages(
