@@ -1067,6 +1067,67 @@ describe('extractFalPricing', () => {
     })
   })
 
+  // #766: minimax/h3-max stored `768p`; its schema sends `768P`. The
+  // Pricing text has not changed, so only the mismatch makes it due.
+  it('re-extracts a stored card whose lever the schema spells differently (#766)', async () => {
+    const providerId = 'extract-lever-mismatch'
+    await seedProvider(providerId)
+    const rawId = 'minimax/h3-max/text-to-video'
+    const url = falLlmsTxtUrl(rawId)
+    const hash = await pricingSectionHash(pricingSection(NANO_LLMS))
+    const card = (values: [string, string]): RateCard => ({
+      inputs: {
+        resolution: {
+          param: 'resolution',
+          kind: 'enum',
+          values,
+          default: values[0],
+        },
+      },
+      tables: { rate: { [values[0]]: 0.08, [values[1]]: 0.16 } },
+      price: { lookup: { table: 'rate', keys: [{ var: 'resolution' }] } },
+      examples: [
+        {
+          params: { resolution: values[1] },
+          usd: 0.16,
+          quote: 'Your request will cost $0.08 per image',
+        },
+      ],
+      source: { ...dummySource(url), hash },
+    })
+    const id = await seedCandidate({
+      providerId,
+      rawId,
+      properties: { resolution: { type: 'string', enum: ['768P', '1080P'] } },
+      pricing: card(['768p', '1080p']),
+    })
+    const shown: Array<ExtractCardArgs['requestShapes']> = []
+    const run = () =>
+      extractFalPricing({
+        db: getDb(env),
+        kv: env.SCHEMA_CACHE,
+        secrets: {},
+        now: () => NOW,
+        providerId,
+        fetchText: () => Promise.resolve(NANO_LLMS),
+        extractCard: (args) => {
+          shown.push(args.requestShapes)
+          return Promise.resolve(card(['768P', '1080P']))
+        },
+      })
+    expect(await run()).toMatchObject({ extracted: 1, written: 1, deduped: 0 })
+    expect(shown[0]?.get('resolution')?.values).toEqual(['768P', '1080P'])
+    const stored = await getDb(env).query.models.findFirst({
+      where: eq(models.id, id),
+    })
+    expect(
+      (stored?.pricing as RateCard | null)?.inputs.resolution,
+    ).toMatchObject({
+      values: ['768P', '1080P'],
+    })
+    expect(await run()).toMatchObject({ extracted: 0, hashSkipped: 1 })
+  })
+
   // #304: grok-imagine-video edit-video and extend-video share one Pricing
   // section, but only edit-video has `resolution`. Copying its card onto
   // extend-video was refused as invented_param on every lap.

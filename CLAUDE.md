@@ -219,7 +219,12 @@ ones).
   stay rows with `deprecatedAt` set, and the extract prices a deprecated
   row the newest poll listed. Ids no FAL listing names
   (`FAL_UNLISTED_ENDPOINT_IDS`) are looked up by id with no key, since a
-  keyed lookup answers them with no metadata. A priced leftover must
+  keyed lookup answers them with no metadata. A
+  request-bound lever must read its property as the row's input schema
+  types and spells it (#766, `fal-lever-shapes.ts`): the extract prompt
+  lists each property's type, values and default, a card that disagrees
+  is rejected into the repair turn and never copied onto such a row, and
+  a stored one is re-extracted though its Pricing text is unchanged. A priced leftover must
   become a card (one repair turn, same model); a failed one rewinds the
   cursor so the next shard retries it once. The prompt states today's
   date: a promo that has ended is priced at the regular rate the section
