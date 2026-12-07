@@ -149,6 +149,12 @@ ones).
   models like chat models: the poll calls a row `video` only when its docs
   page states that limit, and keeps the stored activity when the page is
   unread. Veo is shut down on this API (2026-10-22).
+- **Gemini decision** (#854): the Models API lists `gemini-decision-1`
+  with `createDecision` only, so the row is `decision`. Its page's Output
+  cell is `Calibrated probabilities (…)`, read as `output: []`: scores,
+  no medium. Only that wording matches; any other unread cell is still
+  reported. The Decisions API (`POST /v1beta/decisions`) is not in the
+  Discovery document, so the row binds no schema.
 - **ElevenLabs routes** (#758): a row names one canonical route
   (`schemaEndpointId`); `models.other_schema_endpoint_ids` holds further
   routes the source states, served together as `schemaEndpointIds`.
