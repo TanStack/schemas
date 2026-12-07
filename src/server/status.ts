@@ -18,6 +18,7 @@ import type {
   UpdateStorm,
 } from '#/server/ingest/docs-failing.ts'
 import { countUnresolvedStatedUpstreams } from '#/server/ingest/model-identity.ts'
+import { staleCredentialCount } from '#/server/credentials/serve.ts'
 import { providerRegistry } from '#/server/providers/index.ts'
 import { readStaleProbes } from '#/server/ingest/probe-facts.ts'
 import { sourceSilentLedger } from '#/server/source-silent.ts'
@@ -85,6 +86,12 @@ export interface ProviderStatus {
    * when the count is above zero. Does not change `status`.
    */
   staleProbes?: number
+  /**
+   * Credential methods whose `verifiedAt` is older than 90 days. The
+   * methods stay served. Present only when the count is above zero.
+   * Does not change `status`.
+   */
+  staleCredentials?: number
   /**
    * Present while the latest poll wrote `model.updated` for more than half
    * of the live rows, and at least 20. The updates are written; this only
@@ -315,6 +322,14 @@ function staleProbeField(
   return stale > 0 ? { staleProbes: stale } : {}
 }
 
+function staleCredentialField(
+  providerId: string,
+  now: Date,
+): { staleCredentials?: number } {
+  const stale = staleCredentialCount(providerId, now)
+  return stale > 0 ? { staleCredentials: stale } : {}
+}
+
 export async function getServiceStatus(
   db: Db,
   now = Math.floor(Date.now() / 1000),
@@ -403,6 +418,7 @@ export async function getServiceStatus(
       lastSyncedAt: p.lastSyncedAt,
       ...records.get(p.id),
       ...staleProbeField(p.id, staleServed),
+      ...staleCredentialField(p.id, new Date(now * 1000)),
       completeness: completeness(p.id),
       counts: {
         models: modelsBy.get(p.id)?.models ?? 0,
@@ -425,6 +441,7 @@ export async function getServiceStatus(
       lastPolledAt: null,
       lastSyncedAt: null,
       ...staleProbeField(config.id, staleServed),
+      ...staleCredentialField(config.id, new Date(now * 1000)),
       completeness: completeness(config.id),
       counts: {
         models: 0,

@@ -675,7 +675,8 @@ export const cacheMeta = sqliteTable('cache_meta', {
 
 // ---------------------------------------------------------------------------
 // Live probe observations (issue #717). Append-only: the Worker inserts one
-// row per probe request it sent and never updates or deletes one. `value`
+// row per fact of each probe request it sent (`CHECK_FACTS`) and never
+// updates or deletes one. `value`
 // is the JSON fact the response stated, null when it stated nothing (the
 // row is then only the attempt, with the reason in `message`). Which value
 // is served is computed from these rows (`servedProbeFacts`).
@@ -692,7 +693,9 @@ export const probeObservations = sqliteTable(
     rawId: text('raw_id').notNull(),
     route: text('route').notNull(),
     fact: text('fact').notNull(),
-    value: text('value', { mode: 'json' }).$type<number | boolean | null>(),
+    value: text('value', { mode: 'json' }).$type<
+      number | boolean | Array<string> | null
+    >(),
     status: integer('status').notNull(),
     message: text('message').notNull(),
     observedAt: integer('observed_at').notNull(),
