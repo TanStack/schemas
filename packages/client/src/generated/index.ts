@@ -132,6 +132,7 @@ export type {
   RateCardDimensionsInput,
   RateCardEnumInput,
   RateCardEstimate,
+  RateCardEstimatedBooleanInput,
   RateCardEstimatedNumberInput,
   RateCardEstimateInput,
   RateCardExample,

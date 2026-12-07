@@ -25,6 +25,12 @@ export interface MistralCatalogModel {
   status: 'ga' | 'publicPreview' | 'deprecated' | 'retired'
   /** Callable API ids. Empty when the row is a family page, not a model. */
   modelIds: Array<string>
+  /**
+   * The record states no summary (`shortDescription: null`): a family page
+   * such as `magistral-small`, whose versions have their own records and
+   * API ids (#820). A model's record always states one.
+   */
+  family: boolean
   shortDescription: string
   deprecatedAt: string | null
   retiredAt: string | null
@@ -226,6 +232,7 @@ function readModel(node: Record<string, unknown>): CatalogDraft | null {
     recordId: recordId(node, slug),
     status: status as MistralCatalogModel['status'],
     modelIds: ids(node.modelIds, slug, 'modelIds'),
+    family: node.shortDescription === null,
     shortDescription: node.shortDescription ?? '',
     deprecatedAt: instant(node.deprecatedAt, slug, 'deprecatedAt'),
     retiredAt: instant(node.retiredAt, slug, 'retiredAt'),

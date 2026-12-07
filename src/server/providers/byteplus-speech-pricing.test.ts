@@ -3,12 +3,16 @@ import { describe, expect, it } from 'vitest'
 import { price, priceDetailed } from '@modelschemas/rate-card'
 
 import type { ByteplusDoc } from './byteplus-pricing.ts'
+import { pricingContent } from './byteplus-pricing.ts'
+import { docFixtureHtml } from './fixtures/byteplus-doc.ts'
 import {
   compileSeedAudioCard,
+  compileTts3Card,
   parseSeedAsrRate,
   parseSeedAudioCap,
   parseSeedAudioRate,
   parseSpeechRates,
+  parseTts3Rate,
 } from './byteplus-speech-pricing.ts'
 import asrPricing from './fixtures/byteplus-asr-pricing.json'
 import audioPricing from './fixtures/byteplus-audio-pricing.json'
@@ -59,6 +63,70 @@ describe('byteplus speech pricing pages', () => {
       JSON.stringify(audioDoc).replace('minute\\n', 'month\\n'),
     ) as ByteplusDoc
     expect(() => parseSeedAudioRate(perMonth)).toThrow(/unreadable/)
+  })
+})
+
+const TTS3_RULES = [
+  'Each Chinese character counts as two',
+  'Each English or Greek letter, punctuation mark, special symbol, space, or carriage return counts as one character',
+  'Speech Synthesis Markup Language (SSML) characters count toward billing',
+  'Audio tag characters also count toward billing at USD 20 / million characters',
+]
+
+function ttsBillingDoc(
+  blocks: Array<string | Array<Array<string>>>,
+): ByteplusDoc {
+  return JSON.parse(
+    pricingContent(docFixtureHtml(blocks), 'tts fixture'),
+  ) as ByteplusDoc
+}
+
+function tts3Fixture(
+  rate = '$20',
+  rules: Array<string> = TTS3_RULES,
+): ByteplusDoc {
+  return ttsBillingDoc([
+    'TTS 3.0 Pricing',
+    [
+      ['Payment', 'Fee (USD)', 'Unit'],
+      ['Pay-as-you-go', rate, 'USD / million characters'],
+    ],
+    'TTS 2.0 Pricing',
+    [
+      ['Payment', 'Package', 'Fee (USD)', 'Unit', 'Valid Period'],
+      ['Pay-as-you-go', '-', '$30', 'USD / million characters', '-'],
+    ],
+    ...rules,
+  ])
+}
+
+describe('TTS 3.0 card', () => {
+  it('reads the 3.0 pay-as-you-go row and ignores the 2.0 row', () => {
+    expect(parseTts3Rate(tts3Fixture())).toBe(20)
+  })
+
+  it('bills a million characters at the published rate', () => {
+    const card = compileTts3Card(20, SOURCE)
+    expect(price(card, {}, { characters: 1_000_000 })).toBe(20)
+    expect(price(card, {}, { characters: 2 })).toBe(0.00004)
+  })
+
+  it('throws when the 3.0 table or a character rule is missing', () => {
+    expect(() =>
+      parseTts3Rate(
+        ttsBillingDoc([
+          'TTS 2.0 Pricing',
+          [
+            ['Payment', 'Fee (USD)', 'Unit'],
+            ['Pay-as-you-go', '$30', 'USD / million characters'],
+          ],
+          ...TTS3_RULES,
+        ]),
+      ),
+    ).toThrow(/0 TTS 3.0/)
+    expect(() =>
+      parseTts3Rate(tts3Fixture('$20', TTS3_RULES.slice(0, 3))),
+    ).toThrow(/no longer states/)
   })
 })
 

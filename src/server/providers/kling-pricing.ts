@@ -5,11 +5,14 @@
  * the table does not name, stays unpriced. 4K is not a `mode` value
  * (`std` is 720p, `pro` is 1080p), so it is not a key on the card.
  */
+import { z } from 'zod'
+
 import { compileUnitCard } from '@modelschemas/rate-card'
 import type { UnitCardSpec } from '@modelschemas/rate-card'
 
 import { tagDocsFacts } from './fact-sources.ts'
 import { assertParsed, cachedDocs } from './model-facts.ts'
+import { UNIT_CARD_SPEC } from './unit-card-shape.ts'
 import { fetchText, sha256Text } from './types.ts'
 import type { ModelInfo } from './types.ts'
 
@@ -163,20 +166,31 @@ export function parseKlingPricing(page: string): Map<string, UnitCardSpec> {
 
 type PricedFacts = Pick<ModelInfo, 'pricing' | 'factSources'>
 
+const MODEL_RATES = z.object({
+  rates: z.record(z.string(), UNIT_CARD_SPEC),
+  hash: z.string(),
+  extractedAt: z.string(),
+})
+
 /** Card lookup by listed model id. */
 export async function klingModelPricing(
   kv?: KVNamespace,
 ): Promise<(rawId: string) => PricedFacts> {
-  const doc = await cachedDocs(kv, KLING_PRICING_URL, async () => {
-    const page = await fetchText(KLING_PRICING_URL)
-    const parsed = parseKlingPricing(page)
-    assertParsed(parsed, 'kling pricing page')
-    return {
-      rates: Object.fromEntries(parsed),
-      hash: await sha256Text(page),
-      extractedAt: new Date().toISOString(),
-    }
-  })
+  const doc = await cachedDocs(
+    kv,
+    KLING_PRICING_URL,
+    async () => {
+      const page = await fetchText(KLING_PRICING_URL)
+      const parsed = parseKlingPricing(page)
+      assertParsed(parsed, 'kling pricing page')
+      return {
+        rates: Object.fromEntries(parsed),
+        hash: await sha256Text(page),
+        extractedAt: new Date().toISOString(),
+      }
+    },
+    MODEL_RATES,
+  )
   return (rawId) => {
     const row = doc.rates[rawId]
     if (!row) return {}

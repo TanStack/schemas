@@ -4,6 +4,8 @@
  * every SDK codegen). `.stats.yml` stopped carrying `openapi_spec_url` on
  * 2026-08-11. The hinted console URL is docs, not a spec.
  */
+import { z } from 'zod'
+
 import type { Activity } from '#/db/schema.ts'
 import {
   classifyOpenAiCompat,
@@ -100,6 +102,11 @@ export function groqPageOpenWeights(markdown: string): true | null {
   return /\bopen[- ]weights?\b[^.\n]*\bmodel\b/i.test(markdown) ? true : null
 }
 
+const PAGE_OPEN_WEIGHTS = z.object({
+  openWeights: z.literal(true).nullable(),
+  hash: z.string(),
+})
+
 /** `openWeights` per listed id, from its own model page. */
 async function groqOpenWeights(
   kv: KVNamespace | undefined,
@@ -111,13 +118,18 @@ async function groqOpenWeights(
       rawIds.map(async (id) => {
         const url = groqModelPageUrl(id)
         const page = await tryDocs(run, `${url}#open-weights`, (cached) =>
-          cached(kv, `${url}#open-weights`, async () => {
-            const body = await fetchText(url)
-            return {
-              openWeights: groqPageOpenWeights(body),
-              hash: await sha256Text(body),
-            }
-          }),
+          cached(
+            kv,
+            `${url}#open-weights`,
+            async () => {
+              const body = await fetchText(url)
+              return {
+                openWeights: groqPageOpenWeights(body),
+                hash: await sha256Text(body),
+              }
+            },
+            PAGE_OPEN_WEIGHTS,
+          ),
         )
         return [id, { url, page }] as const
       }),

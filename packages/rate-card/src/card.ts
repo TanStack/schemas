@@ -72,8 +72,11 @@ export type RateCardPlainInput =
   | (InputBase & { kind: 'number'; default?: number })
   | (InputBase & { kind: 'enum'; values: string[]; default?: string })
   | (InputBase & { kind: 'boolean'; default?: boolean })
-  /** Length of a list param (`image_urls`), 0 when absent. */
-  | (InputBase & { kind: 'count' })
+  /**
+   * Length of a list param (`image_urls`), 0 when absent. `itemType` counts
+   * only objects whose `type` equals it (`video_url`); other items do not.
+   */
+  | (InputBase & { kind: 'count'; itemType?: string })
   /**
    * `{width, height}`, a `WxH` string or a preset name; binds
    * `<name>.width` / `<name>.height`. A `levels` name (Ark's `2K`, sized
@@ -87,13 +90,15 @@ export type RateCardPlainInput =
     })
 
 /**
- * A source-published way to estimate a number the caller did not supply
- * (`completion_tokens` from resolution × ratio × duration). Used only when
- * the input is absent; the result then names the input as estimated, never
- * as a billed price. `inputs` bind only on that path, so a caller who
- * supplies the real number is not asked for them. `value` also reads the
- * card's own bound inputs; estimate input names may not repeat them, and
- * an input with an estimate has no `default` (which would silently win).
+ * A source-published way to estimate an input the caller did not supply
+ * (`completion_tokens` from resolution × ratio × duration, or a boolean
+ * from the request). Used only when the input is absent; the result then
+ * names the input as estimated, never as a billed price. `inputs` bind
+ * only on that path, so a caller who supplies the real value is not asked
+ * for them. `value` yields a number for a number input and true or false
+ * for a boolean. It also reads the card's own bound inputs; estimate input
+ * names may not repeat them, and an input with an estimate has no
+ * `default` (which would silently win).
  */
 export type RateCardEstimate = {
   inputs: Record<string, RateCardPlainInput>
@@ -103,10 +108,15 @@ export type RateCardEstimate = {
 }
 
 export type RateCardInput =
-  | Exclude<RateCardPlainInput, { kind: 'number' }>
+  | Exclude<RateCardPlainInput, { kind: 'number' | 'boolean' }>
   | (InputBase & {
       kind: 'number'
       default?: number
+      estimate?: RateCardEstimate
+    })
+  | (InputBase & {
+      kind: 'boolean'
+      default?: boolean
       estimate?: RateCardEstimate
     })
 

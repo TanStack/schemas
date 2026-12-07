@@ -580,7 +580,11 @@ describe('byteplus classify', () => {
     expect(byteplusProvider.classify('/contents/generations/tasks', {})).toBe(
       'video',
     )
+    expect(byteplusProvider.classify('/contents/generations', {})).toBe('audio')
     expect(byteplusProvider.classify('/tts/create', {})).toBe('audio')
+    expect(
+      byteplusProvider.classify('/text-to-speech/{voice_id}/streaming', {}),
+    ).toBe('audio')
     expect(byteplusProvider.classify('/auc/bigmodel/recognize/flash', {})).toBe(
       'audio',
     )

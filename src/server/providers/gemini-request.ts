@@ -4,6 +4,8 @@
  * `generationConfig.maxOutputTokens` is published, and ChatRequestMap has
  * no field for it, so `maxTokensField` stays null.
  */
+import { z } from 'zod'
+
 import type { GeminiBudgetBody } from './gemini-features.ts'
 import { cachedDocs } from './model-facts.ts'
 import type { ChatRequestMap, EffortLevelMap } from './request-map.ts'
@@ -124,19 +126,33 @@ export function geminiRequestMap(
   }
 }
 
+const GEMINI_WIRE = z.object({
+  fields: z.object({
+    thinkingLevels: z.array(z.string()).nullable(),
+    hasThinkingBudget: z.boolean(),
+    developerRole: z.literal(false).nullable(),
+  }),
+  hash: z.string(),
+})
+
 export async function geminiWire(kv?: KVNamespace): Promise<{
   fields: GeminiWire
   source: FactSource
 }> {
-  const loaded = await cachedDocs(kv, GEMINI_DISCOVERY_URL, async () => {
-    const text = await fetchText(GEMINI_DISCOVERY_URL)
-    const parsed: unknown = JSON.parse(text)
-    const doc =
-      typeof parsed === 'object' && parsed !== null
-        ? (parsed as DiscoveryDoc)
-        : {}
-    return { fields: parseGeminiWire(doc), hash: await sha256Text(text) }
-  })
+  const loaded = await cachedDocs(
+    kv,
+    GEMINI_DISCOVERY_URL,
+    async () => {
+      const text = await fetchText(GEMINI_DISCOVERY_URL)
+      const parsed: unknown = JSON.parse(text)
+      const doc =
+        typeof parsed === 'object' && parsed !== null
+          ? (parsed as DiscoveryDoc)
+          : {}
+      return { fields: parseGeminiWire(doc), hash: await sha256Text(text) }
+    },
+    GEMINI_WIRE,
+  )
   return {
     fields: loaded.fields,
     source: {

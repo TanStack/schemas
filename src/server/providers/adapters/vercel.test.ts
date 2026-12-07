@@ -164,11 +164,13 @@ describe('vercel', () => {
     expect(listed.models[0]?.pricing).toMatchObject({
       tables: {
         rate: {
-          base: {
-            input_tokens: 0.00000012,
-            output_tokens: 0.00000024,
-            cache_read_tokens: 0.00000006,
-            cache_write_tokens: 0.00000015,
+          standard: {
+            base: {
+              input_tokens: 0.00000012,
+              output_tokens: 0.00000024,
+              cache_read_tokens: 0.00000006,
+              cache_write_tokens: 0.00000015,
+            },
           },
         },
       },
@@ -176,9 +178,9 @@ describe('vercel', () => {
     // fast and flex are not the standard rate.
     const base = (
       listed.models[0]!.pricing as {
-        tables: { rate: { base: Record<string, number> } }
+        tables: { rate: { standard: { base: Record<string, number> } } }
       }
-    ).tables.rate.base
+    ).tables.rate.standard.base
     expect(base.input_tokens).toBe(0.00000012)
     // An effort row's thinking body is the level list, not a control path.
     expect(listed.models[1]?.factSources).not.toHaveProperty('reasoning')

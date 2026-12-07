@@ -21,7 +21,9 @@ it('rejects unknown declared levels and ignores fenced declarations', () => {
         'minimal and imaginary',
       ),
     ),
-  ).toThrow()
+  ).toThrow(
+    'gemini model page: unreadable native thinking levels "minimal and imaginary"',
+  )
   expect(
     parsePageThinking('```\n' + docs['gemini-3.1-flash-lite-image'] + '\n```'),
   ).toBeNull()
@@ -34,5 +36,14 @@ it('reads a deprecated page that names minimal as unsupported (#432)', () => {
     mode: 'effort',
     mandatory: null,
     efforts: ['low', 'medium', 'high'],
+  })
+})
+it('reads a `configurable` cell from the levels the prose names (#832)', () => {
+  // models/gemini-4-live.md as served on 2026-12-08.
+  expect(docs['gemini-4-live']).toContain('label=Supported (configurable)')
+  expect(parsePageThinking(docs['gemini-4-live'])).toEqual({
+    mode: 'effort',
+    mandatory: null,
+    efforts: ['minimal', 'low', 'medium', 'high'],
   })
 })

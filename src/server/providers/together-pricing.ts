@@ -6,6 +6,8 @@
  * second (price ÷ seconds). A video price with no length is the catalog’s
  * per-video figure. All-zero and unpublished rows stay null.
  */
+import { z } from 'zod'
+
 import { compileUnitCard } from '@modelschemas/rate-card'
 import type { RateCard, UnitCardSpec } from '@modelschemas/rate-card'
 
@@ -18,6 +20,7 @@ import {
 } from './model-facts.ts'
 import { fetchText, sha256Text } from './types.ts'
 import type { ModelInfo } from './types.ts'
+import { UNIT_CARD_SPEC } from './unit-card-shape.ts'
 
 export const TOGETHER_MODELS_DOCS_URL =
   'https://docs.together.ai/docs/serverless/models.md'
@@ -134,20 +137,31 @@ export function togetherMediaCard(
 
 type PricedFacts = Pick<ModelInfo, 'pricing' | 'factSources'>
 
+const MEDIA_PRICES = z.object({
+  rates: z.record(z.string(), UNIT_CARD_SPEC),
+  hash: z.string(),
+  extractedAt: z.string(),
+})
+
 /** Card lookup for image, video, and audio ids. Chat ids are not in the map. */
 export async function togetherMediaPricing(
   kv?: KVNamespace,
 ): Promise<(rawId: string, activity: string | null) => PricedFacts> {
-  const doc = await cachedDocs(kv, TOGETHER_MODELS_DOCS_URL, async () => {
-    const markdown = await fetchText(TOGETHER_MODELS_DOCS_URL)
-    const parsed = parseTogetherMediaPrices(markdown)
-    assertParsed(parsed, 'together models catalog')
-    return {
-      rates: Object.fromEntries(parsed),
-      hash: await sha256Text(markdown),
-      extractedAt: new Date().toISOString(),
-    }
-  })
+  const doc = await cachedDocs(
+    kv,
+    TOGETHER_MODELS_DOCS_URL,
+    async () => {
+      const markdown = await fetchText(TOGETHER_MODELS_DOCS_URL)
+      const parsed = parseTogetherMediaPrices(markdown)
+      assertParsed(parsed, 'together models catalog')
+      return {
+        rates: Object.fromEntries(parsed),
+        hash: await sha256Text(markdown),
+        extractedAt: new Date().toISOString(),
+      }
+    },
+    MEDIA_PRICES,
+  )
   return (rawId, activity) => {
     if (!activity || !MEDIA_ACTIVITIES.has(activity)) return {}
     const spec = doc.rates[rawId.toLowerCase()]

@@ -22,6 +22,7 @@ import {
   resumeIndex,
   shouldSkipExtract,
 } from './extract-fal-pricing.ts'
+import { leverShapes } from './fal-lever-shapes.ts'
 import { parseFalUnitRate } from './fal-unit-rate.ts'
 import { SPEC_SYNC_SHARD_CRONS } from './sync.ts'
 
@@ -719,6 +720,100 @@ For more details, see [fal.ai pricing](https://fal.ai/pricing).`
     expect(verifyExamples(card).every((r) => r.ok)).toBe(true)
     expect(card.price).toMatchObject({
       '*': [{ var: 'seconds' }, { lookup: {} }],
+    })
+  })
+
+  // #766: minimax/h3-max lists `768P`; the card spelled it `768p`.
+  it('rejects an enum the input schema spells differently (#766)', () => {
+    const reply = {
+      inputs: {
+        resolution: {
+          param: 'resolution',
+          kind: 'enum',
+          values: ['480p', '720p', '1080p'],
+        },
+        seconds: { param: 'seconds', kind: 'number', bound: 'usage' },
+      },
+      tables: { rate: { '480p': 0.05, '720p': 0.1, '1080p': 0.15 } },
+      price: {
+        '*': [
+          { var: 'seconds' },
+          { lookup: { table: 'rate', keys: [{ var: 'resolution' }] } },
+        ],
+      },
+      examples: [
+        {
+          params: { resolution: '480p', seconds: 1 },
+          usd: 0.05,
+          quote: 'Your request will cost **$0.05** per second for **480p**',
+        },
+      ],
+    }
+    expect(
+      checkExtractedCard(JSON.stringify(reply), {
+        ...base,
+        pricingText: WAN_TABLE,
+        requestShapes: leverShapes({
+          properties: {
+            resolution: { type: 'string', enum: ['480P', '720P', '1080P'] },
+          },
+        }),
+      }),
+    ).toEqual({
+      error:
+        'resolution is "480P" | "720P" | "1080P" in the schema; the card lists 480p, 720p, 1080p. Type and spell each request-bound input as the schema does, or make it "bound": "usage"',
+    })
+  })
+
+  // #770: bytedance/seedream/v5/pro/text-to-image, Pricing read 2026-12-07.
+  it('takes a dimensions lever for image_size and drops its presets (#770)', () => {
+    const quote =
+      '**$0.0675 per output image** for an area up to and including **1536 × 1536 pixels**'
+    const area = {
+      '*': [{ var: 'image_size.width' }, { var: 'image_size.height' }],
+    }
+    const reply = {
+      inputs: {
+        image_size: {
+          param: 'image_size',
+          bound: 'request',
+          kind: 'dimensions',
+          presets: { square_hd: [9, 9] },
+        },
+      },
+      tables: {},
+      price: { if: [{ '<=': [area, 1536 * 1536] }, 0.0675, 0.135] },
+      examples: [
+        {
+          params: { image_size: { width: 1536, height: 1536 } },
+          usd: 0.0675,
+          quote,
+        },
+      ],
+    }
+    const card = checkExtractedCard(JSON.stringify(reply), {
+      ...base,
+      pricingText: `Tentative pricing is ${quote}, or **$0.135 per output image** above.`,
+      requestProperties: new Set(['image_size']),
+      requestShapes: leverShapes({
+        properties: {
+          image_size: {
+            anyOf: [
+              {
+                type: 'object',
+                properties: {
+                  width: { type: 'integer' },
+                  height: { type: 'integer' },
+                },
+              },
+              { enum: ['square_hd', 'auto_2K'], type: 'string' },
+            ],
+          },
+        },
+      }),
+    })
+    expect(card).toMatchObject({
+      inputs: { image_size: { kind: 'dimensions', presets: {} } },
     })
   })
 

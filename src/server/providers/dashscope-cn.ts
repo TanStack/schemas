@@ -1,4 +1,7 @@
+import { z } from 'zod'
+
 import { cachedDocs, docsReport, docsRun, tryDocs } from './model-facts.ts'
+import { MODEL_INFO } from './model-info-shape.ts'
 import { fetchText, sha256Text } from './types.ts'
 import type { ModelInfo, ProviderConfig } from './types.ts'
 import { dashscopeCompatCovers } from './dashscope-compat.ts'
@@ -39,34 +42,61 @@ const URLS = [
   DASHSCOPE_CN_TEXT,
   DASHSCOPE_CN_FLASH,
 ] as const
+const CN_DOCS = z.object({
+  docs: z.array(
+    z.object({ text: z.string(), url: z.string(), hash: z.string() }),
+  ),
+  models: z.array(MODEL_INFO),
+})
+
 async function load(kv?: KVNamespace) {
-  return cachedDocs(kv, DASHSCOPE_CN_PRICES, async () => {
-    const docs = await Promise.all(
-      URLS.map(async (url, index): Promise<CnDoc> => {
-        const text = await fetchText(url, {
-          signal: AbortSignal.timeout(30_000),
-        })
-        if (
-          /<!doctype|<html\b/i.test(text) ||
-          /^#\s+([^\r\n]+)/m.exec(text)?.[1]?.trim() !== EXPECTED_TITLES[index]
-        )
-          throw new Error(`dashscope-cn: malformed native source ${url}`)
-        return { text, url, hash: await sha256Text(text) }
-      }),
-    )
-    const [prices, catalog, textModels, flash] = docs
-    if (!prices || !catalog || !textModels || !flash)
-      throw new Error('dashscope-cn: missing native source')
-    const models = applyCnCardFacts(
-      applyCnTextFacts(
-        applyCnCatalog(cnPriceModels(prices), catalog),
-        textModels,
-      ),
-      flash,
-    )
-    return { docs, models }
-  })
+  return cachedDocs(
+    kv,
+    DASHSCOPE_CN_PRICES,
+    async () => {
+      const docs = await Promise.all(
+        URLS.map(async (url, index): Promise<CnDoc> => {
+          const text = await fetchText(url, {
+            signal: AbortSignal.timeout(30_000),
+          })
+          if (
+            /<!doctype|<html\b/i.test(text) ||
+            /^#\s+([^\r\n]+)/m.exec(text)?.[1]?.trim() !==
+              EXPECTED_TITLES[index]
+          )
+            throw new Error(`dashscope-cn: malformed native source ${url}`)
+          return { text, url, hash: await sha256Text(text) }
+        }),
+      )
+      const [prices, catalog, textModels, flash] = docs
+      if (!prices || !catalog || !textModels || !flash)
+        throw new Error('dashscope-cn: missing native source')
+      const models = applyCnCardFacts(
+        applyCnTextFacts(
+          applyCnCatalog(cnPriceModels(prices), catalog),
+          textModels,
+        ),
+        flash,
+      )
+      return { docs, models }
+    },
+    CN_DOCS,
+  )
 }
+
+const CN_COMPAT = z.object({
+  route: z.string(),
+  scope: z.object({
+    qwenLlm: z.boolean(),
+    qwenKinds: z.array(z.string()),
+    families: z.array(z.string()),
+    deny: z.array(z.string()),
+  }),
+  hash: z.string(),
+})
+
+const CN_EXCLUDED_FAMILIES = z.array(z.string())
+
 async function loadCompat(): Promise<DashscopeCnCompat & { hash: string }> {
   const text = await fetchText(DASHSCOPE_CN_COMPAT, {
     signal: AbortSignal.timeout(30_000),
@@ -135,7 +165,7 @@ export const provider: ProviderConfig = {
     const { models } = await load(kv)
     const run = docsRun()
     const compat = await tryDocs(run, DASHSCOPE_CN_COMPAT, (cached) =>
-      cached(kv, `${DASHSCOPE_CN_COMPAT}#route`, loadCompat),
+      cached(kv, `${DASHSCOPE_CN_COMPAT}#route`, loadCompat, CN_COMPAT),
     )
     const excluded = [
       await tryDocs(run, DASHSCOPE_CN_REALTIME, (cached) =>
@@ -143,6 +173,7 @@ export const provider: ProviderConfig = {
           kv,
           `${DASHSCOPE_CN_REALTIME}#family`,
           loadExcluded(DASHSCOPE_CN_REALTIME, parseDashscopeCnRealtime),
+          CN_EXCLUDED_FAMILIES,
         ),
       ),
       await tryDocs(run, DASHSCOPE_CN_DEEP_RESEARCH, (cached) =>
@@ -153,6 +184,7 @@ export const provider: ProviderConfig = {
             DASHSCOPE_CN_DEEP_RESEARCH,
             parseDashscopeCnDeepResearch,
           ),
+          CN_EXCLUDED_FAMILIES,
         ),
       ),
     ]

@@ -27,16 +27,20 @@ on:
         type: boolean
         default: true
 
-concurrency:
-  group: npm-publish
-  cancel-in-progress: false
-
+# Concurrency is per job, never for the whole workflow: a `stage` job that
+# waits for the `npm` environment approval would hold a workflow group, and
+# every later push would be cancelled before `version` ran (#840: no Version
+# Packages PR from 2026-11-09 to 2026-12-08).
 permissions: {}
 
 jobs:
   version:
     if: github.ref == 'refs/heads/main' && github.event_name == 'push'
     runs-on: ubuntu-latest
+    # One at a time: each run force-pushes changeset-release/main.
+    concurrency:
+      group: npm-version
+      cancel-in-progress: false
     permissions:
       contents: write
       pull-requests: write
@@ -129,6 +133,9 @@ jobs:
     if: ${{ !cancelled() && needs.pack.result == 'success' && (github.event_name == 'push' || !inputs.dry_run) }}
     runs-on: ubuntu-latest
     environment: npm
+    concurrency:
+      group: npm-stage
+      cancel-in-progress: false
     permissions:
       contents: read
       id-token: write

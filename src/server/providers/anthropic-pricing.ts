@@ -13,9 +13,18 @@
  * which is the prompt total `compileTokenCard` already sums, and it
  * re-quotes the whole request. A split the table does not pair throws, so
  * a short row is never stored on its own.
+ *
+ * Fast mode (`### Fast mode pricing`) is the card's `priority` tier.
+ * The page prices input and output only, says the rate holds for the
+ * whole context window, and says prompt-cache multipliers apply on top.
+ * Cache levers are the standard base rates scaled by fast input over
+ * standard input. A fast row with no standard row throws. Batch stays
+ * out: it is not `service_tier`.
  */
+import { z } from 'zod'
+
 import { compileTokenCard } from '@modelschemas/rate-card'
-import type { TokenRateTier } from '@modelschemas/rate-card'
+import type { TokenRateTier, TokenServiceTier } from '@modelschemas/rate-card'
 
 import { tagDocsFacts } from './fact-sources.ts'
 import {
@@ -45,11 +54,13 @@ function lever(heading: string): string | null {
   return COLUMN_LEVERS.find(([match]) => match.test(normalized))?.[1] ?? null
 }
 
-/** `$12.50 / MTok` (footnote markers allowed) → USD per token. */
+/** `$12.50 / MTok` or `$16 USD / MTok` (footnote markers allowed) → USD per token. */
 function perToken(cell: string | undefined): number | null {
   // The source markdown retains HTML superscripts on footnoted prices.
   const value = cell?.replace(/<sup>\d+<\/sup>\s*$/, '').trim()
-  const amount = value?.match(/^\$([\d,]+(?:\.\d+)?)\s*\/\s*MTok\d*$/)?.[1]
+  const amount = value?.match(
+    /^\$([\d,]+(?:\.\d+)?)\s*(?:USD\s*)?\/\s*MTok\d*$/,
+  )?.[1]
   return amount === undefined ? null : Number(amount.replace(/,/g, '')) / 1e6
 }
 
@@ -209,7 +220,146 @@ export function parseAnthropicPricing(
   return out
 }
 
+const FAST_COLUMNS: Array<[RegExp, string]> = [
+  [/^input$/, 'input_tokens'],
+  [/^output$/, 'output_tokens'],
+]
+
+/**
+ * Display name → fast-mode input and output, per token. An absent
+ * heading is an empty map (the stored fixture has no fast-mode section).
+ * A heading that prices nothing, an unknown column, or an unreadable
+ * cell throws, so a changed table cannot drop the premium.
+ */
+export function parseAnthropicFastMode(
+  markdown: string,
+): Map<string, { input_tokens: number; output_tokens: number }> {
+  const start = markdown.search(/(?:^|\n)### Fast mode pricing[^\n]*\n/)
+  if (start < 0) return new Map()
+  const rest = markdown.slice(start)
+  const next = rest.slice(1).search(/\n### /)
+  const section = next < 0 ? rest : rest.slice(0, next + 1)
+  const out = new Map<string, { input_tokens: number; output_tokens: number }>()
+  let levers: Array<string | null> | null = null
+  for (const cells of markdownTableRows(section)) {
+    const [name = '', ...values] = cells
+    if (/^model$/i.test(name)) {
+      levers = values.map((heading) => {
+        const normalized = heading.trim().toLowerCase()
+        const column =
+          FAST_COLUMNS.find(([match]) => match.test(normalized))?.[1] ?? null
+        if (!column) {
+          throw new Error(
+            `anthropic pricing page: unknown fast-mode column "${heading}"`,
+          )
+        }
+        return column
+      })
+      continue
+    }
+    if (!levers || !name.trim()) continue
+    const band = promptBand(name)
+    const rates: Record<string, number> = {}
+    values.forEach((cell, index) => {
+      const target = levers?.[index]
+      if (!target) return
+      const rate = perToken(cell)
+      if (rate === null) {
+        throw new Error(
+          `anthropic pricing page: unreadable fast-mode cell "${cell}"`,
+        )
+      }
+      rates[target] = rate
+    })
+    if (
+      rates.input_tokens === undefined ||
+      rates.output_tokens === undefined ||
+      !band.key
+    ) {
+      throw new Error(
+        `anthropic pricing page: fast mode row "${name}" prices neither input nor output`,
+      )
+    }
+    if (out.has(band.key)) {
+      throw new Error(
+        `anthropic pricing page: duplicate fast mode row "${band.key}"`,
+      )
+    }
+    out.set(band.key, {
+      input_tokens: rates.input_tokens,
+      output_tokens: rates.output_tokens,
+    })
+  }
+  if (out.size === 0) {
+    throw new Error('anthropic pricing page: fast mode pricing parsed nothing')
+  }
+  return out
+}
+
+/** Cache levers scaled onto the fast input, flat across prompt length. */
+function prioritySheet(
+  standard: AnthropicModelRates,
+  fast: { input_tokens: number; output_tokens: number },
+  key: string,
+): TokenServiceTier {
+  const baseInput = standard.rates.input_tokens
+  if (baseInput === undefined || !(baseInput > 0)) {
+    throw new Error(
+      `anthropic pricing page: fast mode row "${key}" has no standard input price`,
+    )
+  }
+  const ratio = fast.input_tokens / baseInput
+  if (!Number.isFinite(ratio) || ratio < 0) {
+    throw new Error(
+      `anthropic pricing page: fast mode row "${key}" does not scale`,
+    )
+  }
+  const rates: Record<string, number> = {
+    input_tokens: fast.input_tokens,
+    output_tokens: fast.output_tokens,
+  }
+  for (const cacheLever of [
+    'cache_read_tokens',
+    'cache_write_tokens',
+    'cache_write_1h_tokens',
+  ] as const) {
+    const stated = standard.rates[cacheLever]
+    if (stated !== undefined) rates[cacheLever] = stated * ratio
+  }
+  return { rates }
+}
+
 type PricedFacts = Pick<ModelInfo, 'pricing' | 'factSources'>
+
+const SERVICE_TIER = z.object({
+  rates: z.record(z.string(), z.number()),
+  tiers: z
+    .array(
+      z.object({
+        minPromptTokens: z.number(),
+        rates: z.record(z.string(), z.number()),
+      }),
+    )
+    .optional(),
+})
+
+const MODEL_RATES = z.object({
+  rates: z.record(
+    z.string(),
+    z.object({
+      rates: z.record(z.string(), z.number()),
+      tiers: z.array(
+        z.object({
+          minPromptTokens: z.number(),
+          rates: z.record(z.string(), z.number()),
+        }),
+      ),
+    }),
+  ),
+  priority: z.record(z.string(), SERVICE_TIER),
+  hash: z.string(),
+  extractedAt: z.string(),
+})
 
 /** Card lookup by `display_name`; models off the table get nothing. */
 export async function anthropicModelPricing(
@@ -217,24 +367,51 @@ export async function anthropicModelPricing(
   cached: typeof cachedDocs = cachedDocs,
   fetcher: Fetcher = fetch,
 ): Promise<(displayName: string | null | undefined) => PricedFacts> {
-  const doc = await cached(kv, ANTHROPIC_PRICING_URL, async () => {
-    const markdown = await fetchText(ANTHROPIC_PRICING_URL, undefined, fetcher)
-    const parsed = parseAnthropicPricing(markdown)
-    assertParsed(parsed, 'anthropic pricing page')
-    return {
-      rates: Object.fromEntries(parsed),
-      hash: await sha256Text(markdown),
-      extractedAt: new Date().toISOString(),
-    }
-  })
+  const doc = await cached(
+    kv,
+    ANTHROPIC_PRICING_URL,
+    async () => {
+      const markdown = await fetchText(
+        ANTHROPIC_PRICING_URL,
+        undefined,
+        fetcher,
+      )
+      const parsed = parseAnthropicPricing(markdown)
+      assertParsed(parsed, 'anthropic pricing page')
+      const priority: Record<string, TokenServiceTier> = {}
+      for (const [key, fast] of parseAnthropicFastMode(markdown)) {
+        const standard = parsed.get(key)
+        if (!standard) {
+          throw new Error(
+            `anthropic pricing page: fast mode row "${key}" has no standard price`,
+          )
+        }
+        priority[key] = prioritySheet(standard, fast, key)
+      }
+      return {
+        rates: Object.fromEntries(parsed),
+        priority,
+        hash: await sha256Text(markdown),
+        extractedAt: new Date().toISOString(),
+      }
+    },
+    MODEL_RATES,
+  )
   return (displayName) => {
-    const row = doc.rates[(displayName ?? '').trim().toLowerCase()]
+    const key = (displayName ?? '').trim().toLowerCase()
+    const row = doc.rates[key]
+    const priority = doc.priority[key]
     const pricing = row
-      ? compileTokenCard(row.rates, row.tiers, {
-          url: ANTHROPIC_PRICING_URL,
-          hash: doc.hash,
-          extractedAt: doc.extractedAt,
-        })
+      ? compileTokenCard(
+          row.rates,
+          row.tiers,
+          {
+            url: ANTHROPIC_PRICING_URL,
+            hash: doc.hash,
+            extractedAt: doc.extractedAt,
+          },
+          priority ? { serviceTiers: { priority } } : undefined,
+        )
       : null
     if (!pricing) return {}
     return {

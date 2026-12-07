@@ -21,6 +21,7 @@ import { compileFalTokenCard } from '#/server/ingest/fal-token-rate.ts'
 import { contentHash } from '#/server/kv.ts'
 import { falChatFacts } from './fal-chat-facts.ts'
 import {
+  DOCS_TEXT,
   docsReport,
   docsRun,
   mapConcurrent,
@@ -69,11 +70,18 @@ interface FalApiModel {
 }
 
 /**
- * Ids the active models search never pages, while `endpoint_id` lookup
- * still serves queue OpenAPI. `fal-ai/whisper` is the default transcription
- * model in TanStack AI. One id per request: a missing id 404s the batch.
+ * Ids no models search pages (active, deprecated, or `q=`), while
+ * `endpoint_id` lookup still serves queue OpenAPI. `fal-ai/whisper` is the
+ * default transcription model in TanStack AI; the rest are #764. FAL has no
+ * listing that names them, so this list is the only way in.
  */
-const FAL_UNLISTED_ENDPOINT_IDS = ['fal-ai/whisper']
+const FAL_UNLISTED_ENDPOINT_IDS = [
+  'fal-ai/whisper',
+  'fal-ai/ace-step-1.5',
+  'bytedance/seedance-2.0/enterprise/v2/text-to-video',
+  'bytedance/seedance-2.0/enterprise/v2/image-to-video',
+  'bytedance/seedance-2.0/enterprise/v2/reference-to-video',
+]
 
 /**
  * Body of a filtered models request whose `endpoint_id` FAL no longer
@@ -227,13 +235,15 @@ function reportGoneEndpoint(id: string, expandOpenApi: boolean): void {
  */
 export function fetchPageWithRetry(
   url: string,
-  apiKey: string,
+  apiKey: string | null,
   attempts = 5,
 ): Promise<FalApiResponse> {
   return fetchWithRetry(
     url,
     () => ({
-      headers: { Authorization: `Key ${apiKey}` },
+      ...(apiKey === null
+        ? {}
+        : { headers: { Authorization: `Key ${apiKey}` } }),
       signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
     }),
     async (response) => (await response.json()) as FalApiResponse,
@@ -250,14 +260,15 @@ export function fetchPageWithRetry(
 }
 
 async function fetchFalModels(
-  apiKey: string,
+  apiKey: string | null,
   expandOpenApi: boolean,
   endpointIds: Array<string> = [],
+  status: 'active' | 'deprecated' = 'active',
 ): Promise<Array<FalApiModel>> {
   const allModels: Array<FalApiModel> = []
   let cursor: string | null = null
   do {
-    const params = new URLSearchParams({ status: 'active' })
+    const params = new URLSearchParams({ status })
     if (expandOpenApi) params.set('expand', 'openapi-3.0')
     for (const id of endpointIds) params.append('endpoint_id', id)
     if (cursor) params.set('cursor', cursor)
@@ -272,12 +283,33 @@ async function fetchFalModels(
 }
 
 /**
+ * The active rows plus the ones FAL marks `deprecated` (#764): still
+ * served and still priced, so they stay rows (with `deprecated: true`)
+ * instead of being read as removed. Only rows that say `deprecated` are
+ * taken from the second crawl; on 2026-12-07 it also repeats the active
+ * rows.
+ */
+async function fetchListedFalModels(
+  apiKey: string,
+): Promise<Array<FalApiModel>> {
+  const active = await fetchFalModels(apiKey, false)
+  const seen = new Set(active.map((model) => model.endpoint_id))
+  const deprecated = (
+    await fetchFalModels(apiKey, false, [], 'deprecated')
+  ).filter(
+    (model) =>
+      model.metadata?.status === 'deprecated' && !seen.has(model.endpoint_id),
+  )
+  return [...active, ...deprecated]
+}
+
+/**
  * Fetch by `endpoint_id`. A removed id 404s every filter it sits in, so
  * split until that id is alone, log it, and return the rows FAL still
  * serves. A 404 that is not {@link FAL_ENDPOINT_NOT_FOUND} still throws.
  */
 async function fetchFalModelsAllowingGone(
-  apiKey: string,
+  apiKey: string | null,
   expandOpenApi: boolean,
   endpointIds: Array<string>,
 ): Promise<{ models: Array<FalApiModel>; gone: Array<string> }> {
@@ -317,27 +349,24 @@ async function fetchFalModelsAllowingGone(
  * return. Only an id FAL reports as {@link FAL_ENDPOINT_NOT_FOUND} is
  * skipped, so the row is marked removed. Any other failure throws:
  * skipping it would also drop the row, and the poller would emit a false
- * `model.removed`.
+ * `model.removed`. The lookup sends no key: with one, FAL answers these
+ * ids with `metadata: null` (no name, category or date; seen 2026-12-07),
+ * and the Seedance enterprise documents carry no category either.
  */
 async function appendUnlistedFalModels(
-  apiKey: string,
   models: Array<FalApiModel>,
   expandOpenApi: boolean,
 ): Promise<Array<FalApiModel>> {
   const seen = new Set(models.map((model) => model.endpoint_id))
-  const extra: Array<FalApiModel> = []
-  for (const id of FAL_UNLISTED_ENDPOINT_IDS) {
-    if (seen.has(id)) continue
-    const { models: page } = await fetchFalModelsAllowingGone(
-      apiKey,
-      expandOpenApi,
-      [id],
-    )
-    const match = page.find((model) => model.endpoint_id === id)
-    if (!match || seen.has(match.endpoint_id)) continue
-    seen.add(match.endpoint_id)
-    extra.push(match)
-  }
+  const wanted = FAL_UNLISTED_ENDPOINT_IDS.filter((id) => !seen.has(id))
+  if (wanted.length === 0) return models
+  // One request; a gone id splits it until that id is alone.
+  const { models: page } = await fetchFalModelsAllowingGone(
+    null,
+    expandOpenApi,
+    wanted,
+  )
+  const extra = page.filter((model) => wanted.includes(model.endpoint_id))
   return extra.length === 0 ? models : [...models, ...extra]
 }
 
@@ -438,6 +467,33 @@ function asyncApiDescription(document: unknown, rawId: string): string | null {
   return `AsyncAPI ${rawId}`
 }
 
+/**
+ * FAL serves an endpoint at its id, but an aliased app's document names
+ * the app it runs on: `bytedance/seedance-2.0/enterprise/v2/*` documents
+ * `/fal-ai/seedance-2/enterprise/*` (#764; none of the 1,422 listed
+ * documents did on 2026-12-07). Re-key those paths onto the endpoint id,
+ * or the schema lands on an endpoint no row binds.
+ */
+export function rekeyPathsToEndpointId(
+  spec: OpenApiDocument,
+  endpointId: string,
+): void {
+  const own = `/${endpointId}`
+  const paths = spec.paths
+  if (!paths || paths[own]?.post) return
+  const posts = Object.keys(paths).filter((path) => paths[path]?.post)
+  const alias = posts[0]
+  if (posts.length !== 1 || alias === undefined) return
+  spec.paths = Object.fromEntries(
+    Object.entries(paths).map(([path, item]) => [
+      path === alias || path.startsWith(`${alias}/`)
+        ? own + path.slice(alias.length)
+        : path,
+      item,
+    ]),
+  )
+}
+
 async function fetchSpec(env: ProviderSecrets): Promise<SpecFetchResult> {
   const apiKey = env.FAL_KEY
   if (!apiKey) {
@@ -449,7 +505,6 @@ async function fetchSpec(env: ProviderSecrets): Promise<SpecFetchResult> {
     }
   }
   const models = await appendUnlistedFalModels(
-    apiKey,
     await fetchFalModels(apiKey, true),
     true,
   )
@@ -474,6 +529,7 @@ async function fetchSpec(env: ProviderSecrets): Promise<SpecFetchResult> {
     // dedup-renaming), mirroring the PR's x-fal-metadata trick.
     spec.info ??= {}
     spec.info['x-fal-endpoint-id'] = model.endpoint_id
+    rekeyPathsToEndpointId(spec, model.endpoint_id)
     annotateOperations(spec, activity)
     specs.push(spec)
   }
@@ -547,17 +603,22 @@ async function loadChatTokenPrices(
   const loaded = await mapConcurrent(rawIds, 4, async (rawId) => {
     const url = falLlmsTxtUrl(rawId)
     const result = await tryDocs(docs, url, async (cached) => {
-      const text = await cached(kv, url, async () => {
-        const response = await fetch(url, {
-          signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
-        })
-        if (!response.ok) {
-          throw new Error(
-            `fal ${rawId} llms.txt: ${String(response.status)} ${response.statusText}`,
-          )
-        }
-        return await response.text()
-      })
+      const text = await cached(
+        kv,
+        url,
+        async () => {
+          const response = await fetch(url, {
+            signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+          })
+          if (!response.ok) {
+            throw new Error(
+              `fal ${rawId} llms.txt: ${String(response.status)} ${response.statusText}`,
+            )
+          }
+          return await response.text()
+        },
+        DOCS_TEXT,
+      )
       const section = markdownSection(text, 'Pricing').trim()
       if (section.length === 0) {
         throw new Error(`fal ${rawId} llms.txt: no Pricing section`)
@@ -598,7 +659,7 @@ async function listModels(
   if (!apiKey) {
     return { models: [], ...skippedResult('fal', 'FAL_KEY') }
   }
-  const listedModels = await fetchFalModels(apiKey, false)
+  const listedModels = await fetchListedFalModels(apiKey)
   // The poll lists without specs (1,500 documents). Chat facts come from
   // the request schema, so fetch the few chat endpoints' specs by id. A
   // failed fetch is the chat rows' alone: they keep their stored chat
@@ -663,12 +724,12 @@ async function listModels(
     kv,
   )
   // After the chat spec request, so that request stays the second models
-  // call. The lookup expands OpenAPI: unlisted rows carry no metadata, and
-  // the category is on the document. A chat id the filter proved gone is
+  // call. The lookup expands OpenAPI: a row that arrives with no metadata
+  // has its category on the document. A chat id the filter proved gone is
   // dropped here: the active search still listed it.
-  const falModels = (
-    await appendUnlistedFalModels(apiKey, listedModels, true)
-  ).filter((model) => !gone.has(model.endpoint_id))
+  const falModels = (await appendUnlistedFalModels(listedModels, true)).filter(
+    (model) => !gone.has(model.endpoint_id),
+  )
   const models: Array<ModelInfo> = falModels.map((m) => {
     const facts = chatFacts?.get(m.endpoint_id)
     const price = tokenPrices.get(m.endpoint_id)

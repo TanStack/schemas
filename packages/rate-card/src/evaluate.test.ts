@@ -615,7 +615,7 @@ describe('unread keys and defaults', () => {
       expect.objectContaining({
         code: 'unknown-usage-key',
         message:
-          'usage.cache_read_input_tokens: not read by this card; it reads usage.input_tokens, usage.output_tokens, usage.cache_read_tokens',
+          'usage.cache_read_input_tokens: not read by this card; it reads request.service_tier, usage.input_tokens, usage.output_tokens, usage.cache_read_tokens',
       }),
     )
   })
@@ -628,13 +628,20 @@ describe('unread keys and defaults', () => {
     )
     // 12000 × 3/M + 800 × 15/M + 4000 × 0.3/M
     expect(result.amount).toBeCloseTo(0.0492, 9)
-    expect(result).toMatchObject({ estimated: [], defaulted: [], ignored: [] })
+    expect(result).toMatchObject({
+      estimated: [],
+      defaulted: ['service_tier'],
+      ignored: [],
+    })
   })
 
   it('names a usage-bound default it applied', () => {
     expect(
       priceDetailed(card, {}, { input_tokens: 12_000, output_tokens: 800 }),
-    ).toMatchObject({ amount: 0.048, defaulted: ['cache_read_tokens'] })
+    ).toMatchObject({
+      amount: 0.048,
+      defaulted: ['service_tier', 'cache_read_tokens'],
+    })
   })
 
   it('lists a request field sent in usage as a request key', () => {
@@ -686,6 +693,83 @@ describe('unread keys and defaults', () => {
       request: ['seconds'],
       usage: ['tokens'],
     })
+  })
+
+  it('estimates a boolean from a typed count before a number that reads it', () => {
+    const ref = { url: source.url, hash: source.hash }
+    const videoCard: RateCard = {
+      inputs: {
+        tokens: {
+          param: 'tokens',
+          bound: 'usage',
+          kind: 'number',
+          estimate: {
+            inputs: {},
+            value: { if: [{ var: 'has_video' }, 2, 1] },
+            source: ref,
+          },
+        },
+        has_video: {
+          param: 'has_video',
+          bound: 'usage',
+          kind: 'boolean',
+          estimate: {
+            inputs: {
+              content: {
+                param: 'content',
+                kind: 'count',
+                itemType: 'video_url',
+              },
+            },
+            value: { '>': [{ var: 'content' }, 0] },
+            source: ref,
+          },
+        },
+      },
+      tables: {},
+      price: { var: 'tokens' },
+      examples: [],
+      source,
+    }
+    expect(rateCardSchema.parse(videoCard)).toEqual(videoCard)
+    const text = [{ type: 'text' }, { type: 'image_url' }]
+    expect(priceDetailed(videoCard, { content: text })).toMatchObject({
+      amount: 1,
+      estimated: ['tokens', 'has_video'],
+      defaulted: [],
+    })
+    expect(
+      priceDetailed(videoCard, {
+        content: [{ type: 'video_url' }, { type: 'text' }, 'nope'],
+      }),
+    ).toMatchObject({ amount: 2, estimated: ['tokens', 'has_video'] })
+    expect(
+      priceDetailed(
+        videoCard,
+        { content: text },
+        { has_video: true, tokens: 4 },
+      ),
+    ).toMatchObject({ amount: 4, estimated: [], ignored: [] })
+    // No content array: the count is an empty list, so the input is not video.
+    expect(priceDetailed(videoCard, {})).toMatchObject({
+      amount: 1,
+      estimated: ['tokens', 'has_video'],
+      defaulted: ['content'],
+    })
+    expect(() => price(videoCard, { content: text }, { tokens: 4 })).toThrow(
+      /has_video \(has_video\): required/,
+    )
+    const hasVideo = videoCard.inputs.has_video
+    if (hasVideo?.kind !== 'boolean') throw new Error('shape')
+    expect(
+      rateCardSchema.safeParse({
+        ...videoCard,
+        inputs: {
+          ...videoCard.inputs,
+          has_video: { ...hasVideo, default: false },
+        },
+      }).success,
+    ).toBe(false)
   })
 
   it('names a default an estimate input took', () => {

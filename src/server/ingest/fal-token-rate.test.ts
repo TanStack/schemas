@@ -25,7 +25,9 @@ For more details, see [fal.ai pricing](https://fal.ai/pricing).`
 function base(card: RateCard | null): Record<string, number> | null {
   const rate = card?.tables.rate
   if (rate === undefined || typeof rate === 'number') return null
-  const row = rate.base
+  const sheet =
+    rate.standard && typeof rate.standard === 'object' ? rate.standard : rate
+  const row = sheet.base
   if (row === undefined || typeof row === 'number') return null
   return row as Record<string, number>
 }

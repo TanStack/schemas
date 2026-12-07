@@ -25,7 +25,9 @@ which it always lacks: classify the row, do not ledger it. Rows of an
 activity with no fact set (embeddings, moderation, decision, world,
 search) are listed with `facts: null` and not scored. Origin links are
 not scored: the report counts rows with `sameAs` served (`originLinks`),
-and a ledger entry for `originLink` is refused. A provider-wide entry
+and a ledger entry for `originLink` is refused. `unresolvedStatedUpstreams`
+is the count of stated upstreams that named a catalogued provider and did
+not resolve, copied from `GET /v1/status`, and it is not ledgered. A provider-wide entry
 applies to every activity that scores that key.
 
 For a fact missing only on particular models, use the exact native raw model id:
