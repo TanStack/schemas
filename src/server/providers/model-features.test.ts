@@ -399,6 +399,48 @@ describe('gemini features (issue #77)', () => {
       expect(docsFailures.failed).toBe(0)
     })
 
+    it('reports an unread chat data-types cell and not an embedding page (#839)', async () => {
+      const chatCell = `${'**Inputs** Text hologram '.repeat(4)}ZZZZZ-UNREAD **Output** Text`
+      expect(chatCell.slice(0, 80)).not.toContain('ZZZZZ')
+      const { features, docsFailures } = await withPages(
+        {
+          'gemini-2.5-flash': page(chatCell),
+          'gemini-embedding-001': page(
+            '**Input** Text **Output** Text embeddings',
+          ),
+          'gemini-2.5-pro': page('**Inputs** Text **Output** Text'),
+        },
+        () =>
+          geminiModelFeatures([
+            'gemini-2.5-flash',
+            'gemini-embedding-001',
+            'gemini-2.5-pro',
+          ]),
+      )
+      expect(features('gemini-2.5-flash', false)).toMatchObject({
+        modalities: null,
+        serverTools: ['googleSearch'],
+        absent: { modalities: 'unavailable' },
+      })
+      expect(features('gemini-embedding-001', false).absent?.modalities).toBe(
+        'unavailable',
+      )
+      expect(features('gemini-2.5-pro', false)).toMatchObject({
+        modalities: { input: ['text'], output: ['text'] },
+      })
+      expect(features('gemini-2.5-pro', false).absent).toBeUndefined()
+      expect(docsFailures).toMatchObject({
+        failed: 1,
+        first: [
+          {
+            source: `${INDEX}/gemini-2.5-flash.md`,
+            error: `unreadable Supported data types: ${chatCell.slice(0, 80)}`,
+          },
+        ],
+      })
+      expect(docsFailures.first[0]?.error).not.toContain('ZZZZZ')
+    })
+
     it('keeps stored facts, and records the failure, when a page fails to load', async () => {
       const { features, docsFailures } = await withPages(
         {

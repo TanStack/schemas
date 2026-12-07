@@ -228,6 +228,22 @@ function statesDataTypes(markdown: string): boolean {
   return /^\| Supported data types \|/m.test(markdown)
 }
 
+/** The Supported data types cell, one line, for an unread-cell report. */
+function dataTypesCell(markdown: string): string {
+  const cell = markdown.match(
+    /^\| Supported data types \|\s*(.*?)\s*\|\s*$/m,
+  )?.[1]
+  return (cell ?? '').replace(/\s+/g, ' ').trim()
+}
+
+/**
+ * An embedding page says `Text embeddings`. It is not a chat row, so an
+ * unread cell there keeps the stored list and is not a docs failure (#839).
+ */
+function embeddingDataTypes(cell: string): boolean {
+  return /\btext embeddings\b/i.test(cell)
+}
+
 /**
  * A model page's `| Supported data types | **Inputs** … **Output** … |` row.
  * Null when the row is missing or either side names something that is not a
@@ -593,8 +609,10 @@ export interface GeminiPageSection {
   /**
    * The Supported data types row is present and names something that is not
    * a medium. The poll keeps stored modalities instead of writing null.
+   * `modalitiesCell` is that row, for the docs failure a chat page reports.
    */
   modalitiesUnreadable?: true
+  modalitiesCell?: string
   tools: Array<string>
   /** The section has a Capabilities row, so `tools` is its whole list. */
   statesTools?: true
@@ -632,7 +650,10 @@ function sectionFrom(chunk: string): GeminiPageSection {
     versions,
     modalities,
     ...(statesDataTypes(chunk) && !modalities
-      ? { modalitiesUnreadable: true as const }
+      ? {
+          modalitiesUnreadable: true as const,
+          modalitiesCell: dataTypesCell(chunk),
+        }
       : {}),
     tools: parsePageTools(chunk),
     ...(capabilitiesRow(chunk) ? { statesTools: true as const } : {}),
@@ -665,7 +686,12 @@ export function parsePageSections(page: string): Array<GeminiPageSection> {
           codes: [],
           versions: [],
           modalities,
-          ...(unreadable ? { modalitiesUnreadable: true as const } : {}),
+          ...(unreadable
+            ? {
+                modalitiesUnreadable: true as const,
+                modalitiesCell: dataTypesCell(markdown),
+              }
+            : {}),
           tools,
           ...(statesTools ? { statesTools: true as const } : {}),
         },
@@ -761,6 +787,7 @@ const MODEL_PAGE = z.object({
         .object({ input: z.array(z.string()), output: z.array(z.string()) })
         .nullable(),
       modalitiesUnreadable: z.literal(true).optional(),
+      modalitiesCell: z.string().optional(),
       tools: z.array(z.string()),
       statesTools: z.literal(true).optional(),
       thinking: z.literal(true).optional(),
@@ -917,6 +944,25 @@ export async function geminiModelFeatures(
     throw new Error(
       `gemini model pages: 0 of ${String(loaded.length)} state modalities`,
     )
+  }
+  // A chat cell the parser does not read keeps the stored list and is
+  // reported here, so the next rewording shows up in docsFailing. An
+  // embedding page ("Text embeddings") is not a chat row. A video model
+  // states its output-video limit on the same section and is not one either.
+  for (const page of loaded) {
+    for (const section of page.sections) {
+      if (!section.modalitiesUnreadable || section.outputVideo) continue
+      const cell = section.modalitiesCell ?? ''
+      if (embeddingDataTypes(cell)) continue
+      run.failed++
+      if (run.first.length < 5) {
+        run.first.push({
+          source: page.url,
+          error: `unreadable Supported data types: ${cell.slice(0, 80)}`,
+          elapsedMs: 0,
+        })
+      }
+    }
   }
   // A page with no Capabilities row states tools only through the guide it
   // links (#707). Each guide loads once, under its own cache key.
@@ -1128,7 +1174,8 @@ export async function geminiModelFeatures(
     const absent = {
       ...(guideFailed ? { serverTools: 'unavailable' as const } : {}),
       // A row that had modalities must not be nulled by a cell the parser
-      // no longer reads (#839). `unavailable` keeps the stored value.
+      // no longer reads (#839). `unavailable` keeps the stored value. A
+      // chat cell is also a docs failure, recorded above.
       ...(!bound.modalities && bound.modalitiesUnreadable
         ? { modalities: 'unavailable' as const }
         : {}),
