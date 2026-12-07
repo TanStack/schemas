@@ -249,7 +249,8 @@ ones).
   footnote (`gemini-video-estimate.ts`). On that card only, omitted
   `input_tokens` and `output_tokens` default to 0 so a duration-only
   estimate matches the published clip price, and a supplied count still
-  wins.
+  wins. A model page that fails, or names no clip for that id, omits the
+  card so the stored estimate stays; a failed guide only drops the defaults.
   FAL's
   poll lists `status=deprecated` rows too (#764): still served, so they
   stay rows with `deprecatedAt` set, and the extract prices a deprecated

@@ -650,10 +650,12 @@ export async function geminiModelPricing(
     unread.releasedOn = releasedOn
     return unread
   }
-  // Omni's duration range and stated defaults. A failed load still returns
-  // the token card; it does not fail the pricing page. An id routed to a
-  // successor is billed as that successor, so it keeps the successor's
-  // estimate rather than the retired id's resolution list.
+  // Omni's duration range and stated defaults. A failed model page, or a
+  // page that names no clip for this id, omits the card (the heading still
+  // names the id), so the stored estimate is kept. It does not fail the
+  // pricing page. A failed guide only drops the stated defaults. An id
+  // routed to a successor is billed as that successor, so it keeps the
+  // successor's estimate rather than the retired id's resolution list.
   const clips: Record<string, { minSeconds: number; maxSeconds: number }> = {}
   let defaults: OmniEstimateDefaults = {}
   const needsVideo = Object.values(doc.rates).some(
@@ -728,9 +730,10 @@ export async function geminiModelPricing(
     const video = rates.videoOutput
     const clip = clips[rawId]
     const hash = video === undefined ? undefined : quoteHash.get(video.quote)
-    if (!compiled || video === undefined || clip === undefined || !hash) {
-      return compiled
-    }
+    // No video footnote: the token card is the price. A footnote we cannot
+    // turn into an estimate is not a token-only price; omit the id.
+    if (!compiled || video === undefined) return compiled
+    if (clip === undefined || hash === undefined) return null
     return withVideoOutputEstimate(compiled, {
       tokensPerSecond: video.tokensPerSecond,
       seconds: clipSeconds(clip.minSeconds, clip.maxSeconds),
