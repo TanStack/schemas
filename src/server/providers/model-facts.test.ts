@@ -1310,15 +1310,78 @@ Ultrafast
     expect(doc.flex['gpt-6-astra']).toBeUndefined()
   })
 
-  it('throws when a long-context row is only partly priced', () => {
-    expect(() =>
-      parseOpenAiServiceTiers(
-        page.replace(
-          '| gpt-5.5 (<272K context length) | $12.50 | $75.00 | $1.25 | - | - | - | - | - | - | - |',
-          '| gpt-5.5 (<272K context length) | $12.50 | $75.00 | $1.25 | - | - | $25.00 | - | - | - | - |',
-        ),
+  it('drops a model whose long-context row prices one lever and dashes another the short row prices', () => {
+    const doc = parseOpenAiServiceTiers(
+      page.replace(
+        '| gpt-5.5 (<272K context length) | $12.50 | $75.00 | $1.25 | - | - | - | - | - | - | - |',
+        '| gpt-5.5 (<272K context length) | $12.50 | $75.00 | $1.25 | - | - | $25.00 | - | - | - | - |',
       ),
-    ).toThrow(/long-context row is partial/)
+    )
+    expect(doc.priority['gpt-5.5']).toBeUndefined()
+    expect(doc.priority['gpt-6.2-astra']?.rates.input_tokens).toBe(16 / 1e6)
+    expect(doc.flex['gpt-5-mini']?.rates.input_tokens).toBe(0.125 / 1e6)
+  })
+
+  // fixtures/openai-pricing.md.txt is the pricing page as served on
+  // 2026-12-07. Flex gpt-5.5 prices long-context input, output and cached
+  // input, and dashes both cache-write columns.
+  it('prices the live Flex gpt-5.5 long-context row and leaves its cache writes unoffered', () => {
+    const doc = parseOpenAiServiceTiers(
+      readFileSync(
+        new URL('./fixtures/openai-pricing.md.txt', import.meta.url),
+        'utf8',
+      ),
+    )
+    expect(doc.flex['gpt-5.5']).toEqual({
+      rates: {
+        input_tokens: 2.5 / 1e6,
+        output_tokens: 15 / 1e6,
+        cache_read_tokens: 0.25 / 1e6,
+      },
+      tiers: [
+        {
+          minPromptTokens: 272_000,
+          rates: {
+            input_tokens: 5 / 1e6,
+            output_tokens: 22.5 / 1e6,
+            cache_read_tokens: 0.5 / 1e6,
+          },
+        },
+      ],
+    })
+    expect(doc.flex['gpt-5.5-pro']).toEqual({
+      rates: {
+        input_tokens: 15 / 1e6,
+        output_tokens: 90 / 1e6,
+      },
+    })
+    expect(doc.flex['gpt-5.4']).toEqual({
+      rates: {
+        input_tokens: 1.25 / 1e6,
+        output_tokens: 7.5 / 1e6,
+        cache_read_tokens: 0.13 / 1e6,
+      },
+      tiers: [
+        {
+          minPromptTokens: 272_000,
+          rates: {
+            input_tokens: 2.5 / 1e6,
+            output_tokens: 11.25 / 1e6,
+            cache_read_tokens: 0.25 / 1e6,
+          },
+        },
+      ],
+    })
+    expect(doc.priority['gpt-5.5']).toEqual({
+      rates: {
+        input_tokens: 12.5 / 1e6,
+        output_tokens: 75 / 1e6,
+        cache_read_tokens: 1.25 / 1e6,
+      },
+    })
+    expect(doc.flex['gpt-6-astra']?.tiers?.[0]?.rates.cache_write_tokens).toBe(
+      12.5 / 1e6,
+    )
   })
 })
 
