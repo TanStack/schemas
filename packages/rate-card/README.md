@@ -77,9 +77,11 @@ const tokenCard = compileOpenRouterPricing(model.pricing, {
 })
 ```
 
-A number input may carry an `estimate`: the source's published way to
-derive it when the caller omits it (Seedance `completion_tokens` from
-resolution × ratio × duration), with its own `inputs` and `source`.
+A number or boolean input may carry an `estimate`: the source's published
+way to derive it when the caller omits it (Seedance `completion_tokens`
+from resolution × ratio × duration, or `input_video` from `content` parts
+of type `video_url`), with its own `inputs` and `source`. A count input's
+`itemType` counts only objects whose `type` equals it.
 `priceDetailed` returns `{ amount, currency, usd?, estimated, defaulted, ignored }`;
 `estimated` lists the params that were filled that way, so an estimate is never mistaken for the billed
 price. Supplying the real value skips the estimate and its inputs. `price`

@@ -353,6 +353,10 @@ export type RateCardCountInput = {
   param: RateCardParam
   bound?: RateCardBound
   kind: 'count'
+  /**
+   * Count only objects whose `type` equals this (`video_url`). Other items do not count.
+   */
+  itemType?: string
 }
 
 /**
@@ -389,7 +393,7 @@ export type RateCardEstimateInput =
   | RateCardDimensionsInput
 
 /**
- * The source-published way to estimate a number the caller did not supply. Used only when the input is absent; the result then names the input as estimated, never as a billed price. An input with an estimate has no default.
+ * The source-published way to estimate an input the caller did not supply. Used only when the input is absent; the result then names the input as estimated, never as a billed price. An input with an estimate has no default.
  */
 export type RateCardEstimate = {
   /**
@@ -399,7 +403,7 @@ export type RateCardEstimate = {
     [key: string]: RateCardEstimateInput
   }
   /**
-   * Expression yielding the estimated number; it also reads the card's own bound inputs.
+   * Expression yielding the omitted input: a number, or true or false for a boolean. It also reads the card's own bound inputs.
    */
   value: RateCardExpr
   source: RateCardSourceRef
@@ -413,10 +417,18 @@ export type RateCardEstimatedNumberInput = {
   estimate?: RateCardEstimate
 }
 
+export type RateCardEstimatedBooleanInput = {
+  param: RateCardParam
+  bound?: RateCardBound
+  kind: 'boolean'
+  default?: boolean
+  estimate?: RateCardEstimate
+}
+
 export type RateCardInput =
   | RateCardEstimatedNumberInput
   | RateCardEnumInput
-  | RateCardBooleanInput
+  | RateCardEstimatedBooleanInput
   | RateCardCountInput
   | RateCardDimensionsInput
 
