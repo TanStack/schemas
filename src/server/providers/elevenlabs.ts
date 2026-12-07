@@ -5,8 +5,17 @@
 import type { Activity } from '#/db/schema.ts'
 import { ELEVENLABS_RELEASE_DATES, curatedReleasedAt } from './release-dates.ts'
 import { headerApiKeyConnect } from './connect.ts'
-import { elevenLabsSpeechPricing } from './elevenlabs-pricing.ts'
-import { cachedDocs } from './model-facts.ts'
+import {
+  ELEVENLABS_PRICING_URL,
+  elevenLabsModelPricing,
+} from './elevenlabs-pricing.ts'
+import {
+  cachedDocs,
+  docsReport,
+  docsRun,
+  tryDocs,
+  unavailable,
+} from './model-facts.ts'
 import { fetchJson, fetchText, sha256Text, skippedResult } from './types.ts'
 import type {
   ListModelsResult,
@@ -215,7 +224,12 @@ async function listModels(
       `elevenlabs: ${unlisted.schemaEndpointId} names unlisted model ${unlisted.rawId}`,
     )
   }
-  const speechPrice = await elevenLabsSpeechPricing(kv)
+  const docs = docsRun()
+  const priceOf = await tryDocs(docs, ELEVENLABS_PRICING_URL, (cached) =>
+    elevenLabsModelPricing(kv, cached),
+  )
+  const priced = (rawId: string) =>
+    priceOf ? priceOf(rawId) : unavailable('pricing')
   const speech: Array<ModelInfo> = body.map((m) => ({
     rawId: m.model_id,
     displayName: m.name ?? null,
@@ -230,13 +244,12 @@ async function listModels(
     otherSchemaEndpointIds: dialogue
       .filter((d) => d.rawId === m.model_id)
       .map((d) => d.schemaEndpointId),
-    // Speech-to-speech-only rows are not the Text to Speech product, and
-    // run on the voice changer route, not the provider default.
-    ...(m.can_do_text_to_speech === false
-      ? m.can_do_voice_conversion === true
-        ? { schemaEndpointId: ELEVENLABS_VOICE_CHANGER_ROUTE }
-        : {}
-      : speechPrice(m.model_id)),
+    // Speech-to-speech-only rows run on the voice changer route, not the
+    // provider default (#809).
+    ...(m.can_do_text_to_speech === false && m.can_do_voice_conversion === true
+      ? { schemaEndpointId: ELEVENLABS_VOICE_CHANGER_ROUTE }
+      : {}),
+    ...priced(m.model_id),
   }))
   // A speech id that also sits in an enum keeps its speech row.
   const extra: Array<ModelInfo> = enumModels
@@ -248,8 +261,9 @@ async function listModels(
       releasedAt: curatedReleasedAt(ELEVENLABS_RELEASE_DATES, m.rawId),
       schemaEndpointId: m.schemaEndpointId,
       deprecated: m.deprecated,
+      ...priced(m.rawId),
     }))
-  return { models: [...speech, ...extra] }
+  return { models: [...speech, ...extra], docsFailures: docsReport(docs) }
 }
 
 export const elevenlabsProvider: ProviderConfig = {
