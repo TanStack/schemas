@@ -1,4 +1,4 @@
-import type { ProbedFact } from './types.ts'
+import type { ProbedFact, ProbeValue } from './types.ts'
 
 /**
  * The generic probe for the OpenAI-style `chat/completions` wire (issue
@@ -59,11 +59,14 @@ export function probeChecks(probe: ChatCompletionsProbe): Array<ProbeCheck> {
   )
 }
 
-/** The fact each check can state. */
-export const CHECK_FACT: Record<ProbeCheck, ProbedFact> = {
-  limits: 'maxOutput',
-  replay: 'replayReasoningContent',
-  off: 'reasoning.mandatory',
+/**
+ * The facts each check can state. One `off` refusal states two (#850):
+ * the level list is the model's own, and it has no off value.
+ */
+export const CHECK_FACTS: Record<ProbeCheck, Array<ProbedFact>> = {
+  limits: ['maxOutput'],
+  replay: ['replayReasoningContent'],
+  off: ['reasoning.mandatory', 'reasoning.efforts'],
 }
 
 /** Far over any model's output cap, so a provider that checks it says so. */
@@ -111,7 +114,10 @@ export function probeBody(
 }
 
 export type ProbeOutcome =
-  | { fact: ProbedFact; value: number | boolean; message: string }
+  | {
+      facts: Array<{ fact: ProbedFact; value: ProbeValue }>
+      message: string
+    }
   | { undecided: string }
 
 /** The error text a provider put in the body, or null when it put none. */
@@ -237,7 +243,10 @@ export function classifyProbeResponse(
       )
     const output = openai?.[1] ?? groq?.[1]
     if (output) {
-      return { fact: 'maxOutput', value: Number(output), message }
+      return {
+        facts: [{ fact: 'maxOutput', value: Number(output) }],
+        message,
+      }
     }
     return { undecided: `${status} names no limit a rule reads: ${message}` }
   }
@@ -251,7 +260,10 @@ export function classifyProbeResponse(
       )
     const groq = /property 'reasoning_content' is unsupported/.test(message)
     if (pydantic || groq) {
-      return { fact: 'replayReasoningContent', value: false, message }
+      return {
+        facts: [{ fact: 'replayReasoningContent', value: false }],
+        message,
+      }
     }
     return {
       undecided: `${status} does not refuse reasoning_content by name: ${message}`,
@@ -268,7 +280,13 @@ export function classifyProbeResponse(
     return { undecided: `${status} lists an off level: ${message}` }
   }
   // The model's own exhaustive level list, with no off value.
-  return { fact: 'reasoning.mandatory', value: true, message }
+  return {
+    facts: [
+      { fact: 'reasoning.mandatory', value: true },
+      { fact: 'reasoning.efforts', value: levels },
+    ],
+    message,
+  }
 }
 
 const PROBE_TIMEOUT_MS = 20_000
