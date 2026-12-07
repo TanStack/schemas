@@ -442,6 +442,10 @@ export interface OpenAiServiceTierDoc {
  * and still bills `service_tier: "priority"` at these rates. Batch and
  * Ultrafast are not service-tier values. A heading with no priced row
  * throws, and so does a cell that is neither a dollar amount nor a dash.
+ * A dash is a price the tier does not offer. A long-context dash on a
+ * lever the short row also leaves blank stays unpriced. A long-context
+ * dash on a lever the short row prices, while another long-context cell
+ * is priced, drops that model from the tier. The other rows still load.
  */
 export function parseOpenAiServiceTiers(
   markdown: string,
@@ -498,7 +502,8 @@ function tierRows(
     if (id in out) {
       throw new Error(`openai pricing page: duplicate ${name} row "${id}"`)
     }
-    out[id] = tierSheet(header, row, threshold, `${name} ${id}`)
+    const sheet = tierSheet(header, row, threshold, `${name} ${id}`)
+    if (sheet) out[id] = sheet
   }
   return out
 }
@@ -508,11 +513,15 @@ function tierSheet(
   row: Array<string>,
   threshold: number,
   label: string,
-): TokenServiceTier {
+): TokenServiceTier | null {
   const rates: Record<string, number> = {}
   const long: Record<string, number> = {}
-  let longPriced = false
-  let longDash = false
+  const cells: Array<{
+    lever: string | undefined
+    longLever: string | undefined
+    dash: boolean
+    perToken: number
+  }> = []
   for (let index = 1; index < header.length; index += 1) {
     const column = header[index] ?? ''
     if (column.includes('12h') || column === '') continue
@@ -524,28 +533,45 @@ function tierSheet(
     const cell = row[index]?.trim() ?? ''
     const dash = cell === '-' || cell === '—' || cell === '–' || cell === ''
     if (dash) {
-      if (longLever) longDash = true
+      cells.push({ lever, longLever, dash: true, perToken: 0 })
       continue
     }
     const amount = usd(cell)
     if (amount === null) {
       throw new Error(`openai pricing page: unreadable ${label} cell "${cell}"`)
     }
-    const perToken = amount / 1e6
-    if (lever) rates[lever] = perToken
-    if (longLever) {
-      long[longLever] = perToken
-      longPriced = true
+    cells.push({
+      lever,
+      longLever,
+      dash: false,
+      perToken: amount / 1e6,
+    })
+  }
+  const offered = new Set<string>()
+  for (const cell of cells) {
+    if (cell.dash || !cell.lever) continue
+    rates[cell.lever] = cell.perToken
+    offered.add(cell.lever)
+  }
+  let longPriced = false
+  let partial = false
+  for (const cell of cells) {
+    if (!cell.longLever) continue
+    if (cell.dash) {
+      // The long band copies the short rate. A dash there would bill a
+      // lever the long row refused.
+      if (offered.has(cell.longLever)) partial = true
+      continue
     }
+    long[cell.longLever] = cell.perToken
+    longPriced = true
   }
   if (rates.input_tokens === undefined && rates.output_tokens === undefined) {
     throw new Error(
       `openai pricing page: ${label} prices neither input nor output`,
     )
   }
-  if (longPriced && longDash) {
-    throw new Error(`openai pricing page: ${label} long-context row is partial`)
-  }
+  if (partial && longPriced) return null
   return {
     rates,
     ...(longPriced
