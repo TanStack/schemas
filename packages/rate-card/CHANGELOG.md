@@ -1,5 +1,13 @@
 # @modelschemas/rate-card
 
+## 0.2.5
+
+### Patch Changes
+
+- e31b963: An input `estimate` may evaluate to zero (a request with no input images). A negative estimate still refuses, and so does a price of zero.
+- 3b6acb3: Seedance 2.x cards estimate `usage.input_video` from the request: false when `content` has no `video_url` part. A boolean input may carry an estimate, and a count input's `itemType` counts only objects of that `type`. Model row shape 15 records those two fields.
+- ebd2559: Text rate cards read `service_tier` (`standard`, the default, `priority`, `flex`). A tier the provider does not publish refuses. The card language is unchanged.
+
 ## 0.2.4
 
 No changes in this release.
