@@ -342,7 +342,14 @@ export const DOCS_TTL_SECONDS = 6 * 60 * 60
 // also lack the updated Gemini model-page modalities.
 // v62: invalidate v61 entries from either branch, which may lack the
 // Gemini video-output rates or the updated model-page modalities.
-const DOCS_CACHE_VERSION = 'v62'
+// v61: a Gemini decision page reads "Calibrated probabilities" as
+// `output: []` (#854). A v60 entry stored `modalities: null`.
+// v62: Vertex location cards moved to `/gemini/platform/models/` (#857).
+// A v61 entry stored `cardPath: null`, so a stored price was kept and
+// `pricing_lost` was logged for six hours.
+// v63: invalidate v62 entries from either branch, which may lack the
+// Gemini video-output rates or the updated Vertex location card paths.
+const DOCS_CACHE_VERSION = 'v63'
 
 /** Fresh-window key for one parsed docs page. Shared with the stale copy. */
 export function docsCacheKey(url: string): string {
