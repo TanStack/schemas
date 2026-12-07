@@ -397,9 +397,22 @@ export function parsePageThinking(page: string): ModelReasoning | null {
   )?.[1]
   if (cell) {
     if (cell.trim() === 'interleaved reasoning') return null
-    const declared = cell.split(/,|\band\b/).map((value) => value.trim())
-    if (!declared.every((value) => EFFORT_WORDS.includes(value)))
-      throw new Error('gemini model page: unreadable native thinking levels')
+    // `low, medium, and high`: the serial comma leaves an empty piece
+    // between `,` and `and`. It is a separator, not a level.
+    const declared = cell
+      .split(/,|\band\b/)
+      .map((value) => value.trim())
+      .filter((value) => value !== '')
+    if (
+      declared.length === 0 ||
+      !declared.every((value) => EFFORT_WORDS.includes(value))
+    ) {
+      // The cell text is the location: without it a changed cell cannot
+      // be fixed from the failure report alone.
+      throw new Error(
+        `gemini model page: unreadable native thinking levels "${cell.trim().slice(0, 80)}"`,
+      )
+    }
     sets.push(declared)
   }
   for (const para of prose.split(/\n\s*\n/)) {

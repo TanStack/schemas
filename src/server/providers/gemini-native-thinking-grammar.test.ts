@@ -36,3 +36,24 @@ it('reads a deprecated page that names minimal as unsupported (#432)', () => {
     efforts: ['low', 'medium', 'high'],
   })
 })
+it('reads a serial-comma level list (gemini-4-live ingest_failed)', () => {
+  // Production, 2026-12-07: 25 failures over 24 polls on
+  // models/gemini-4-live.md. The sandbox could not fetch that page, so
+  // this is the 3.7 Flash cell (above) written with the serial comma.
+  const cell =
+    '| Capabilities | **[Thinking](https://ai.google.dev/gemini-api/docs/thinking)** Supported (low, medium, and high) |'
+  expect(parsePageThinking(cell)).toEqual({
+    mode: 'effort',
+    mandatory: null,
+    efforts: ['low', 'medium', 'high'],
+  })
+})
+it('names the unread Thinking cell in the error', () => {
+  const page = docs['gemini-3.1-flash-lite-image'].replace(
+    'minimal and high',
+    'minimal and imaginary',
+  )
+  expect(() => parsePageThinking(page)).toThrow(
+    'gemini model page: unreadable native thinking levels "minimal and imaginary"',
+  )
+})
