@@ -333,7 +333,10 @@ export const DOCS_TTL_SECONDS = 6 * 60 * 60
 // v59: an Anthropic pricing entry gained `priority` (fast mode, #769).
 // A v58 entry has none, so a fast-mode request would price standard
 // for six hours.
-const DOCS_CACHE_VERSION = 'v59'
+// v60: Gemini model pages read a Documents link and a format list in
+// parentheses (`Documents (PDF, Office, OpenDocument)`, #839). A v59
+// entry stored `modalities: null` for the Gemini 4 rows.
+const DOCS_CACHE_VERSION = 'v60'
 
 /** Fresh-window key for one parsed docs page. Shared with the stale copy. */
 export function docsCacheKey(url: string): string {
