@@ -5,6 +5,8 @@
  * the provider listing. Retired ids, and any candidate the listing omits,
  * stay absent.
  */
+import { z } from 'zod'
+
 import type { ModelInfo } from './types.ts'
 import { fetchText, sha256Text } from './types.ts'
 import type { Fetcher } from './us-egress.ts'
@@ -230,33 +232,43 @@ export async function fetchOptional(
   return response.text()
 }
 
+const ALIAS_PAIRS = z.object({
+  pairs: z.array(z.tuple([z.string(), z.string()])),
+  hash: z.string(),
+})
+
 /** Alias → dated id, from the models overview and the pages it points at. */
 export async function anthropicAliasMap(
   kv?: KVNamespace,
   cached: typeof cachedDocs = cachedDocs,
   fetcher: Fetcher = fetch,
 ): Promise<Map<string, string>> {
-  const doc = await cached(kv, ANTHROPIC_MODELS_OVERVIEW_URL, async () => {
-    const overview = await fetchText(
-      ANTHROPIC_MODELS_OVERVIEW_URL,
-      undefined,
-      fetcher,
-    )
-    const depUrl = deprecationsUrl(overview)
-    const deprecations = depUrl
-      ? await fetchText(depUrl, undefined, fetcher)
-      : ''
-    const urls = claudeModelPageUrls(overview, deprecations)
-    const fetched = await mapConcurrent(urls, 4, (url) =>
-      fetchOptional(url, fetcher),
-    )
-    const pages = fetched.filter((page): page is string => page !== null)
-    const aliases = parseClaudeAliases([overview, ...pages])
-    assertParsed(aliases, 'anthropic models overview')
-    return {
-      pairs: [...aliases.entries()],
-      hash: await sha256Text(overview),
-    }
-  })
+  const doc = await cached(
+    kv,
+    ANTHROPIC_MODELS_OVERVIEW_URL,
+    async () => {
+      const overview = await fetchText(
+        ANTHROPIC_MODELS_OVERVIEW_URL,
+        undefined,
+        fetcher,
+      )
+      const depUrl = deprecationsUrl(overview)
+      const deprecations = depUrl
+        ? await fetchText(depUrl, undefined, fetcher)
+        : ''
+      const urls = claudeModelPageUrls(overview, deprecations)
+      const fetched = await mapConcurrent(urls, 4, (url) =>
+        fetchOptional(url, fetcher),
+      )
+      const pages = fetched.filter((page): page is string => page !== null)
+      const aliases = parseClaudeAliases([overview, ...pages])
+      assertParsed(aliases, 'anthropic models overview')
+      return {
+        pairs: [...aliases.entries()],
+        hash: await sha256Text(overview),
+      }
+    },
+    ALIAS_PAIRS,
+  )
   return new Map(doc.pairs)
 }

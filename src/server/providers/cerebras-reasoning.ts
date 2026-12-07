@@ -14,6 +14,10 @@
  * `max_completion_tokens` (`max_tokens` is its alias) and says developer
  * messages are supported only by the ids in that sentence.
  */
+import { z } from 'zod'
+
+import { modelReasoningSchema } from '#/server/api-schemas.ts'
+
 import { assertParsed, cachedDocs } from './model-facts.ts'
 import { reasoningFactsFor } from './reasoning-config.ts'
 import type { ChatRequestMap, EffortLevelMap } from './request-map.ts'
@@ -525,30 +529,54 @@ interface CachedSpec {
   hash: string
 }
 
+const CACHED_REASONING = z.object({
+  byId: z.record(z.string(), modelReasoningSchema),
+  ignored: z.array(z.string()),
+  hash: z.string(),
+})
+
+const CACHED_SPEC = z.object({
+  spec: z.object({
+    maxTokensField: z.enum(['max_completion_tokens', 'max_tokens']),
+    developerIds: z.array(z.string()),
+  }),
+  hash: z.string(),
+})
+
 /** Reasoning object plus the request map for one listed id. */
 export async function cerebrasChatFacts(
   kv?: KVNamespace,
 ): Promise<(rawId: string, capability: boolean) => Partial<ModelInfo>> {
   const [reasoning, spec] = await Promise.all([
-    cachedDocs(kv, CEREBRAS_REASONING_URL, async () => {
-      const markdown = await fetchText(CEREBRAS_REASONING_URL)
-      const parsed = parseCerebrasReasoning(markdown)
-      assertParsed(parsed.configured, 'cerebras reasoning')
-      const cached: CachedReasoning = {
-        byId: Object.fromEntries(parsed.configured),
-        ignored: parsed.ignored,
-        hash: await sha256Text(markdown),
-      }
-      return cached
-    }),
-    cachedDocs(kv, CEREBRAS_CHAT_SPEC_URL, async () => {
-      const yaml = await fetchText(CEREBRAS_CHAT_SPEC_URL)
-      const cached: CachedSpec = {
-        spec: parseCerebrasChatSpec(yaml),
-        hash: await sha256Text(yaml),
-      }
-      return cached
-    }),
+    cachedDocs(
+      kv,
+      CEREBRAS_REASONING_URL,
+      async () => {
+        const markdown = await fetchText(CEREBRAS_REASONING_URL)
+        const parsed = parseCerebrasReasoning(markdown)
+        assertParsed(parsed.configured, 'cerebras reasoning')
+        const cached: CachedReasoning = {
+          byId: Object.fromEntries(parsed.configured),
+          ignored: parsed.ignored,
+          hash: await sha256Text(markdown),
+        }
+        return cached
+      },
+      CACHED_REASONING,
+    ),
+    cachedDocs(
+      kv,
+      CEREBRAS_CHAT_SPEC_URL,
+      async () => {
+        const yaml = await fetchText(CEREBRAS_CHAT_SPEC_URL)
+        const cached: CachedSpec = {
+          spec: parseCerebrasChatSpec(yaml),
+          hash: await sha256Text(yaml),
+        }
+        return cached
+      },
+      CACHED_SPEC,
+    ),
   ])
   return (rawId, capability) => {
     const row = reasoning.byId[rawId]

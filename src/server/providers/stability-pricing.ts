@@ -6,6 +6,8 @@
  * price is a single credit count becomes that many cents per request. "From 0.9" is not a single amount, so that
  * service stays unpriced. A page that prices nothing throws.
  */
+import { z } from 'zod'
+
 import { compileUnitCard } from '@modelschemas/rate-card'
 import type { RateCard } from '@modelschemas/rate-card'
 
@@ -50,6 +52,12 @@ export function parseStabilityPricing(source: string): Map<string, number> {
 
 type PricedFacts = Pick<ModelInfo, 'pricing' | 'factSources'>
 
+const SERVICE_RATES = z.object({
+  rates: z.record(z.string(), z.number()),
+  hash: z.string(),
+  extractedAt: z.string(),
+})
+
 /**
  * Card lookup by catalog id against the page's service names. The page
  * names services, not `/v1/engines/list` ids, so an engine id matches only
@@ -61,16 +69,21 @@ export async function stabilityModelPricing(
   kv: KVNamespace | undefined,
   cached: typeof cachedDocs,
 ): Promise<(rawId: string) => PricedFacts> {
-  const doc = await cached(kv, STABILITY_PRICING_URL, async () => {
-    const source = await fetchText(STABILITY_PRICING_URL)
-    const parsed = parseStabilityPricing(source)
-    assertParsed(parsed, 'stability pricing page')
-    return {
-      rates: Object.fromEntries(parsed),
-      hash: await sha256Text(source),
-      extractedAt: new Date().toISOString(),
-    }
-  })
+  const doc = await cached(
+    kv,
+    STABILITY_PRICING_URL,
+    async () => {
+      const source = await fetchText(STABILITY_PRICING_URL)
+      const parsed = parseStabilityPricing(source)
+      assertParsed(parsed, 'stability pricing page')
+      return {
+        rates: Object.fromEntries(parsed),
+        hash: await sha256Text(source),
+        extractedAt: new Date().toISOString(),
+      }
+    },
+    SERVICE_RATES,
+  )
   return (rawId) => {
     const usd = doc.rates[rawId]
     if (usd === undefined) return {}

@@ -4,6 +4,8 @@
  * but publishes examples, not a body schema, so that route is stored
  * route-only (issue #716).
  */
+import { z } from 'zod'
+
 import {
   beginGoogleDocsPoll,
   cachedGoogleDocs,
@@ -35,6 +37,8 @@ async function fetchSpec(_env: ProviderSecrets): Promise<SpecFetchResult> {
   return routeOnlyChatSpec([route], { url: VERTEX_CLAUDE_REQUEST_URL, hash })
 }
 
+const REQUEST_ROUTE = z.object({ route: z.string(), hash: z.string() })
+
 async function listModels(
   _env: ProviderSecrets,
   kv?: KVNamespace,
@@ -43,7 +47,12 @@ async function listModels(
   const models = await vertexClaudeModels(kv)
   const run = docsRun()
   const stated = await tryDocs(run, VERTEX_CLAUDE_REQUEST_URL, () =>
-    cachedGoogleDocs(kv, `${VERTEX_CLAUDE_REQUEST_URL}#route`, loadRoute),
+    cachedGoogleDocs(
+      kv,
+      `${VERTEX_CLAUDE_REQUEST_URL}#route`,
+      loadRoute,
+      REQUEST_ROUTE,
+    ),
   )
   const google = googleDocsFailures()
   const own = docsReport(run)

@@ -1,7 +1,9 @@
 /**
  * Gap report: which facts `@tanstack/ai-models` needs are still missing,
- * per provider and activity, with origin-link counts. One HTTP request;
- * no per-model detail calls.
+ * per provider and activity, with origin-link counts. Two HTTP requests
+ * (`/v1/models`, `/v1/status`); no per-model detail calls. The unresolved
+ * stated-upstream tally is the one `/v1/status` computed: a model row does
+ * not carry the evidence.
  *
  *   pnpm run gap:report                       # JSON
  *   pnpm run gap:report -- --table            # readable, worst score first
@@ -21,6 +23,7 @@ import {
   CHAT_FACT_KEYS,
   FLAG_KEYS,
   UNCLASSIFIED,
+  attachUnresolvedStatedUpstreams,
   buildReport,
   parseLedger,
 } from '../src/lib/completeness.ts'
@@ -111,6 +114,7 @@ export function formatTable(report: GapReport): string {
     'noAct',
     'unscored',
     'originLinks',
+    'unresolvedUpstreams',
     'm.dev',
     ...CHAT_FACT_KEYS,
     ...MEDIA_FACT_KEYS.map((key) => `media.${key}`),
@@ -127,6 +131,7 @@ export function formatTable(report: GapReport): string {
     String(p.activities[UNCLASSIFIED]?.rows ?? 0),
     String(unscoredRows(p)),
     String(p.originLinks),
+    String(p.unresolvedStatedUpstreams),
     String(p.fromModelsDev),
     ...CHAT_FACT_KEYS.map((key) => factCell(p, key, ['chat'])),
     ...MEDIA_FACT_KEYS.map((key) => factCell(p, key, MEDIA)),
@@ -164,12 +169,39 @@ export async function main(
     throw new Error(`--target must be between 0 and 1, got "${values.target}"`)
   }
 
-  const url = new URL('/v1/models?pricing=1&limit=20000', values.base)
-  const response = await fetch(url)
-  if (!response.ok) throw new Error(`GET ${url.href} → ${response.status}`)
-  const { models } = (await response.json()) as { models: Array<ModelRow> }
+  const modelsUrl = new URL('/v1/models?pricing=1&limit=20000', values.base)
+  const statusUrl = new URL('/v1/status', values.base)
+  const [modelsResponse, statusResponse] = await Promise.all([
+    fetch(modelsUrl),
+    fetch(statusUrl),
+  ])
+  if (!modelsResponse.ok) {
+    throw new Error(`GET ${modelsUrl.href} → ${modelsResponse.status}`)
+  }
+  if (!statusResponse.ok) {
+    throw new Error(`GET ${statusUrl.href} → ${statusResponse.status}`)
+  }
+  const { models } = (await modelsResponse.json()) as {
+    models: Array<ModelRow>
+  }
+  const status = (await statusResponse.json()) as {
+    providers?: Array<{
+      id?: string
+      completeness?: { unresolvedStatedUpstreams?: unknown }
+    }>
+  }
+  const unresolved = new Map<string, number>()
+  for (const provider of status.providers ?? []) {
+    const count = provider.completeness?.unresolvedStatedUpstreams
+    if (typeof provider.id === 'string' && typeof count === 'number') {
+      unresolved.set(provider.id, count)
+    }
+  }
 
-  const report = buildReport(models, readLedger())
+  const report = attachUnresolvedStatedUpstreams(
+    buildReport(models, readLedger()),
+    unresolved,
+  )
 
   console.log(
     values.table ? formatTable(report) : JSON.stringify(report, null, 2),

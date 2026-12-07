@@ -10,6 +10,8 @@
  * throws. A price cell in any other shape refuses that model rather than
  * quoting part of it. A page that prices nothing throws.
  */
+import { z } from 'zod'
+
 import { compileTokenCard, compileUnitCard } from '@modelschemas/rate-card'
 import type { UnitCardSpec } from '@modelschemas/rate-card'
 
@@ -22,6 +24,7 @@ import {
 } from './model-facts.ts'
 import { fetchText, sha256Text } from './types.ts'
 import type { ModelInfo } from './types.ts'
+import { UNIT_CARD_SPEC } from './unit-card-shape.ts'
 
 export const GROQ_PRICING_URL = 'https://console.groq.com/docs/models.md'
 export const GROQ_CACHING_URL =
@@ -119,32 +122,52 @@ export function parseGroqCachedInput(markdown: string, id: string): number {
 
 type PricedFacts = Pick<ModelInfo, 'pricing' | 'factSources'>
 
+const MODEL_PRICES = z.object({
+  rates: z.record(
+    z.string(),
+    z.union([
+      z.object({
+        kind: z.literal('tokens'),
+        rates: z.record(z.string(), z.number()),
+      }),
+      z.object({ kind: z.literal('unit'), unit: UNIT_CARD_SPEC }),
+    ]),
+  ),
+  hash: z.string(),
+  extractedAt: z.string(),
+})
+
 /** Card lookup by listed model id. */
 export async function groqModelPricing(
   kv: KVNamespace | undefined,
   cached: typeof cachedDocs = cachedDocs,
 ): Promise<(rawId: string) => PricedFacts> {
-  const doc = await cached(kv, GROQ_PRICING_URL, async () => {
-    const markdown = await fetchText(GROQ_PRICING_URL)
-    const parsed = parseGroqPricing(markdown)
-    assertParsed(parsed, 'groq models page')
-    const caching = await fetchText(GROQ_CACHING_URL)
-    const pages = await Promise.all(
-      parseGroqCachingModels(caching).map(async (id) => {
-        const price = parsed.get(id)
-        // A caching model the models page does not token-price has no card.
-        if (price?.kind !== 'tokens') return ''
-        const page = await fetchText(groqModelPageUrl(id))
-        price.rates.cache_read_tokens = parseGroqCachedInput(page, id)
-        return page
-      }),
-    )
-    return {
-      rates: Object.fromEntries(parsed),
-      hash: await sha256Text([markdown, caching, ...pages].join('\n')),
-      extractedAt: new Date().toISOString(),
-    }
-  })
+  const doc = await cached(
+    kv,
+    GROQ_PRICING_URL,
+    async () => {
+      const markdown = await fetchText(GROQ_PRICING_URL)
+      const parsed = parseGroqPricing(markdown)
+      assertParsed(parsed, 'groq models page')
+      const caching = await fetchText(GROQ_CACHING_URL)
+      const pages = await Promise.all(
+        parseGroqCachingModels(caching).map(async (id) => {
+          const price = parsed.get(id)
+          // A caching model the models page does not token-price has no card.
+          if (price?.kind !== 'tokens') return ''
+          const page = await fetchText(groqModelPageUrl(id))
+          price.rates.cache_read_tokens = parseGroqCachedInput(page, id)
+          return page
+        }),
+      )
+      return {
+        rates: Object.fromEntries(parsed),
+        hash: await sha256Text([markdown, caching, ...pages].join('\n')),
+        extractedAt: new Date().toISOString(),
+      }
+    },
+    MODEL_PRICES,
+  )
   return (rawId) => {
     const row = doc.rates[rawId]
     if (!row) return {}

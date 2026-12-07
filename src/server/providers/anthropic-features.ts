@@ -10,6 +10,8 @@
  * to page, so the table below is hand-written from them. Types the tool
  * reference lists with no model limit apply to every listed model.
  */
+import { z } from 'zod'
+
 import { assertParsed, cachedDocs, markdownTableRows } from './model-facts.ts'
 import { fetchText, sha256Text } from './types.ts'
 import type { FactSource, ModelFactSources, ModelReasoning } from './types.ts'
@@ -328,21 +330,35 @@ export function anthropicSampling(rawId: string): {
   }
 }
 
+const THINKING_TABLE = z.object({
+  alwaysOn: z.record(z.string(), z.boolean()),
+  hash: z.string(),
+})
+
 /** Reasoning + server tools for one listed model, with provenance. */
 export async function anthropicModelFeatures(
   kv?: KVNamespace,
   cached: typeof cachedDocs = cachedDocs,
   fetcher: Fetcher = fetch,
 ) {
-  const doc = await cached(kv, ANTHROPIC_THINKING_URL, async () => {
-    const markdown = await fetchText(ANTHROPIC_THINKING_URL, undefined, fetcher)
-    const parsed = parseThinkingTable(markdown)
-    assertParsed(parsed, 'anthropic thinking table')
-    return {
-      alwaysOn: Object.fromEntries(parsed),
-      hash: await sha256Text(markdown),
-    }
-  })
+  const doc = await cached(
+    kv,
+    ANTHROPIC_THINKING_URL,
+    async () => {
+      const markdown = await fetchText(
+        ANTHROPIC_THINKING_URL,
+        undefined,
+        fetcher,
+      )
+      const parsed = parseThinkingTable(markdown)
+      assertParsed(parsed, 'anthropic thinking table')
+      return {
+        alwaysOn: Object.fromEntries(parsed),
+        hash: await sha256Text(markdown),
+      }
+    },
+    THINKING_TABLE,
+  )
   return (
     rawId: string,
     displayName: string | null | undefined,

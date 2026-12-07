@@ -6,6 +6,8 @@
  * The compatible-mode models list is id-only. Activity, modalities, and
  * prices come from GET /api/v1/models (issue #109).
  */
+import { z } from 'zod'
+
 import { compileTokenCard, compileUnitCard } from '@modelschemas/rate-card'
 import type { RateCard, TokenRateTier } from '@modelschemas/rate-card'
 
@@ -28,6 +30,7 @@ import {
   dashscopeThinking,
   applyDashscopeThinking,
 } from '../dashscope-thinking.ts'
+import { chatRequestMapSchema } from '#/server/api-schemas.ts'
 import { docsReport, docsRun, tryDocs, unavailable } from '../model-facts.ts'
 import {
   compatGenerationEndpointId,
@@ -433,6 +436,30 @@ function applyModelLimits(
   return next
 }
 
+const COMPAT_FACTS = z.object({
+  requestMap: chatRequestMapSchema,
+  flags: z.array(z.string()),
+  sourceHash: z.string(),
+  scope: z.object({
+    qwenLlm: z.boolean(),
+    qwenKinds: z.array(z.string()),
+    families: z.array(z.string()),
+    deny: z.array(z.string()),
+  }),
+})
+
+const MODEL_LIMITS = z.object({
+  sourceHash: z.string(),
+  sourceUrl: z.string().optional(),
+  models: z.record(
+    z.string(),
+    z.object({
+      contextWindow: z.number().nullable(),
+      maxOutput: z.number().nullable(),
+    }),
+  ),
+})
+
 async function listModels(
   env: ProviderSecrets,
   kv?: KVNamespace,
@@ -465,8 +492,12 @@ async function listModels(
       )
     : null
   const compat = await tryDocs(run, DASHSCOPE_COMPAT_URL, (cached) =>
-    cached(kv, DASHSCOPE_COMPAT_URL, async () =>
-      parseDashscopeCompat(await fetchText(DASHSCOPE_COMPAT_URL, DOCS_INIT)),
+    cached(
+      kv,
+      DASHSCOPE_COMPAT_URL,
+      async () =>
+        parseDashscopeCompat(await fetchText(DASHSCOPE_COMPAT_URL, DOCS_INIT)),
+      COMPAT_FACTS,
     ),
   )
   const limitUrls = [
@@ -481,10 +512,15 @@ async function listModels(
     limitDocs.set(
       url,
       await tryDocs(run, url, (cached) =>
-        cached(kv, url, async () =>
-          loadDashscopeModelLimits(await fetchText(url, DOCS_INIT), (linked) =>
-            fetchText(linked, DOCS_INIT),
-          ),
+        cached(
+          kv,
+          url,
+          async () =>
+            loadDashscopeModelLimits(
+              await fetchText(url, DOCS_INIT),
+              (linked) => fetchText(linked, DOCS_INIT),
+            ),
+          MODEL_LIMITS,
         ),
       ),
     )

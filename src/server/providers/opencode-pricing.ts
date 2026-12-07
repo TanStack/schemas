@@ -7,6 +7,7 @@
  */
 import { compileTokenCard } from '@modelschemas/rate-card'
 import type { RateCard, TokenRateTier } from '@modelschemas/rate-card'
+import { z } from 'zod'
 
 import { assertParsed, cachedDocs } from './model-facts.ts'
 import { fetchText, sha256Text } from './types.ts'
@@ -389,19 +390,30 @@ export function parseOpenCodePricing(
   return cards
 }
 
+const PRICING_DOC = z.object({
+  text: z.string(),
+  hash: z.string(),
+  extractedAt: z.string(),
+})
+
 export async function loadOpenCodePricing(
   kv: KVNamespace | undefined,
   cached: typeof cachedDocs = cachedDocs,
 ): Promise<Map<string, RateCard>> {
-  const doc = await cached(kv, OPENCODE_PRICING_URL, async () => {
-    const text = await fetchText(OPENCODE_PRICING_URL, {
-      signal: AbortSignal.timeout(30_000),
-    })
-    return {
-      text,
-      hash: await sha256Text(text),
-      extractedAt: new Date().toISOString(),
-    }
-  })
+  const doc = await cached(
+    kv,
+    OPENCODE_PRICING_URL,
+    async () => {
+      const text = await fetchText(OPENCODE_PRICING_URL, {
+        signal: AbortSignal.timeout(30_000),
+      })
+      return {
+        text,
+        hash: await sha256Text(text),
+        extractedAt: new Date().toISOString(),
+      }
+    },
+    PRICING_DOC,
+  )
   return parseOpenCodePricing(doc)
 }

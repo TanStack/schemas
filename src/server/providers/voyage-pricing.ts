@@ -4,6 +4,8 @@
  * billion pixels. A model named twice at different rates is dropped. A
  * page that prices nothing throws.
  */
+import { z } from 'zod'
+
 import { compileTokenCard } from '@modelschemas/rate-card'
 import type { RateCard } from '@modelschemas/rate-card'
 
@@ -81,20 +83,34 @@ function cardFor(
 
 type PricedFacts = Pick<ModelInfo, 'pricing' | 'factSources'>
 
+const MODEL_RATES = z.object({
+  rates: z.record(
+    z.string(),
+    z.object({ inputTokens: z.number(), pixels: z.number().optional() }),
+  ),
+  hash: z.string(),
+  extractedAt: z.string(),
+})
+
 /** Card lookup by listed model id. */
 export async function voyageModelPricing(
   kv?: KVNamespace,
 ): Promise<(rawId: string) => PricedFacts> {
-  const doc = await cachedDocs(kv, VOYAGE_PRICING_URL, async () => {
-    const markdown = await fetchText(VOYAGE_PRICING_URL)
-    const parsed = parseVoyagePricing(markdown)
-    assertParsed(parsed, 'voyage pricing page')
-    return {
-      rates: Object.fromEntries(parsed),
-      hash: await sha256Text(markdown),
-      extractedAt: new Date().toISOString(),
-    }
-  })
+  const doc = await cachedDocs(
+    kv,
+    VOYAGE_PRICING_URL,
+    async () => {
+      const markdown = await fetchText(VOYAGE_PRICING_URL)
+      const parsed = parseVoyagePricing(markdown)
+      assertParsed(parsed, 'voyage pricing page')
+      return {
+        rates: Object.fromEntries(parsed),
+        hash: await sha256Text(markdown),
+        extractedAt: new Date().toISOString(),
+      }
+    },
+    MODEL_RATES,
+  )
   return (rawId) => {
     const row = doc.rates[rawId]
     if (!row) return {}

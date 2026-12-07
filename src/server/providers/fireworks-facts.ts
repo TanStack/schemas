@@ -11,10 +11,16 @@
  * `text-completion.openapi.yaml`. A family that prose does not name gets
  * the shared request map and no reasoning object.
  */
+import { z } from 'zod'
+
 import { compileTokenCard } from '@modelschemas/rate-card'
+import {
+  chatRequestMapSchema,
+  modelReasoningSchema,
+} from '#/server/api-schemas.ts'
 
 import { tagDocsFacts } from './fact-sources.ts'
-import { FIREWORKS_PRICING_URL } from './fireworks-pricing.ts'
+import { FIREWORKS_PRICING_URL, FIREWORKS_RATES } from './fireworks-pricing.ts'
 import type {
   FireworksPricingDoc,
   FireworksRates,
@@ -482,35 +488,69 @@ export function parseFireworksServerless(body: unknown): {
   return { rates, context }
 }
 
+const SERVERLESS_DOC = z.object({
+  rates: z.record(z.string(), FIREWORKS_RATES),
+  context: z.record(z.string(), z.number()),
+  hash: z.string(),
+  extractedAt: z.string(),
+})
+
+const CHAT_SPEC = z.object({
+  families: z.array(
+    z.object({
+      tokens: z.array(z.string()),
+      reasoning: modelReasoningSchema,
+      thinking: chatRequestMapSchema.shape.thinking.unwrap(),
+    }),
+  ),
+  shared: z.object({
+    maxTokensField: z.enum(['max_completion_tokens', 'max_tokens']).nullable(),
+    developerRole: z.boolean().nullable(),
+    replayReasoningContent: z.boolean().nullable(),
+    sessionAffinity: z.boolean().nullable(),
+  }),
+  hash: z.string(),
+})
+
 export function loadFireworksServerless(
   kv: KVNamespace | undefined,
   cached: typeof cachedDocs,
   apiKey: string,
 ): Promise<FireworksServerlessDoc> {
-  return cached(kv, FIREWORKS_SERVERLESS_URL, async () => {
-    const text = await fetchText(FIREWORKS_SERVERLESS_URL, {
-      headers: { Authorization: `Bearer ${apiKey}` },
-    })
-    const parsed: unknown = JSON.parse(text)
-    const rows = parseFireworksServerless(parsed)
-    assertParsed(rows.rates, 'fireworks serverless models')
-    return {
-      rates: Object.fromEntries(rows.rates),
-      context: Object.fromEntries(rows.context),
-      hash: await sha256Text(text),
-      extractedAt: new Date().toISOString(),
-    }
-  })
+  return cached(
+    kv,
+    FIREWORKS_SERVERLESS_URL,
+    async () => {
+      const text = await fetchText(FIREWORKS_SERVERLESS_URL, {
+        headers: { Authorization: `Bearer ${apiKey}` },
+      })
+      const parsed: unknown = JSON.parse(text)
+      const rows = parseFireworksServerless(parsed)
+      assertParsed(rows.rates, 'fireworks serverless models')
+      return {
+        rates: Object.fromEntries(rows.rates),
+        context: Object.fromEntries(rows.context),
+        hash: await sha256Text(text),
+        extractedAt: new Date().toISOString(),
+      }
+    },
+    SERVERLESS_DOC,
+  )
 }
 
 export function loadFireworksChatSpec(
   kv: KVNamespace | undefined,
   cached: typeof cachedDocs,
 ): Promise<FireworksChatSpec & { hash: string }> {
-  return cached(kv, FIREWORKS_SPEC_URL, async () => {
-    const { spec, hash } = await fetchOpenApi(FIREWORKS_SPEC_URL)
-    return { ...parseFireworksChatSpec(spec), hash }
-  })
+  return cached(
+    kv,
+    FIREWORKS_SPEC_URL,
+    async () => {
+      const { spec, hash } = await fetchOpenApi(FIREWORKS_SPEC_URL)
+      return { ...parseFireworksChatSpec(spec), hash }
+    },
+    CHAT_SPEC,
+  )
 }
 
 export function mergeFireworksRates(

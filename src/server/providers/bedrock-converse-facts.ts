@@ -1,4 +1,8 @@
 /** Model-owned Converse bindings filled from the current native AWS SDK. */
+import { z } from 'zod'
+
+import { chatRequestMapSchema } from '#/server/api-schemas.ts'
+
 import { BEDROCK_CONVERSE_PATH } from './bedrock-cards.ts'
 import {
   BEDROCK_SDK_MODEL_URL,
@@ -113,6 +117,12 @@ export function parseBedrockConverseWireMap(value: unknown): ChatRequestMap {
   return wireFacts(value).requestMap
 }
 
+const CONVERSE_WIRE_MAP = z.object({
+  requestMap: chatRequestMapSchema,
+  path: z.string(),
+  hash: z.string(),
+})
+
 export async function loadBedrockConverseWireMaps(
   models: Array<ModelInfo>,
   run: DocsRun,
@@ -122,15 +132,20 @@ export async function loadBedrockConverseWireMaps(
     model.schemaEndpointId === 'model/{modelId}/converse'
   if (!models.some(bound)) return models
   const doc = await tryDocs(run, BEDROCK_SDK_MODEL_URL, (cached) =>
-    cached(kv, `${BEDROCK_SDK_MODEL_URL}#converse-wire-map-v1`, async () => {
-      const text = await fetchText(BEDROCK_SDK_MODEL_URL, {
-        signal: AbortSignal.timeout(20_000),
-      })
-      return {
-        ...wireFacts(JSON.parse(text) as unknown),
-        hash: await sha256Text(text),
-      }
-    }),
+    cached(
+      kv,
+      `${BEDROCK_SDK_MODEL_URL}#converse-wire-map-v1`,
+      async () => {
+        const text = await fetchText(BEDROCK_SDK_MODEL_URL, {
+          signal: AbortSignal.timeout(20_000),
+        })
+        return {
+          ...wireFacts(JSON.parse(text) as unknown),
+          hash: await sha256Text(text),
+        }
+      },
+      CONVERSE_WIRE_MAP,
+    ),
   )
   const result = doc
     ? await tryDocs(run, BEDROCK_SDK_MODEL_URL, async () =>

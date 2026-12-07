@@ -1,5 +1,7 @@
 import { isCapabilityMap } from '#/lib/capabilities.ts'
 /** Host-owned reasoning and replay evidence, independently of mode controls. */
+import { z } from 'zod'
+
 import { cachedDocs, markdownTableRows } from './model-facts.ts'
 import { fetchText, sha256Text } from './types.ts'
 import type { ChatRequestMap } from './request-map.ts'
@@ -101,6 +103,13 @@ export function parseTogetherNativeThinking(
     replay.add(named)
   return { ids: [...ids], replay: [...replay] }
 }
+const NATIVE_THINKING = z.object({
+  ids: z.array(z.string()),
+  replay: z.array(z.string()),
+  hash: z.string(),
+  url: z.string(),
+})
+
 export async function togetherNativeThinking(
   kv?: KVNamespace,
 ): Promise<Array<Evidence>> {
@@ -111,17 +120,22 @@ export async function togetherNativeThinking(
       TOGETHER_NATIVE_REASONING_URL,
       TOGETHER_KIMI_REPLAY_URL,
     ].map((url) =>
-      cachedDocs(kv, `${url}#native-thinking`, async () => {
-        const markdown = await fetchText(url, {
-          signal: AbortSignal.timeout(20_000),
-        })
-        const facts = parseTogetherNativeThinking(markdown)
-        if (!facts.ids.length && !facts.replay.length)
-          throw new Error(
-            `together native thinking: parsed no evidence from ${url}`,
-          )
-        return { ...facts, url, hash: await sha256Text(markdown) }
-      }),
+      cachedDocs(
+        kv,
+        `${url}#native-thinking`,
+        async () => {
+          const markdown = await fetchText(url, {
+            signal: AbortSignal.timeout(20_000),
+          })
+          const facts = parseTogetherNativeThinking(markdown)
+          if (!facts.ids.length && !facts.replay.length)
+            throw new Error(
+              `together native thinking: parsed no evidence from ${url}`,
+            )
+          return { ...facts, url, hash: await sha256Text(markdown) }
+        },
+        NATIVE_THINKING,
+      ),
     ),
   )
 }

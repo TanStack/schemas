@@ -22,6 +22,7 @@ import {
   resumeIndex,
   shouldSkipExtract,
 } from './extract-fal-pricing.ts'
+import { leverShapes } from './fal-lever-shapes.ts'
 import { parseFalUnitRate } from './fal-unit-rate.ts'
 import { SPEC_SYNC_SHARD_CRONS } from './sync.ts'
 
@@ -705,6 +706,48 @@ For more details, see [fal.ai pricing](https://fal.ai/pricing).`
     expect(verifyExamples(card).every((r) => r.ok)).toBe(true)
     expect(card.price).toMatchObject({
       '*': [{ var: 'seconds' }, { lookup: {} }],
+    })
+  })
+
+  // #766: minimax/h3-max lists `768P`; the card spelled it `768p`.
+  it('rejects an enum the input schema spells differently (#766)', () => {
+    const reply = {
+      inputs: {
+        resolution: {
+          param: 'resolution',
+          kind: 'enum',
+          values: ['480p', '720p', '1080p'],
+        },
+        seconds: { param: 'seconds', kind: 'number', bound: 'usage' },
+      },
+      tables: { rate: { '480p': 0.05, '720p': 0.1, '1080p': 0.15 } },
+      price: {
+        '*': [
+          { var: 'seconds' },
+          { lookup: { table: 'rate', keys: [{ var: 'resolution' }] } },
+        ],
+      },
+      examples: [
+        {
+          params: { resolution: '480p', seconds: 1 },
+          usd: 0.05,
+          quote: 'Your request will cost **$0.05** per second for **480p**',
+        },
+      ],
+    }
+    expect(
+      checkExtractedCard(JSON.stringify(reply), {
+        ...base,
+        pricingText: WAN_TABLE,
+        requestShapes: leverShapes({
+          properties: {
+            resolution: { type: 'string', enum: ['480P', '720P', '1080P'] },
+          },
+        }),
+      }),
+    ).toEqual({
+      error:
+        'resolution is "480P" | "720P" | "1080P" in the schema; the card lists 480p, 720p, 1080p. Type and spell each request-bound input as the schema does, or make it "bound": "usage"',
     })
   })
 

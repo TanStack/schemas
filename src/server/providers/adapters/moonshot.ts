@@ -35,7 +35,7 @@ import type {
   ProviderSecrets,
   SpecFetchResult,
 } from '../types.ts'
-import { moonshotChatFacts } from './moonshotai-cn.ts'
+import { MOONSHOT_CHAT_FACTS, moonshotChatFacts } from './moonshotai-cn.ts'
 import type { MoonshotHost } from './moonshotai-cn.ts'
 
 const MOONSHOT_OPENAPI_URL = 'https://platform.kimi.ai/docs/openapi.json'
@@ -77,10 +77,15 @@ async function listModels(
   const replayIds = new Set(parseKimiReplay(replay.text))
   const docs = docsRun()
   const chat = await tryDocs(docs, MOONSHOT_OPENAPI_URL, (cached) =>
-    cached(kv, MOONSHOT_OPENAPI_URL, async () => {
-      const { spec, hash } = await fetchOpenApi(MOONSHOT_OPENAPI_URL)
-      return moonshotChatFacts(spec, hash, HOST)
-    }),
+    cached(
+      kv,
+      MOONSHOT_OPENAPI_URL,
+      async () => {
+        const { spec, hash } = await fetchOpenApi(MOONSHOT_OPENAPI_URL)
+        return moonshotChatFacts(spec, hash, HOST)
+      },
+      MOONSHOT_CHAT_FACTS,
+    ),
   )
   const toggle = (rawId: string): Partial<ModelInfo> => {
     if (!chat) return unavailable('reasoning')

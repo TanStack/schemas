@@ -15,6 +15,11 @@ import {
   schemaVersions,
 } from '../../db/schema.ts'
 import { falLlmsTxtUrl } from '../providers/fal.ts'
+import {
+  FAL_IMAGE_SIZE_PRESETS_URL,
+  FAL_MEGAPIXEL_METHOD_URL,
+} from './fal-megapixel-estimate.ts'
+import { METHOD_PAGE, PRESETS_PAGE } from './fixtures/fal-megapixel-docs.ts'
 import { modelDbId } from './poll-models.ts'
 import { POSTHOG_CAPTURE_URL } from './ingest-signals.ts'
 import type { PostHogBatch } from './ingest-signals.ts'
@@ -103,7 +108,10 @@ async function seedCandidate(args: {
   providerId: string
   rawId: string
   properties: Record<string, unknown>
+  /** Deprecated and gone from the listing: last seen one poll back. */
   deprecated?: boolean
+  /** Deprecated but in the newest poll's listing (FAL `status: deprecated`). */
+  listedDeprecated?: boolean
   activity?: 'image' | null
   pricing?: unknown
   factSources?: unknown
@@ -135,8 +143,8 @@ async function seedCandidate(args: {
     pricing: args.pricing ?? null,
     factSources: args.factSources ?? null,
     firstSeenAt: NOW,
-    lastSeenAt: NOW,
-    deprecatedAt: args.deprecated ? NOW : null,
+    lastSeenAt: args.deprecated ? NOW - 900 : NOW,
+    deprecatedAt: args.deprecated || args.listedDeprecated ? NOW : null,
   })
   return id
 }
@@ -449,7 +457,7 @@ describe('extractFalPricing', () => {
     expect(stub?.pricing).toBeNull()
   })
 
-  it('skips deprecated rows and still fetches rows with no input schema', async () => {
+  it('skips unlisted deprecated rows, and still fetches listed ones (#764) and rows with no input schema', async () => {
     const providerId = 'extract-skip'
     await seedProvider(providerId)
     await seedCandidate({
@@ -462,6 +470,12 @@ describe('extractFalPricing', () => {
       rawId: 'fal-ai/old',
       properties: { num_images: { type: 'integer' } },
       deprecated: true,
+    })
+    await seedCandidate({
+      providerId,
+      rawId: 'fal-ai/deprecated-served',
+      properties: { num_images: { type: 'integer' } },
+      listedDeprecated: true,
     })
     await getDb(env)
       .insert(models)
@@ -487,9 +501,13 @@ describe('extractFalPricing', () => {
       extractCard: async (args: ExtractCardArgs) =>
         perImageCard(args.sourceUrl),
     })
-    expect(outcome.candidates).toBe(2)
+    expect(outcome.candidates).toBe(3)
     expect([...fetched].sort()).toEqual(
-      [falLlmsTxtUrl('fal-ai/live'), falLlmsTxtUrl('fal-ai/no-schema')].sort(),
+      [
+        falLlmsTxtUrl('fal-ai/live'),
+        falLlmsTxtUrl('fal-ai/deprecated-served'),
+        falLlmsTxtUrl('fal-ai/no-schema'),
+      ].sort(),
     )
   })
 
@@ -884,6 +902,85 @@ describe('extractFalPricing', () => {
     expect(card?.source.url).toBe(falLlmsTxtUrl('fal-ai/unit'))
   })
 
+  it("adds a megapixels estimate from each row's own image_size, to stored cards too (#760)", async () => {
+    const providerId = 'extract-megapixels'
+    await seedProvider(providerId)
+    const size = (dflt: string) => ({
+      default: dflt,
+      anyOf: [
+        { $ref: '#/$defs/ImageSize' },
+        { enum: ['square_hd', 'square', 'landscape_4_3'], type: 'string' },
+      ],
+    })
+    const ids = [
+      await seedCandidate({
+        providerId,
+        rawId: 'fal-ai/a',
+        properties: { image_size: size('landscape_4_3') },
+      }),
+      await seedCandidate({
+        providerId,
+        rawId: 'fal-ai/b',
+        properties: {
+          image_size: size('square'),
+          num_images: { type: 'integer', default: 1 },
+        },
+      }),
+    ]
+    const docsDown = { down: true }
+    const deps = {
+      db: getDb(env),
+      kv: env.SCHEMA_CACHE,
+      secrets: {},
+      now: () => NOW,
+      providerId,
+      fetchText: (url: string) =>
+        Promise.resolve(
+          url === FAL_IMAGE_SIZE_PRESETS_URL
+            ? docsDown.down
+              ? { status: 503 }
+              : PRESETS_PAGE
+            : url === FAL_MEGAPIXEL_METHOD_URL
+              ? METHOD_PAGE
+              : UNIT_LLMS,
+        ),
+      extractCard: () => {
+        throw new Error('the parser should have handled this section')
+      },
+    }
+    const estimates = async () =>
+      Promise.all(
+        ids.map(async (id) => {
+          const row = await getDb(env).query.models.findFirst({
+            where: eq(models.id, id),
+          })
+          const lever = (row?.pricing as RateCard | null)?.inputs.megapixels
+          return lever?.kind === 'number' ? lever.estimate?.inputs : undefined
+        }),
+      )
+
+    // Docs unreadable: the cards are stored as before, with no estimate.
+    expect(await extractFalPricing(deps)).toMatchObject({ written: 2 })
+    expect(await estimates()).toEqual([undefined, undefined])
+
+    // Same Pricing text next run: the stored cards still get the estimate,
+    // each with its own default size, not the sibling's.
+    docsDown.down = false
+    expect(await extractFalPricing(deps)).toMatchObject({
+      written: 2,
+      hashSkipped: 0,
+    })
+    expect(await estimates()).toMatchObject([
+      { image_size: { default: 'landscape_4_3' } },
+      { image_size: { default: 'square' }, num_images: { default: 1 } },
+    ])
+
+    expect(await extractFalPricing(deps)).toMatchObject({
+      written: 0,
+      hashSkipped: 2,
+    })
+  })
+
   it('copies one extract onto every row sharing a Pricing hash', async () => {
     const providerId = 'extract-dedup'
     await seedProvider(providerId)
@@ -968,6 +1065,67 @@ describe('extractFalPricing', () => {
       hash,
       url: falLlmsTxtUrl('fal-ai/bfresh'),
     })
+  })
+
+  // #766: minimax/h3-max stored `768p`; its schema sends `768P`. The
+  // Pricing text has not changed, so only the mismatch makes it due.
+  it('re-extracts a stored card whose lever the schema spells differently (#766)', async () => {
+    const providerId = 'extract-lever-mismatch'
+    await seedProvider(providerId)
+    const rawId = 'minimax/h3-max/text-to-video'
+    const url = falLlmsTxtUrl(rawId)
+    const hash = await pricingSectionHash(pricingSection(NANO_LLMS))
+    const card = (values: [string, string]): RateCard => ({
+      inputs: {
+        resolution: {
+          param: 'resolution',
+          kind: 'enum',
+          values,
+          default: values[0],
+        },
+      },
+      tables: { rate: { [values[0]]: 0.08, [values[1]]: 0.16 } },
+      price: { lookup: { table: 'rate', keys: [{ var: 'resolution' }] } },
+      examples: [
+        {
+          params: { resolution: values[1] },
+          usd: 0.16,
+          quote: 'Your request will cost $0.08 per image',
+        },
+      ],
+      source: { ...dummySource(url), hash },
+    })
+    const id = await seedCandidate({
+      providerId,
+      rawId,
+      properties: { resolution: { type: 'string', enum: ['768P', '1080P'] } },
+      pricing: card(['768p', '1080p']),
+    })
+    const shown: Array<ExtractCardArgs['requestShapes']> = []
+    const run = () =>
+      extractFalPricing({
+        db: getDb(env),
+        kv: env.SCHEMA_CACHE,
+        secrets: {},
+        now: () => NOW,
+        providerId,
+        fetchText: () => Promise.resolve(NANO_LLMS),
+        extractCard: (args) => {
+          shown.push(args.requestShapes)
+          return Promise.resolve(card(['768P', '1080P']))
+        },
+      })
+    expect(await run()).toMatchObject({ extracted: 1, written: 1, deduped: 0 })
+    expect(shown[0]?.get('resolution')?.values).toEqual(['768P', '1080P'])
+    const stored = await getDb(env).query.models.findFirst({
+      where: eq(models.id, id),
+    })
+    expect(
+      (stored?.pricing as RateCard | null)?.inputs.resolution,
+    ).toMatchObject({
+      values: ['768P', '1080P'],
+    })
+    expect(await run()).toMatchObject({ extracted: 0, hashSkipped: 1 })
   })
 
   // #304: grok-imagine-video edit-video and extend-video share one Pricing

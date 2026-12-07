@@ -4,6 +4,8 @@
  * `pricing_period` lever (issue #449, same compiler as BytePlus #411).
  * A page that does not give both sets for every model throws.
  */
+import { z } from 'zod'
+
 import { compilePeriodCard } from './byteplus-pricing.ts'
 import type { cachedDocs } from './model-facts.ts'
 import { assertParsed } from './model-facts.ts'
@@ -106,25 +108,45 @@ function describeBody(html: string): string {
   return `${html.length} chars, title ${JSON.stringify(title ?? null)}`
 }
 
+const DEEPSEEK_RATES = z.object({
+  input: z.number(),
+  cacheRead: z.number(),
+  output: z.number(),
+})
+
+const DEEPSEEK_PRICING = z.object({
+  rates: z.record(
+    z.string(),
+    z.object({ off_peak: DEEPSEEK_RATES, peak: DEEPSEEK_RATES }),
+  ),
+  hash: z.string(),
+  extractedAt: z.string(),
+})
+
 export async function deepseekModelPricing(
   kv: KVNamespace | undefined,
   cached: typeof cachedDocs,
 ): Promise<(rawId: string) => PricedFacts> {
-  const doc = await cached(kv, DEEPSEEK_PRICING_URL, async () => {
-    const html = await fetchText(DEEPSEEK_PRICING_URL)
-    const parsed = parseDeepseekPricing(html)
-    if (parsed.size === 0) {
-      throw new Error(
-        `deepseek pricing page (${describeBody(html)}): parsed 0 model rows`,
-      )
-    }
-    assertParsed(parsed, 'deepseek pricing page')
-    return {
-      rates: Object.fromEntries(parsed),
-      hash: await sha256Text(html),
-      extractedAt: new Date().toISOString(),
-    }
-  })
+  const doc = await cached(
+    kv,
+    DEEPSEEK_PRICING_URL,
+    async () => {
+      const html = await fetchText(DEEPSEEK_PRICING_URL)
+      const parsed = parseDeepseekPricing(html)
+      if (parsed.size === 0) {
+        throw new Error(
+          `deepseek pricing page (${describeBody(html)}): parsed 0 model rows`,
+        )
+      }
+      assertParsed(parsed, 'deepseek pricing page')
+      return {
+        rates: Object.fromEntries(parsed),
+        hash: await sha256Text(html),
+        extractedAt: new Date().toISOString(),
+      }
+    },
+    DEEPSEEK_PRICING,
+  )
   return (rawId) => {
     const row = doc.rates[rawId]
     if (!row) return {}

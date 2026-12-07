@@ -191,6 +191,23 @@ describe('DashScope China native source parsing', () => {
       }),
     ).toThrow('no Beijing')
   })
+  it('reads an id that carries a dated retirement note, and no other note', () => {
+    // Live cell of 2026-12-04; it failed every dashscope-cn poll (#716).
+    const table = (id: string): CnDoc => ({
+      ...prices,
+      text: `## 文本生成\n<Tabs><Tab title="华北2（北京）"><table><tr><th>模型 ID（Model ID）</th><th>输入单价（每百万Token）</th><th>免费额度</th></tr><tr><td><p>${id}</p></td><td colSpan={2}><p>限时免费</p></td></tr></table></Tab></Tabs>`,
+    })
+    const note =
+      '（<a href="/zh/model-studio/product-announcements#announcement-118907">2026 年 12 月 14 日下线</a>）'
+    expect(
+      cnPriceModels(table(`decision-model-preview${note}`)).map(
+        (row) => row.rawId,
+      ),
+    ).toEqual(['decision-model-preview'])
+    expect(() =>
+      cnPriceModels(table('decision-model-preview（即将下线）')),
+    ).toThrow('unreadable model ID cell')
+  })
   it('reads a cache-hit input price stated in the same cell', () => {
     const cell = '13元 缓存命中输入：1.3元'
     const quoted = (input: string): CnDoc => ({

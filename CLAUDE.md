@@ -80,7 +80,7 @@ shares `classifyAndBundle` with the sync engine), `pnpm run gap:report -- --tabl
 (per-provider score for the facts `@tanstack/ai-models` needs: chat, image,
 video and audio rows on their own fact sets, null-activity rows as a gap,
 and an origin-link count (not scored); one
-`/v1/models` request; `docs/source-silent/<provider>.md` lists facts a provider does not
+`/v1/models` request plus `/v1/status` for `unresolvedStatedUpstreams`; `docs/source-silent/<provider>.md` lists facts a provider does not
 publish; `--check` exits 1 below `--target`). Admin sync:
 `curl -X POST localhost:3100/v1/admin/sync/openrouter -H "X-Admin-Key: $ADMIN_KEY"`.
 
@@ -143,6 +143,13 @@ ones).
   models like chat models: the poll calls a row `video` only when its docs
   page states that limit, and keeps the stored activity when the page is
   unread. Veo is shut down on this API (2026-10-22).
+- **ElevenLabs routes** (#758): a row names one canonical route
+  (`schemaEndpointId`); `models.other_schema_endpoint_ids` holds further
+  routes the source states, served together as `schemaEndpointIds`.
+  `eleven_v3` gets the text-to-dialogue routes from their `model_id`
+  default, speech-to-speech rows bind `v1/voice-changer/{voice_id}`, and
+  `scribe_*` rows come from the `model_id` examples on `v1/speech-to-text`.
+  `v1/audio-isolation` takes no model id, so it has no row (its price: #120).
 - **Ingest** (`src/server/providers/` + `src/server/ingest/`): per-provider
   `ProviderConfig` (fetchSpec/listModels/classify) → `bundle.ts` extracts
   request/response schemas and inlines `$ref` closures under `$defs` →
@@ -168,7 +175,15 @@ ones).
   and the poller refuses a poll that would clear 5 or more stored prices
   and over half of the priced rows the provider lists (`refusesPriceClears`).
   A refused mass clear repeats every poll until the adapter or the bound
-  changes, or the stale cards are nulled by hand in D1. Wrap a
+  changes, or the stale cards are nulled by hand in D1. Every
+  `cachedDocs`/`cachedGoogleDocs` call passes the parser's zod schema as
+  `shape` (#752): a stored entry of another shape is a miss reported as
+  `ingest_failed` (`providerId: 'docs-cache'`), and a load of another shape
+  throws unstored. Raw page text is `DOCS_TEXT`; `ModelInfo` and
+  `UnitCardSpec` have shared schemas (`model-info-shape.ts`,
+  `unit-card-shape.ts`). A schema that reuses `rateCardSchema` refuses the
+  whole page for one bad card. The schema states the shape only: a parse
+  whose values change still needs the `DOCS_CACHE_VERSION` bump. Wrap a
   docs load in `tryDocs` (`model-facts.ts`) so its throw marks rows
   `unavailable(...)` and is reported as `docsFailures` instead of failing
   the provider's poll; the listing itself is never wrapped. While a
@@ -185,7 +200,11 @@ ones).
   (`recordCompleteness`, one `cache_meta` row); requests only read it.
   Origin links are not scored: `originLinks` counts rows with `sameAs`
   served, the links `reconcileSameAs` wrote (pinned by
-  `origin-link-score.worker.test.ts`).
+  `origin-link-score.worker.test.ts`). `unresolvedStatedUpstreams` (#755)
+  counts live rows that state an upstream whose namespace names a
+  catalogued provider and whose link is null. The poll stores it with the
+  score (`countUnresolvedStatedUpstreams`); the gap report copies it from
+  `/v1/status`. A namespace nobody claims is not counted.
   BytePlus chat, Seedance, and Seedream cards come
   from its public ModelArk pricing doc (`byteplus-pricing.ts`; the console
   pricing view and `arkcli pricing` are login-gated). An id that page
@@ -197,7 +216,23 @@ ones).
   maximum; `seed-asr` is the "Audio File ASR Fast Mode" rate. FAL cards come from `extract-fal-pricing.ts`:
   `fal-unit-rate.ts` compiles the common `$X per <unit>` sections with no
   model call, leftovers go to one extract model per distinct Pricing-section
-  hash and are copied onto every row sharing it. A priced leftover must
+  hash and are copied onto every row sharing it. A card whose one lever is
+  usage-bound `megapixels` gets an `estimate` from the row's own
+  `image_size` and `num_images` (#760, `fal-megapixel-estimate.ts`): the
+  preset sizes and the `ceil(w*h/1024²) × num_images` pattern are read
+  from two FAL docs pages on each run, and a page that stops saying so is
+  reported and leaves the cards as they are. No estimate when the Pricing
+  text also bills inputs or references, and no default for `auto`. FAL's
+  poll lists `status=deprecated` rows too (#764): still served, so they
+  stay rows with `deprecatedAt` set, and the extract prices a deprecated
+  row the newest poll listed. Ids no FAL listing names
+  (`FAL_UNLISTED_ENDPOINT_IDS`) are looked up by id with no key, since a
+  keyed lookup answers them with no metadata. A
+  request-bound lever must read its property as the row's input schema
+  types and spells it (#766, `fal-lever-shapes.ts`): the extract prompt
+  lists each property's type, values and default, a card that disagrees
+  is rejected into the repair turn and never copied onto such a row, and
+  a stored one is re-extracted though its Pricing text is unchanged. A priced leftover must
   become a card (one repair turn, same model); a failed one rewinds the
   cursor so the next shard retries it once. The prompt states today's
   date: a promo that has ended is priced at the regular rate the section
@@ -324,7 +359,8 @@ ones).
   `ProviderConfig.modelNamespaces` on each poll by `ensureProviderRow`.
   `reconcileSameAs` runs once per poll run, across all providers, and
   resolves evidence to `same_as_model_id`: exact id, then alias, then
-  dots-as-hyphens; ambiguous or missing → null; then the name tier. Each
+  dots-as-hyphens, each case-insensitive; ambiguous or missing → null;
+  then the name tier. Each
   change to the link or its root emits `model.updated`. The catalog serves
   the link, with the evidence as `factSources.sameAs`, only while the
   row's current evidence still names that target. Cloudflare AI Gateway

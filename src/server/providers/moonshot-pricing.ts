@@ -10,6 +10,8 @@
  * zero-row parse. The tables are read from the HTML page: its `.md`
  * export renders them empty.
  */
+import { z } from 'zod'
+
 import { compileTokenCard } from '@modelschemas/rate-card'
 
 import { parseKimiDocTables } from './kimi-doc-tables.ts'
@@ -78,20 +80,40 @@ export function parseMoonshotPricing(
 
 type PricedFacts = Pick<ModelInfo, 'pricing'>
 
+const MOONSHOT_PRICING = z.object({
+  rates: z.record(
+    z.string(),
+    z.object({
+      input: z.number(),
+      output: z.number(),
+      cacheRead: z.number(),
+      cacheWrite: z.number().optional(),
+      cacheWrite1h: z.number().optional(),
+    }),
+  ),
+  hash: z.string(),
+  extractedAt: z.string(),
+})
+
 export async function moonshotModelPricing(
   kv?: KVNamespace,
 ): Promise<(rawId: string) => PricedFacts> {
-  const doc = await cachedDocs(kv, MOONSHOT_PRICING_URL, async () => {
-    const tables = parseKimiDocTables(await fetchText(MOONSHOT_PRICING_URL))
-    const parsed = parseMoonshotPricing(tables)
-    assertParsed(parsed, 'moonshot pricing page')
-    return {
-      rates: Object.fromEntries(parsed),
-      // The tables, not the page: its HTML changes with every docs deploy.
-      hash: await sha256Text(JSON.stringify(tables)),
-      extractedAt: new Date().toISOString(),
-    }
-  })
+  const doc = await cachedDocs(
+    kv,
+    MOONSHOT_PRICING_URL,
+    async () => {
+      const tables = parseKimiDocTables(await fetchText(MOONSHOT_PRICING_URL))
+      const parsed = parseMoonshotPricing(tables)
+      assertParsed(parsed, 'moonshot pricing page')
+      return {
+        rates: Object.fromEntries(parsed),
+        // The tables, not the page: its HTML changes with every docs deploy.
+        hash: await sha256Text(JSON.stringify(tables)),
+        extractedAt: new Date().toISOString(),
+      }
+    },
+    MOONSHOT_PRICING,
+  )
   return (rawId) => {
     const row = doc.rates[rawId]
     if (!row) return {}

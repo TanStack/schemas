@@ -13,6 +13,8 @@
  * Chinese: `MINIMAX_CN` holds its URLs and wording. Its prices are yuan
  * per 1M tokens, stored as CNY cards.
  */
+import { z } from 'zod'
+
 import { compileTokenCard } from '@modelschemas/rate-card'
 import type { TokenRateTier } from '@modelschemas/rate-card'
 
@@ -26,6 +28,7 @@ import {
 } from './model-facts.ts'
 import type { ModelFacts } from './model-facts.ts'
 import { minimaxPricingSection } from './minimax-pricing-mdx.ts'
+import { MODEL_INFO } from './model-info-shape.ts'
 import { sha256Text } from './types.ts'
 import type { ModelReasoning } from './types.ts'
 
@@ -546,6 +549,22 @@ export async function fetchMinimaxPage(
   return response.text()
 }
 
+const MINIMAX_FACTS = z.object({
+  facts: z.record(
+    z.string(),
+    MODEL_INFO.pick({
+      contextWindow: true,
+      maxOutput: true,
+      modalities: true,
+      capabilities: true,
+      pricing: true,
+      reasoning: true,
+      serverTools: true,
+      factSources: true,
+    }),
+  ),
+})
+
 /** Facts for one chat id; `{}` when the docs do not name it. */
 export async function minimaxModelFacts(
   kv?: KVNamespace,
@@ -553,75 +572,80 @@ export async function minimaxModelFacts(
 ): Promise<(rawId: string) => Partial<ModelFacts>> {
   const { label, sdkUrl, chatSpecUrl, pricingUrl } = platform
   const fetchPage = (url: string) => fetchMinimaxPage(url, platform)
-  const doc = await cachedDocs(kv, sdkUrl, async () => {
-    const [sdk, pricingHtml, specText] = await Promise.all([
-      fetchPage(sdkUrl),
-      fetchPage(pricingUrl),
-      fetchPage(chatSpecUrl),
-    ])
-    // Hashed as the rendered section: the HTML around it changes with
-    // every docs deploy.
-    const pricingPage = minimaxPricingSection(
-      pricingHtml,
-      platform.priceSection,
-      `${label} pricing page`,
-    )
-    const windows = parseMinimaxContextWindows(sdk, platform)
-    assertParsed(windows, `${label} context windows`)
-    const ids = [...windows.keys()]
-    const inputs = parseMinimaxInputModalities(sdk, ids, platform)
-    assertParsed(inputs, `${label} input modalities`)
-    const reasoning = parseMinimaxReasoning(sdk, ids, platform)
-    assertParsed(reasoning, `${label} thinking table`)
-    const caps = parseMinimaxMaxOutput(
-      maxCompletionTokensDescription(JSON.parse(specText) as unknown),
-      ids,
-      platform,
-    )
-    assertParsed(caps, `${label} max output`)
-    const prices = parseMinimaxPricing(pricingPage, platform)
-    assertParsed(prices, `${label} pricing page`)
+  const doc = await cachedDocs(
+    kv,
+    sdkUrl,
+    async () => {
+      const [sdk, pricingHtml, specText] = await Promise.all([
+        fetchPage(sdkUrl),
+        fetchPage(pricingUrl),
+        fetchPage(chatSpecUrl),
+      ])
+      // Hashed as the rendered section: the HTML around it changes with
+      // every docs deploy.
+      const pricingPage = minimaxPricingSection(
+        pricingHtml,
+        platform.priceSection,
+        `${label} pricing page`,
+      )
+      const windows = parseMinimaxContextWindows(sdk, platform)
+      assertParsed(windows, `${label} context windows`)
+      const ids = [...windows.keys()]
+      const inputs = parseMinimaxInputModalities(sdk, ids, platform)
+      assertParsed(inputs, `${label} input modalities`)
+      const reasoning = parseMinimaxReasoning(sdk, ids, platform)
+      assertParsed(reasoning, `${label} thinking table`)
+      const caps = parseMinimaxMaxOutput(
+        maxCompletionTokensDescription(JSON.parse(specText) as unknown),
+        ids,
+        platform,
+      )
+      assertParsed(caps, `${label} max output`)
+      const prices = parseMinimaxPricing(pricingPage, platform)
+      assertParsed(prices, `${label} pricing page`)
 
-    const [sdkHash, pricingHash, specHash] = await Promise.all([
-      sha256Text(sdk),
-      sha256Text(pricingPage),
-      sha256Text(specText),
-    ])
-    const extractedAt = new Date().toISOString()
-    const facts: Record<string, Partial<ModelFacts>> = {}
-    for (const id of ids) {
-      const input = inputs.get(id)
-      const fromSdk = {
-        contextWindow: windows.get(id) ?? null,
-        modalities: input ? { input, output: ['text'] } : null,
-        reasoning: reasoning.get(id) ?? null,
+      const [sdkHash, pricingHash, specHash] = await Promise.all([
+        sha256Text(sdk),
+        sha256Text(pricingPage),
+        sha256Text(specText),
+      ])
+      const extractedAt = new Date().toISOString()
+      const facts: Record<string, Partial<ModelFacts>> = {}
+      for (const id of ids) {
+        const input = inputs.get(id)
+        const fromSdk = {
+          contextWindow: windows.get(id) ?? null,
+          modalities: input ? { input, output: ['text'] } : null,
+          reasoning: reasoning.get(id) ?? null,
+        }
+        // A maximum equal to the model's whole context window is the context
+        // bound, not an output cap: nothing is stored for it.
+        const cap = caps.get(id)
+        const maxOutput =
+          cap === undefined || cap === fromSdk.contextWindow ? null : cap
+        const rates = prices.get(id)
+        const pricing = rates
+          ? compileTokenCard(
+              rates.base,
+              rates.tiers,
+              { url: pricingUrl, hash: pricingHash, extractedAt },
+              { currency: platform.currency },
+            )
+          : null
+        facts[id] = {
+          ...fromSdk,
+          maxOutput,
+          pricing,
+          factSources: {
+            ...tagDocsFacts(fromSdk, sdkUrl, sdkHash),
+            ...tagDocsFacts({ maxOutput }, chatSpecUrl, specHash),
+            ...tagDocsFacts({ pricing }, pricingUrl, pricingHash),
+          },
+        }
       }
-      // A maximum equal to the model's whole context window is the context
-      // bound, not an output cap: nothing is stored for it.
-      const cap = caps.get(id)
-      const maxOutput =
-        cap === undefined || cap === fromSdk.contextWindow ? null : cap
-      const rates = prices.get(id)
-      const pricing = rates
-        ? compileTokenCard(
-            rates.base,
-            rates.tiers,
-            { url: pricingUrl, hash: pricingHash, extractedAt },
-            { currency: platform.currency },
-          )
-        : null
-      facts[id] = {
-        ...fromSdk,
-        maxOutput,
-        pricing,
-        factSources: {
-          ...tagDocsFacts(fromSdk, sdkUrl, sdkHash),
-          ...tagDocsFacts({ maxOutput }, chatSpecUrl, specHash),
-          ...tagDocsFacts({ pricing }, pricingUrl, pricingHash),
-        },
-      }
-    }
-    return { facts }
-  })
+      return { facts }
+    },
+    MINIMAX_FACTS,
+  )
   return (rawId) => doc.facts[rawId] ?? {}
 }

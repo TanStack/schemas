@@ -135,9 +135,16 @@ function paramFor(unit: string): string | undefined {
  */
 const RECIPROCAL = /For[ \t]+\*{0,2}\$1(?:\.0{1,2})?\*{0,2}[^.]*\.(?:\*{0,2})/gi
 
+/**
+ * "Thinking-enabled requests run at 2×" (#764): a second rate with no
+ * dollar amount of its own. `1920x1080` is a size, not a multiplier.
+ */
+const MULTIPLIER = /\d[ \t]*(?:×|x(?![\w]))/i
+
 export function parseFalUnitRate(section: string): FalUnitRate | null {
   const amounts = usdAmounts(section.replace(RECIPROCAL, ''))
   if (amounts.length === 0) return null
+  if (MULTIPLIER.test(section)) return null
   if (new Set(amounts).size > 1) return null
 
   let rate: FalUnitRate | null = null

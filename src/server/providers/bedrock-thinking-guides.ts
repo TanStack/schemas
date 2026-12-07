@@ -1,4 +1,8 @@
 /** Controls from AWS-hosted guides, scoped by their own model tables. */
+import { z } from 'zod'
+
+import { modelReasoningSchema } from '#/server/api-schemas.ts'
+
 import { nativeReasoningCapability } from './native-host-reasoning.ts'
 import { tagDocsFacts } from './fact-sources.ts'
 import {
@@ -389,6 +393,23 @@ export function applyBedrockThinkingGuides(
   })
 }
 
+const CONTROLS = z.record(z.string(), modelReasoningSchema)
+
+const THINKING_GUIDE = z.union([
+  z.object({
+    controls: CONTROLS,
+    runtimeNamedControls: CONTROLS,
+    url: z.string(),
+    hash: z.string(),
+  }),
+  z.object({
+    controls: CONTROLS,
+    namedControls: CONTROLS,
+    url: z.string(),
+    hash: z.string(),
+  }),
+])
+
 export async function loadBedrockThinkingGuides(
   catalog: Array<ModelInfo>,
   groups: Array<BedrockCardOwnedGroup>,
@@ -434,20 +455,25 @@ export async function loadBedrockThinkingGuides(
   const guides = await Promise.all(
     sources.map((source) =>
       tryDocs(run, source.url, (cached) =>
-        cached(kv, source.url, async () => {
-          const text = await fetchText(source.url, {
-            signal: AbortSignal.timeout(20_000),
-            headers: {
-              'User-Agent':
-                'modelschemas (+https://modelschemas.openstory.workers.dev)',
-            },
-          })
-          return {
-            ...source.parse(text),
-            url: source.url,
-            hash: await sha256Text(text),
-          }
-        }),
+        cached(
+          kv,
+          source.url,
+          async () => {
+            const text = await fetchText(source.url, {
+              signal: AbortSignal.timeout(20_000),
+              headers: {
+                'User-Agent':
+                  'modelschemas (+https://modelschemas.openstory.workers.dev)',
+              },
+            })
+            return {
+              ...source.parse(text),
+              url: source.url,
+              hash: await sha256Text(text),
+            }
+          },
+          THINKING_GUIDE,
+        ),
       ),
     ),
   )

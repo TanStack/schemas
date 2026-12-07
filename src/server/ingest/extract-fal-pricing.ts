@@ -5,7 +5,7 @@
  * spec-sync shard. Chat token sections compile in `compileFalTokenCard`
  * and the model poll stores those; this job still owns every other section.
  */
-import { and, eq, inArray, isNull } from 'drizzle-orm'
+import { and, eq, inArray, isNull, or, sql } from 'drizzle-orm'
 import { createAnthropicChat } from '@tanstack/ai-anthropic'
 import { cloudflareBindingFetch } from '@tanstack/ai-cloudflare'
 import { chat } from '@tanstack/ai'
@@ -18,9 +18,20 @@ import type { RateCard } from '@modelschemas/rate-card'
 import { cacheMeta, changes, models, schemaVersions } from '#/db/schema.ts'
 import { errorMessage } from '#/server/errors.ts'
 import { falLlmsTxtUrl } from '#/server/providers/fal.ts'
+import {
+  loadFalMegapixelDocs,
+  withMegapixelEstimate,
+} from './fal-megapixel-estimate.ts'
+import type { FalMegapixelDocs } from './fal-megapixel-estimate.ts'
+import {
+  describeProperty,
+  leverMismatches,
+  leverShapes,
+} from './fal-lever-shapes.ts'
+import type { LeverShapes } from './fal-lever-shapes.ts'
 import { priceFalNamedSection, usdAmounts } from './fal-unit-rate.ts'
 import { markdownSection } from '#/server/providers/model-facts.ts'
-import { requestSchemaPropertyNames } from '#/server/providers/fact-sources.ts'
+import { requestSchemaProperties } from '#/server/providers/fact-sources.ts'
 import type { ModelFactSources } from '#/server/providers/types.ts'
 import { sha256Text } from '#/server/providers/types.ts'
 import {
@@ -99,7 +110,12 @@ const extractedResponseSchema = z.union([
   extractedBodySchema,
 ])
 
-export type FalPricingExtractRefuse = RateCardRefuse | 'unverified' | 'stub'
+export type FalPricingExtractRefuse =
+  | RateCardRefuse
+  | 'unverified'
+  | 'stub'
+  /** A request-bound lever is typed or spelled unlike the input schema (#766). */
+  | 'lever_mismatch'
 
 export interface FalPricingExtractOutcome {
   providerId: string
@@ -126,6 +142,8 @@ export type ExtractedCard = RateCard | 'unverified' | { error: string }
 export interface ExtractCardArgs {
   pricingText: string
   requestProperties: ReadonlySet<string>
+  /** Type, enum values and default of each property the schema types (#766). */
+  requestShapes?: LeverShapes
   sourceUrl: string
   sourceHash: string
   now: number
@@ -272,6 +290,7 @@ A promo whose end is before today (the message states today) is over: price at t
 
 inputs: name → {"param": <field>, "kind": "number"|"enum"|"boolean"|"count", "bound": "request"|"usage", "default"?: ..., "values"?: [...] (enum only)}.
 - A request-bound param MUST be one of the allowed request properties (or a dotted child of one). Give it a default when the request may omit it.
+- The allowed list states each property's type or its exact values, and its default. A request-bound input reads the property as the request sends it: "boolean" only for a boolean, "count" only for an array, enum "values" spelled exactly as listed ("768P", never "768p"), and the property's own default. A string that is not a listed value set (a URL) is no boolean, number or enum; a price that turns on something no property states that way is "bound": "usage".
 - A quantity the request cannot state (seconds of output, megapixels, characters, tokens) is "bound": "usage" — never invent a request field.
 - So is a priced choice no allowed property sets (an output resolution the request has no field for): a "bound": "usage" enum the caller states, with no default.
 - "count" prices the items of a list param (image_urls, reference_image_urls): {"var": x} is the list's length. An example's params give the list itself ({"image_urls": ["https://example.com/a.png", "https://example.com/b.png"]}), never a number, and there is no ".length". A count input has no default: omit the param for zero items. Per output item (num_images) and any quantity the request does not send as a list (characters, seconds) is "number".
@@ -295,8 +314,12 @@ function extractUserPrompt(
   pricingText: string,
   requestProperties: ReadonlySet<string>,
   now: number,
+  shapes?: LeverShapes,
 ): string {
-  const allowed = [...requestProperties].sort().join(', ')
+  const allowed = [...requestProperties]
+    .sort()
+    .map((name) => describeProperty(name, shapes))
+    .join(', ')
   return `Today: ${new Date(now * 1000).toISOString().slice(0, 10)}
 Allowed request properties: ${allowed || '(none)'}
 
@@ -372,6 +395,12 @@ export function checkExtractedCard(
     return {
       error:
         'a request-bound input param is not an allowed request property; bind it to an allowed property or make it "bound": "usage"',
+    }
+  }
+  const mismatches = leverMismatches(card, args.requestShapes)
+  if (mismatches.length > 0) {
+    return {
+      error: `${mismatches.join('; ')}. Type and spell each request-bound input as the schema does, or make it "bound": "usage"`,
     }
   }
   // A usage-bound choice (output resolution) is the caller's to state; a
@@ -487,6 +516,7 @@ export async function extractRateCard(
         args.pricingText,
         args.requestProperties,
         args.now,
+        args.requestShapes,
       ),
     },
   ]
@@ -585,7 +615,21 @@ async function loadCandidates(
       schemaEndpointId: models.schemaEndpointId,
     })
     .from(models)
-    .where(and(eq(models.providerId, providerId), isNull(models.deprecatedAt)))
+    .where(
+      and(
+        eq(models.providerId, providerId),
+        // A deprecated row the newest poll still listed is one FAL still
+        // serves and prices (#764). Every listed row shares that poll's
+        // `lastSeenAt`; a row that left the listing keeps an older one.
+        or(
+          isNull(models.deprecatedAt),
+          eq(
+            models.lastSeenAt,
+            sql`(select max(last_seen_at) from models where provider_id = ${providerId})`,
+          ),
+        ),
+      ),
+    )
   const candidates: Array<Candidate> = []
   for (const row of rows) {
     const boundId = row.schemaEndpointId ?? row.rawId
@@ -601,8 +645,15 @@ async function loadRequestProperties(
   db: SyncDeps['db'],
   providerId: string,
   boundIds: ReadonlyArray<string>,
-): Promise<Map<string, Set<string>>> {
-  const properties = new Map<string, Set<string>>()
+): Promise<{
+  names: Map<string, Set<string>>
+  /** `image_size` and `num_images` only: what a megapixels estimate reads. */
+  sizing: Map<string, Record<string, unknown>>
+  shapes: Map<string, LeverShapes>
+}> {
+  const names = new Map<string, Set<string>>()
+  const shapes = new Map<string, LeverShapes>()
+  const sizing = new Map<string, Record<string, unknown>>()
   const dbIds = [...new Set(boundIds)].map((id) => `${providerId}/${id}`)
   for (let i = 0; i < dbIds.length; i += 90) {
     const chunk = dbIds.slice(i, i + 90)
@@ -625,10 +676,16 @@ async function loadRequestProperties(
         ? version.endpointId.slice(prefix.length)
         : version.endpointId
       const parsed: unknown = JSON.parse(version.schema)
-      properties.set(publicId, requestSchemaPropertyNames(parsed))
+      const properties = requestSchemaProperties(parsed)
+      names.set(publicId, new Set(Object.keys(properties)))
+      shapes.set(publicId, leverShapes(parsed))
+      sizing.set(publicId, {
+        image_size: properties.image_size,
+        num_images: properties.num_images,
+      })
     }
   }
-  return properties
+  return { names, sizing, shapes }
 }
 
 function docsExtractedSource(sources: ModelFactSources | null): {
@@ -784,7 +841,11 @@ async function extractFalPricingScoped(
 
   try {
     const all = await loadCandidates(deps.db, providerId)
-    const properties = await loadRequestProperties(
+    const {
+      names: properties,
+      sizing,
+      shapes,
+    } = await loadRequestProperties(
       deps.db,
       providerId,
       all.map((row) => row.boundId),
@@ -819,13 +880,57 @@ async function extractFalPricingScoped(
 
     const requestPropertiesOf = (candidate: Candidate): ReadonlySet<string> =>
       properties.get(candidate.boundId) ?? new Set<string>()
+    /** Levers the row's own schema types or spells differently (#766). */
+    const mismatchesOf = (
+      candidate: Candidate,
+      card: RateCard,
+    ): Array<string> => leverMismatches(card, shapes.get(candidate.boundId))
+
+    // FAL's docs pages behind a megapixels estimate (#760), read once and
+    // only when a card needs them. A failed read is reported and leaves
+    // every card as it is; the next run tries again.
+    let megapixelDocs: Promise<FalMegapixelDocs | null> | undefined
+    const estimated = async (
+      candidate: Candidate,
+      card: RateCard,
+      section: string,
+    ): Promise<RateCard> => {
+      if (card.inputs.megapixels === undefined) return card
+      megapixelDocs ??= loadFalMegapixelDocs(
+        deps.fetchText ?? fetchLlmsTxt,
+      ).catch((error: unknown) => {
+        noteIngest(
+          ingestFailedEvent(
+            'fal-pricing-extract',
+            providerId,
+            `megapixels estimate: ${errorMessage(error)}`,
+          ),
+        )
+        return null
+      })
+      const docs = await megapixelDocs
+      if (docs === null) return card
+      return withMegapixelEstimate(
+        card,
+        section,
+        sizing.get(candidate.boundId) ?? {},
+        docs,
+      )
+    }
 
     const applyCard = async (
       candidate: Candidate,
-      card: RateCard,
+      unestimated: RateCard,
       sourceUrl: string,
       sectionHash: string,
+      section: string,
     ): Promise<boolean> => {
+      const card = await estimated(candidate, unestimated, section)
+      if (mismatchesOf(candidate, card).length > 0) {
+        outcome.refused++
+        logRefusal(providerId, candidate.rawId, 'lever_mismatch')
+        return false
+      }
       const stamped: RateCard = {
         ...card,
         source: {
@@ -933,7 +1038,22 @@ async function extractFalPricingScoped(
       const existingCard = parseStoredRateCard(candidate.pricing)
       const sources = factSourcesOf(candidate.factSources)
       const stub = isStubPricingSection(section)
+      // A stored megapixels card whose estimate is missing or out of date
+      // is rewritten even though its Pricing text is unchanged.
+      const estimateStale =
+        existingCard !== null &&
+        changedFactPaths(
+          { pricing: existingCard },
+          { pricing: await estimated(candidate, existingCard, section) },
+        ).length > 0
+      // So is one whose levers its schema types or spells differently (#766):
+      // the unchanged hash would otherwise keep it for good.
+      const leverStale =
+        existingCard !== null &&
+        mismatchesOf(candidate, existingCard).length > 0
       if (
+        !estimateStale &&
+        !leverStale &&
         shouldSkipExtract({
           storedHash: storedPricingHash(existingCard, sources),
           sectionHash,
@@ -972,15 +1092,17 @@ async function extractFalPricingScoped(
       // a sibling's usage-bound `resolution` must not shadow this row's
       // request field.
       const known = (byHash.get(sectionHash) ?? [])
-        .filter((card) =>
-          cardRequestParamsOk(card, requestPropertiesOf(candidate)),
+        .filter(
+          (card) =>
+            cardRequestParamsOk(card, requestPropertiesOf(candidate)) &&
+            mismatchesOf(candidate, card).length === 0,
         )
         .sort(
           (a, b) => cardParams(b).request.length - cardParams(a).request.length,
         )[0]
       if (known) {
         outcome.deduped++
-        await applyCard(candidate, known, sourceUrl, sectionHash)
+        await applyCard(candidate, known, sourceUrl, sectionHash, section)
         mark()
         continue
       }
@@ -994,10 +1116,12 @@ async function extractFalPricingScoped(
           extractedAt: new Date(now * 1000).toISOString(),
         },
       )
-      if (compiled) {
+      // A compiled card the schema types differently goes to the model,
+      // which is shown the types.
+      if (compiled && mismatchesOf(candidate, compiled).length === 0) {
         outcome.compiled++
         remember(sectionHash, compiled)
-        await applyCard(candidate, compiled, sourceUrl, sectionHash)
+        await applyCard(candidate, compiled, sourceUrl, sectionHash, section)
         mark()
         continue
       }
@@ -1039,6 +1163,7 @@ async function extractFalPricingScoped(
           return await extract({
             pricingText: group.section,
             requestProperties: requestPropertiesOf(group.rows[0] as Candidate),
+            requestShapes: shapes.get((group.rows[0] as Candidate).boundId),
             sourceUrl: group.sourceUrl,
             sourceHash: hash,
             now,
@@ -1072,7 +1197,10 @@ async function extractFalPricingScoped(
         if (card) remember(hash, card)
         for (const row of group.rows) {
           const sourceUrl = falLlmsTxtUrl(row.rawId)
-          if (card && (await applyCard(row, card, sourceUrl, hash))) {
+          if (
+            card &&
+            (await applyCard(row, card, sourceUrl, hash, group.section))
+          ) {
             continue
           }
           if (card) {

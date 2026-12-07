@@ -39,6 +39,8 @@
  * twin's `Release date:` line is the older statement. The listing's
  * `created` is the request time, not a date.
  */
+import { z } from 'zod'
+
 import {
   cardPrice,
   compileTokenCard,
@@ -1560,6 +1562,60 @@ export function mistralConversationTools(
   return features?.includes('agents-conversations') ? [...webSearch] : []
 }
 
+const MISTRAL_LISTED_PRICE = z.union([
+  z.object({
+    kind: z.literal('tokens'),
+    rates: z.record(z.string(), z.number()),
+    cacheReadNotOffered: z.literal(true).optional(),
+  }),
+  z.object({
+    kind: z.literal('unit'),
+    meters: z.array(
+      z.object({
+        param: z.string(),
+        rate: z.number(),
+        default: z.number().optional(),
+      }),
+    ),
+  }),
+])
+
+const MISTRAL_PRICING_TABLE = z.object({
+  bySlug: z.record(z.string(), MISTRAL_LISTED_PRICE),
+  samePrice: z.record(z.string(), z.string()),
+  hash: z.string(),
+  extractedAt: z.string(),
+})
+
+const MISTRAL_MODEL_PAGE_FACTS = z.object({
+  releasedAt: z.number().nullable(),
+  releaseUrl: z.string().optional(),
+  markdownHash: z.string().optional(),
+  markdownUnread: z.boolean().optional(),
+  ids: z.array(z.string()),
+  hash: z.string(),
+  serverTools: z.array(z.string()),
+  modalities: z
+    .object({ input: z.array(z.string()), output: z.array(z.string()) })
+    .nullable(),
+  features: z.array(z.string()).nullable(),
+  maxOutput: z.number().nullable(),
+  pagePrice: MISTRAL_LISTED_PRICE.nullable(),
+  priceUrl: z.string().optional(),
+  priceHash: z.string().optional(),
+  priceUnread: z.boolean().optional(),
+  extractedAt: z.string(),
+})
+
+const MISTRAL_API_SLUGS = z.record(z.string(), z.string())
+
+const MISTRAL_MODEL_INDEX = z.array(z.string())
+
+const MISTRAL_WEB_SEARCH_TOOLS = z.object({
+  tools: z.array(z.string()),
+  hash: z.string(),
+})
+
 /**
  * Card lookup by API model id.
  *
@@ -1581,105 +1637,117 @@ export async function mistralModelPricing(
    */
   aliasIds: ReadonlyArray<string> = [],
 ): Promise<MistralPricingLookup> {
-  const table = await cached(kv, MISTRAL_PRICING_URL, async () => {
-    const [html, changelog] = await Promise.all([
-      fetchText(MISTRAL_PRICING_URL),
-      fetchText(MISTRAL_CHANGELOG_URL),
-    ])
-    const bySlug = parseMistralPricing(html)
-    assertParsed(bySlug, 'mistral pricing page')
-    return {
-      bySlug: Object.fromEntries(bySlug),
-      samePrice: Object.fromEntries(parseMistralSamePrice(changelog)),
-      hash: await sha256Text(html),
-      extractedAt: new Date().toISOString(),
-    }
-  })
+  const table = await cached(
+    kv,
+    MISTRAL_PRICING_URL,
+    async () => {
+      const [html, changelog] = await Promise.all([
+        fetchText(MISTRAL_PRICING_URL),
+        fetchText(MISTRAL_CHANGELOG_URL),
+      ])
+      const bySlug = parseMistralPricing(html)
+      assertParsed(bySlug, 'mistral pricing page')
+      return {
+        bySlug: Object.fromEntries(bySlug),
+        samePrice: Object.fromEntries(parseMistralSamePrice(changelog)),
+        hash: await sha256Text(html),
+        extractedAt: new Date().toISOString(),
+      }
+    },
+    MISTRAL_PRICING_TABLE,
+  )
   const bySlug = new Map(Object.entries(table.bySlug))
   const loadPage = async (slug: string): Promise<MistralModelPage> => {
     const url = MISTRAL_MODEL_PAGE(slug)
-    const page = await cached(kv, url, async () => {
-      const body = await fetchText(url)
-      const catalog = mistralPageCatalog(body, slug)
-      const ids = catalog ? catalog.modelIds : parseMistralApiIds(body, slug)
-      const features = catalog
-        ? catalog.features
-        : parseMistralPageFeatures(body)
-      if (ids.length === 0) {
-        throw new Error(`mistral model page ${slug}: parsed 0 API ids`)
-      }
-      let pagePrice = parseMistralPagePrice(body)
-      if (!pagePrice && catalog) pagePrice = mistralCatalogPrice(catalog)
-      let priceUrl: string | undefined
-      let priceHash: string | undefined
-      let priceUnread = false
-      const hash = await sha256Text(body)
-      let releasedAt: number | null = null
-      let releaseUrl: string | undefined
-      let markdownHash: string | undefined
-      let markdownUnread = false
-      if (catalog) {
-        releasedAt = mistralCatalogInstant(
-          catalog.releasedAt,
-          'mistral model page release date',
-        )
-        releaseUrl = url
-        if (pagePrice) {
-          priceUrl = url
-          priceHash = hash
+    const page = await cached(
+      kv,
+      url,
+      async () => {
+        const body = await fetchText(url)
+        const catalog = mistralPageCatalog(body, slug)
+        const ids = catalog ? catalog.modelIds : parseMistralApiIds(body, slug)
+        const features = catalog
+          ? catalog.features
+          : parseMistralPageFeatures(body)
+        if (ids.length === 0) {
+          throw new Error(`mistral model page ${slug}: parsed 0 API ids`)
         }
-      } else {
-        // The markdown twin states the release date, and the price when
-        // the HTML widget is gone. A 404 leaves both unread. An HTML
-        // redirect is the same as a missing twin.
-        const mdUrl = `${url}.md`
-        let markdown: string | null = null
-        try {
-          markdown = await fetchText(mdUrl)
-        } catch (error) {
-          if (!isMissingDocsPage(error)) throw error
-        }
-        if (markdown && isHtmlDocument(markdown)) markdown = null
-        markdownHash = markdown ? await sha256Text(markdown) : undefined
-        markdownUnread = markdown === null
-        releasedAt = markdown ? parseMistralMarkdownReleaseDate(markdown) : null
-        // The pricing table already priced this slug. Its page's markdown
-        // is a second statement of the same card, not a replacement.
-        if (!pagePrice && !bySlug.has(slug)) {
-          // The twin is the price source. A 404 is not "no price".
-          if (markdown === null) priceUnread = true
-          const stated = markdown ? parseMistralMarkdownPrice(markdown) : null
-          if (stated && markdownHash) {
-            pagePrice = stated
-            priceUrl = mdUrl
-            priceHash = markdownHash
+        let pagePrice = parseMistralPagePrice(body)
+        if (!pagePrice && catalog) pagePrice = mistralCatalogPrice(catalog)
+        let priceUrl: string | undefined
+        let priceHash: string | undefined
+        let priceUnread = false
+        const hash = await sha256Text(body)
+        let releasedAt: number | null = null
+        let releaseUrl: string | undefined
+        let markdownHash: string | undefined
+        let markdownUnread = false
+        if (catalog) {
+          releasedAt = mistralCatalogInstant(
+            catalog.releasedAt,
+            'mistral model page release date',
+          )
+          releaseUrl = url
+          if (pagePrice) {
+            priceUrl = url
+            priceHash = hash
+          }
+        } else {
+          // The markdown twin states the release date, and the price when
+          // the HTML widget is gone. A 404 leaves both unread. An HTML
+          // redirect is the same as a missing twin.
+          const mdUrl = `${url}.md`
+          let markdown: string | null = null
+          try {
+            markdown = await fetchText(mdUrl)
+          } catch (error) {
+            if (!isMissingDocsPage(error)) throw error
+          }
+          if (markdown && isHtmlDocument(markdown)) markdown = null
+          markdownHash = markdown ? await sha256Text(markdown) : undefined
+          markdownUnread = markdown === null
+          releasedAt = markdown
+            ? parseMistralMarkdownReleaseDate(markdown)
+            : null
+          // The pricing table already priced this slug. Its page's markdown
+          // is a second statement of the same card, not a replacement.
+          if (!pagePrice && !bySlug.has(slug)) {
+            // The twin is the price source. A 404 is not "no price".
+            if (markdown === null) priceUnread = true
+            const stated = markdown ? parseMistralMarkdownPrice(markdown) : null
+            if (stated && markdownHash) {
+              pagePrice = stated
+              priceUrl = mdUrl
+              priceHash = markdownHash
+            }
           }
         }
-      }
-      return {
-        releasedAt,
-        ...(releaseUrl ? { releaseUrl } : {}),
-        ...(markdownHash ? { markdownHash } : {}),
-        ...(markdownUnread ? { markdownUnread: true } : {}),
-        ids,
-        hash,
-        serverTools: parseMistralPageTools(body),
-        modalities: withDocumentInput(
-          catalog
-            ? mistralCatalogModalities(catalog)
-            : parseMistralPageModalities(body),
+        return {
+          releasedAt,
+          ...(releaseUrl ? { releaseUrl } : {}),
+          ...(markdownHash ? { markdownHash } : {}),
+          ...(markdownUnread ? { markdownUnread: true } : {}),
+          ids,
+          hash,
+          serverTools: parseMistralPageTools(body),
+          modalities: withDocumentInput(
+            catalog
+              ? mistralCatalogModalities(catalog)
+              : parseMistralPageModalities(body),
+            features,
+          ),
           features,
-        ),
-        features,
-        maxOutput: catalog
-          ? catalog.maxOutputTokens
-          : parseMistralPageMaxOutput(body),
-        pagePrice,
-        ...(priceUrl && priceHash ? { priceUrl, priceHash } : {}),
-        ...(priceUnread ? { priceUnread: true } : {}),
-        extractedAt: new Date().toISOString(),
-      }
-    })
+          maxOutput: catalog
+            ? catalog.maxOutputTokens
+            : parseMistralPageMaxOutput(body),
+          pagePrice,
+          ...(priceUrl && priceHash ? { priceUrl, priceHash } : {}),
+          ...(priceUnread ? { priceUnread: true } : {}),
+          extractedAt: new Date().toISOString(),
+        }
+      },
+      MISTRAL_MODEL_PAGE_FACTS,
+    )
     return { slug, ...page }
   }
   const tablePages = await mapConcurrent([...bySlug.keys()], 6, loadPage)
@@ -1698,6 +1766,7 @@ export async function mistralModelPricing(
         const markdown = await fetchText(MISTRAL_DEPRECATIONS_URL)
         return Object.fromEntries(parseMistralApiSlugs(markdown))
       },
+      MISTRAL_API_SLUGS,
     )
     const apiSlugs = new Map(Object.entries(overview))
     const fromOverview = unresolved.flatMap((id) => {
@@ -1710,14 +1779,19 @@ export async function mistralModelPricing(
     })
     let fromIndex: Array<string> = []
     if (stillMissing.length > 0) {
-      const slugs = await cached(kv, MISTRAL_MODELS_INDEX, async () => {
-        const html = await fetchText(MISTRAL_MODELS_INDEX)
-        const parsed = parseMistralModelIndex(html)
-        if (parsed.length === 0) {
-          throw new Error('mistral models index: parsed 0 slugs')
-        }
-        return parsed
-      })
+      const slugs = await cached(
+        kv,
+        MISTRAL_MODELS_INDEX,
+        async () => {
+          const html = await fetchText(MISTRAL_MODELS_INDEX)
+          const parsed = parseMistralModelIndex(html)
+          if (parsed.length === 0) {
+            throw new Error('mistral models index: parsed 0 slugs')
+          }
+          return parsed
+        },
+        MISTRAL_MODEL_INDEX,
+      )
       const index = new Set(slugs)
       fromIndex = stillMissing.flatMap((id) => {
         const slug = mistralIndexSlugFor(id, index)
@@ -1807,13 +1881,18 @@ export async function mistralModelPricing(
   const releaseUnread = new Set(
     pages.filter((page) => page.markdownUnread).flatMap((page) => page.ids),
   )
-  const webSearch = await cached(kv, MISTRAL_WEBSEARCH_URL, async () => {
-    const markdown = await fetchText(MISTRAL_WEBSEARCH_URL)
-    return {
-      tools: parseMistralWebSearchTools(markdown),
-      hash: await sha256Text(markdown),
-    }
-  })
+  const webSearch = await cached(
+    kv,
+    MISTRAL_WEBSEARCH_URL,
+    async () => {
+      const markdown = await fetchText(MISTRAL_WEBSEARCH_URL)
+      return {
+        tools: parseMistralWebSearchTools(markdown),
+        hash: await sha256Text(markdown),
+      }
+    },
+    MISTRAL_WEB_SEARCH_TOOLS,
+  )
   // A 404 markdown twin was not read. Those ids stay out of `seen` so a
   // missing file cannot clear a stored card, and the lookup keeps it.
   const priceUnread = new Set(

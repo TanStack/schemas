@@ -212,8 +212,14 @@ function propertiesOf(
 
 /** Top-level request-body property names, including allOf/anyOf/oneOf. */
 export function requestSchemaPropertyNames(schema: unknown): Set<string> {
-  if (!isRecord(schema)) return new Set()
-  return new Set(Object.keys(propertiesOf(schema, schema)))
+  return new Set(Object.keys(requestSchemaProperties(schema)))
+}
+
+/** Top-level request-body properties, including allOf/anyOf/oneOf. */
+export function requestSchemaProperties(
+  schema: unknown,
+): Record<string, unknown> {
+  return isRecord(schema) ? propertiesOf(schema, schema) : {}
 }
 
 /**

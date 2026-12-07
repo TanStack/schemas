@@ -14,6 +14,8 @@
  * re-quotes the whole request. A split the table does not pair throws, so
  * a short row is never stored on its own.
  */
+import { z } from 'zod'
+
 import { compileTokenCard } from '@modelschemas/rate-card'
 import type { TokenRateTier } from '@modelschemas/rate-card'
 
@@ -211,22 +213,48 @@ export function parseAnthropicPricing(
 
 type PricedFacts = Pick<ModelInfo, 'pricing' | 'factSources'>
 
+const MODEL_RATES = z.object({
+  rates: z.record(
+    z.string(),
+    z.object({
+      rates: z.record(z.string(), z.number()),
+      tiers: z.array(
+        z.object({
+          minPromptTokens: z.number(),
+          rates: z.record(z.string(), z.number()),
+        }),
+      ),
+    }),
+  ),
+  hash: z.string(),
+  extractedAt: z.string(),
+})
+
 /** Card lookup by `display_name`; models off the table get nothing. */
 export async function anthropicModelPricing(
   kv?: KVNamespace,
   cached: typeof cachedDocs = cachedDocs,
   fetcher: Fetcher = fetch,
 ): Promise<(displayName: string | null | undefined) => PricedFacts> {
-  const doc = await cached(kv, ANTHROPIC_PRICING_URL, async () => {
-    const markdown = await fetchText(ANTHROPIC_PRICING_URL, undefined, fetcher)
-    const parsed = parseAnthropicPricing(markdown)
-    assertParsed(parsed, 'anthropic pricing page')
-    return {
-      rates: Object.fromEntries(parsed),
-      hash: await sha256Text(markdown),
-      extractedAt: new Date().toISOString(),
-    }
-  })
+  const doc = await cached(
+    kv,
+    ANTHROPIC_PRICING_URL,
+    async () => {
+      const markdown = await fetchText(
+        ANTHROPIC_PRICING_URL,
+        undefined,
+        fetcher,
+      )
+      const parsed = parseAnthropicPricing(markdown)
+      assertParsed(parsed, 'anthropic pricing page')
+      return {
+        rates: Object.fromEntries(parsed),
+        hash: await sha256Text(markdown),
+        extractedAt: new Date().toISOString(),
+      }
+    },
+    MODEL_RATES,
+  )
   return (displayName) => {
     const row = doc.rates[(displayName ?? '').trim().toLowerCase()]
     const pricing = row

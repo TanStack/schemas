@@ -162,6 +162,13 @@
       "when": 1795243260242,
       "tag": "0022_probe_observations",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "6",
+      "when": 1796588225640,
+      "tag": "0023_other_schema_endpoint_ids",
+      "breakpoints": true
     }
   ]
 }

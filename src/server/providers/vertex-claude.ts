@@ -1,6 +1,9 @@
 /** Google-hosted Claude catalog; every id and fact is read from Google's cards. */
 import { compileTokenCard } from '@modelschemas/rate-card'
 import type { RateCard } from '@modelschemas/rate-card'
+import { rateCardSchema } from '@modelschemas/rate-card/schema'
+import { z } from 'zod'
+
 import { tagDocsFacts } from './fact-sources.ts'
 import { cachedGoogleDocs } from './google-docs.ts'
 import {
@@ -9,6 +12,7 @@ import {
   parseDay,
   tokenCount,
 } from './model-facts.ts'
+import { MODEL_INFOS } from './model-info-shape.ts'
 import { fetchText, sha256Text } from './types.ts'
 import type { ModelInfo } from './types.ts'
 import { htmlText, normModelName } from './vertex-text.ts'
@@ -309,6 +313,13 @@ export function claudeGlobalPrices(
   return out
 }
 
+const CARD_PATHS = z.array(z.string())
+
+const GLOBAL_PRICES = z.object({
+  hash: z.string(),
+  cards: z.record(z.string(), rateCardSchema),
+})
+
 /**
  * Each page is its own KV entry (issue #516): docs.cloud.google.com
  * rate-limits Workers egress, and one 429 should cost a refetch of that
@@ -325,14 +336,20 @@ export async function vertexClaudeModels(
     kv,
     `${VERTEX_CLAUDE_URL}#paths`,
     async () => claudeCardPaths(await fetchText(VERTEX_CLAUDE_URL)),
+    CARD_PATHS,
   )
   const rows = (
     await mapConcurrent(paths, 1, async (path) => {
       const url = `${HOST}${path}`
-      return cachedGoogleDocs(kv, `${url}#models`, async () => {
-        const html = await fetchText(url)
-        return claudeCardModels(html, url, await sha256Text(html))
-      })
+      return cachedGoogleDocs(
+        kv,
+        `${url}#models`,
+        async () => {
+          const html = await fetchText(url)
+          return claudeCardModels(html, url, await sha256Text(html))
+        },
+        MODEL_INFOS,
+      )
     })
   ).flat()
   const priced = await cachedDocs(
@@ -348,6 +365,7 @@ export async function vertexClaudeModels(
       })
       return { hash, cards: Object.fromEntries(cards) }
     },
+    GLOBAL_PRICES,
   )
   const prices = new Map(Object.entries(priced.cards))
   const hash = priced.hash

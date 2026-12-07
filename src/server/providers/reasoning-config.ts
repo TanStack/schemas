@@ -4,6 +4,10 @@
  * docs page. A model the source does not configure stays null; `path:
  * 'silent'` records that the page was read and did not state a mode.
  */
+import { z } from 'zod'
+
+import { modelReasoningSchema } from '#/server/api-schemas.ts'
+
 import { ingestFailedEvent, noteIngest } from '../ingest/ingest-signals.ts'
 import { emptySources } from './fact-sources.ts'
 import {
@@ -568,6 +572,11 @@ export function parseByteplusReasoning(
   return out
 }
 
+const REASONING_MAP = z.object({
+  byId: z.record(z.string(), modelReasoningSchema),
+  hash: z.string(),
+})
+
 async function loadReasoningMap(
   kv: KVNamespace | undefined,
   url: string,
@@ -580,12 +589,17 @@ async function loadReasoningMap(
   hash: string
   url: string
 }> {
-  return cached(kv, url, async () => {
-    const body = await fetchBody(url)
-    const parsed = parse(body)
-    assertParsed(parsed, source)
-    return { byId: Object.fromEntries(parsed), hash: await sha256Text(body) }
-  }).then((doc) => ({ ...doc, url }))
+  return cached(
+    kv,
+    url,
+    async () => {
+      const body = await fetchBody(url)
+      const parsed = parse(body)
+      assertParsed(parsed, source)
+      return { byId: Object.fromEntries(parsed), hash: await sha256Text(body) }
+    },
+    REASONING_MAP,
+  ).then((doc) => ({ ...doc, url }))
 }
 
 function lookup(doc: {
@@ -633,6 +647,15 @@ export function parseGroqPageEfforts(markdown: string): Array<string> | null {
   return efforts
 }
 
+const GROQ_REASONING_GUIDE = REASONING_MAP.extend({
+  listed: z.array(z.string()),
+})
+
+const GROQ_PAGE_EFFORTS = z.object({
+  efforts: z.array(z.string()).nullable(),
+  hash: z.string(),
+})
+
 /**
  * The reasoning guide's effort tables. A model the guide lists as reasoning
  * but gives no options is read from its own model page (#432): the guide
@@ -650,16 +673,21 @@ export async function groqModelReasoning(
   // Its own cache key: this entry's shape (with `listed`) is not the plain
   // reasoning map other loaders cache under the URL.
   const guide = await tryDocs(run, GROQ_REASONING_URL, (cached) =>
-    cached(kv, `${GROQ_REASONING_URL}#models`, async () => {
-      const body = await fetchText(GROQ_REASONING_URL)
-      const parsed = parseGroqReasoning(body)
-      assertParsed(parsed, 'groq reasoning page')
-      return {
-        byId: Object.fromEntries(parsed),
-        listed: groqSupportedModels(body).map((model) => model.id),
-        hash: await sha256Text(body),
-      }
-    }),
+    cached(
+      kv,
+      `${GROQ_REASONING_URL}#models`,
+      async () => {
+        const body = await fetchText(GROQ_REASONING_URL)
+        const parsed = parseGroqReasoning(body)
+        assertParsed(parsed, 'groq reasoning page')
+        return {
+          byId: Object.fromEntries(parsed),
+          listed: groqSupportedModels(body).map((model) => model.id),
+          hash: await sha256Text(body),
+        }
+      },
+      GROQ_REASONING_GUIDE,
+    ),
   )
   if (!guide) return () => unavailable('reasoning')
   const doc = { ...guide, url: GROQ_REASONING_URL }
@@ -671,13 +699,18 @@ export async function groqModelReasoning(
     pageIds.map(async (id) => {
       const url = groqModelPageUrl(id)
       const page = await tryDocs(run, url, (cached) =>
-        cached(kv, url, async () => {
-          const body = await fetchText(url)
-          return {
-            efforts: parseGroqPageEfforts(body),
-            hash: await sha256Text(body),
-          }
-        }),
+        cached(
+          kv,
+          url,
+          async () => {
+            const body = await fetchText(url)
+            return {
+              efforts: parseGroqPageEfforts(body),
+              hash: await sha256Text(body),
+            }
+          },
+          GROQ_PAGE_EFFORTS,
+        ),
       )
       if (!page) {
         fromPages.set(id, unavailable('reasoning'))

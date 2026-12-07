@@ -4,6 +4,8 @@
  * MCP (`byteplus-tools.ts`) are read beside their adapters; OpenRouter ids
  * are router-level and are not parsed.
  */
+import { z } from 'zod'
+
 import { tagDocsFacts } from './fact-sources.ts'
 import {
   assertParsed,
@@ -116,21 +118,31 @@ export function parseGroqToolPage(markdown: string): {
   return { tool, models }
 }
 
+const GROQ_TOOL_DOC = z.object({
+  tools: z.record(z.string(), z.array(z.string())),
+  hash: z.string(),
+})
+
 type GroqToolDoc = { tools: Record<string, Array<string>>; hash: string }
 
 async function loadGroqBuiltinTools(
   kv: KVNamespace | undefined,
   cached: typeof cachedDocs,
 ): Promise<GroqToolDoc> {
-  return cached(kv, GROQ_BUILTIN_TOOLS_URL, async () => {
-    const markdown = await fetchText(GROQ_BUILTIN_TOOLS_URL)
-    const parsed = parseGroqBuiltinTools(markdown)
-    assertParsed(parsed, 'groq built-in tools')
-    return {
-      tools: Object.fromEntries(parsed),
-      hash: await sha256Text(markdown),
-    }
-  })
+  return cached(
+    kv,
+    GROQ_BUILTIN_TOOLS_URL,
+    async () => {
+      const markdown = await fetchText(GROQ_BUILTIN_TOOLS_URL)
+      const parsed = parseGroqBuiltinTools(markdown)
+      assertParsed(parsed, 'groq built-in tools')
+      return {
+        tools: Object.fromEntries(parsed),
+        hash: await sha256Text(markdown),
+      }
+    },
+    GROQ_TOOL_DOC,
+  )
 }
 
 async function loadGroqToolPage(
@@ -138,14 +150,19 @@ async function loadGroqToolPage(
   cached: typeof cachedDocs,
   url: string,
 ): Promise<GroqToolDoc> {
-  return cached(kv, url, async () => {
-    const markdown = await fetchText(url)
-    const { tool, models } = parseGroqToolPage(markdown)
-    return {
-      tools: Object.fromEntries(models.map((id) => [id, [tool]])),
-      hash: await sha256Text(markdown),
-    }
-  })
+  return cached(
+    kv,
+    url,
+    async () => {
+      const markdown = await fetchText(url)
+      const { tool, models } = parseGroqToolPage(markdown)
+      return {
+        tools: Object.fromEntries(models.map((id) => [id, [tool]])),
+        hash: await sha256Text(markdown),
+      }
+    },
+    GROQ_TOOL_DOC,
+  )
 }
 
 /**

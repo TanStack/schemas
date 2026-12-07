@@ -4,8 +4,14 @@
  * / vision inputs from the models catalog. Listing values win when both
  * publish a number. A zero listing rate stays unpublished.
  */
+import { z } from 'zod'
+
 import { compileTokenCard } from '@modelschemas/rate-card'
 import { isCapabilityMap } from '#/lib/capabilities.ts'
+import {
+  chatRequestMapSchema,
+  modelReasoningSchema,
+} from '#/server/api-schemas.ts'
 
 import type { ThinkingRequest } from './request-map.ts'
 import { tagDocsFacts } from './fact-sources.ts'
@@ -344,24 +350,62 @@ async function readDoc(
   return { markdown, hash: await sha256Text(markdown) }
 }
 
+const SERVERLESS_CHAT = z.object({
+  chat: z.record(
+    z.string(),
+    z.object({
+      contextWindow: z.number().nullable(),
+      inputPerMillion: z.number().nullable(),
+      cachedPerMillion: z.number().nullable(),
+      outputPerMillion: z.number().nullable(),
+    }),
+  ),
+  vision: z.record(
+    z.string(),
+    z.object({ input: z.array(z.string()), output: z.array(z.string()) }),
+  ),
+  hash: z.string(),
+  extractedAt: z.string(),
+})
+
 export async function loadTogetherServerlessChat(
   kv: KVNamespace | undefined,
   cached: typeof cachedDocs,
 ): Promise<TogetherDocsBundle> {
   // `#serverless-chat` keeps this shape off the media parser's cache entry.
-  return cached(kv, `${TOGETHER_MODELS_DOCS_URL}#serverless-chat`, async () => {
-    const { markdown, hash } = await readDoc(TOGETHER_MODELS_DOCS_URL)
-    const chat = parseTogetherChatCatalog(markdown)
-    assertParsed(chat, 'together serverless chat catalog')
-    // Records, not Maps: cachedDocs stores JSON, and a Map serialises to {}.
-    return {
-      chat: Object.fromEntries(chat),
-      vision: Object.fromEntries(parseTogetherVisionModalities(markdown)),
-      hash,
-      extractedAt: new Date().toISOString(),
-    }
-  })
+  return cached(
+    kv,
+    `${TOGETHER_MODELS_DOCS_URL}#serverless-chat`,
+    async () => {
+      const { markdown, hash } = await readDoc(TOGETHER_MODELS_DOCS_URL)
+      const chat = parseTogetherChatCatalog(markdown)
+      assertParsed(chat, 'together serverless chat catalog')
+      // Records, not Maps: cachedDocs stores JSON, and a Map serialises to {}.
+      return {
+        chat: Object.fromEntries(chat),
+        vision: Object.fromEntries(parseTogetherVisionModalities(markdown)),
+        hash,
+        extractedAt: new Date().toISOString(),
+      }
+    },
+    SERVERLESS_CHAT,
+  )
 }
+
+const THINKING_REQUEST = chatRequestMapSchema.shape.thinking.unwrap()
+
+const REASONING_PAGE = z.object({
+  byId: z.record(z.string(), modelReasoningSchema),
+  gptOssFamily: modelReasoningSchema.nullable(),
+  namedHybrid: z
+    .object({ nativeBasename: z.string(), reasoning: modelReasoningSchema })
+    .nullable(),
+  familyThinking: z.object({
+    effort: THINKING_REQUEST.nullable(),
+    hybrid: THINKING_REQUEST.nullable(),
+  }),
+  hash: z.string(),
+})
 
 export async function loadTogetherReasoningPage(
   kv: KVNamespace | undefined,
@@ -373,32 +417,47 @@ export async function loadTogetherReasoningPage(
   familyThinking: ReturnType<typeof parseTogetherFamilyThinking>
   hash: string
 }> {
-  return cached(kv, `${TOGETHER_REASONING_URL}#named-families-v1`, async () => {
-    const { markdown, hash } = await readDoc(TOGETHER_REASONING_URL)
-    const parsed = parseTogetherReasoning(markdown)
-    assertParsed(parsed, 'together reasoning guide')
-    // Records, not Maps: cachedDocs stores JSON, and a Map serialises to {}.
-    return {
-      byId: Object.fromEntries(parsed),
-      gptOssFamily: parseTogetherGptOssFamily(markdown),
-      namedHybrid: parseTogetherNamedHybrid(markdown),
-      familyThinking: parseTogetherFamilyThinking(markdown),
-      hash,
-    }
-  })
+  return cached(
+    kv,
+    `${TOGETHER_REASONING_URL}#named-families-v1`,
+    async () => {
+      const { markdown, hash } = await readDoc(TOGETHER_REASONING_URL)
+      const parsed = parseTogetherReasoning(markdown)
+      assertParsed(parsed, 'together reasoning guide')
+      // Records, not Maps: cachedDocs stores JSON, and a Map serialises to {}.
+      return {
+        byId: Object.fromEntries(parsed),
+        gptOssFamily: parseTogetherGptOssFamily(markdown),
+        namedHybrid: parseTogetherNamedHybrid(markdown),
+        familyThinking: parseTogetherFamilyThinking(markdown),
+        hash,
+      }
+    },
+    REASONING_PAGE,
+  )
 }
+
+const QUICKSTART_REASONING = z.object({
+  byId: z.record(z.string(), modelReasoningSchema),
+  hash: z.string(),
+})
 
 export async function loadTogetherQuickstart(
   kv: KVNamespace | undefined,
   cached: typeof cachedDocs,
   url: string,
 ): Promise<{ byId: Record<string, ModelReasoning>; hash: string }> {
-  return cached(kv, url, async () => {
-    const { markdown, hash } = await readDoc(url)
-    const parsed = parseTogetherQuickstartReasoning(markdown)
-    assertParsed(parsed, url)
-    return { byId: Object.fromEntries(parsed), hash }
-  })
+  return cached(
+    kv,
+    url,
+    async () => {
+      const { markdown, hash } = await readDoc(url)
+      const parsed = parseTogetherQuickstartReasoning(markdown)
+      assertParsed(parsed, url)
+      return { byId: Object.fromEntries(parsed), hash }
+    },
+    QUICKSTART_REASONING,
+  )
 }
 
 function docsSource(url: string, hash: string, path: string): FactSource {

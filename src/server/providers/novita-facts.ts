@@ -9,6 +9,8 @@
  * Per-model reasoning close, tool_choice, and JSON modes: the public
  * product catalog the docs site loads (`features_v2`).
  */
+import { z } from 'zod'
+
 import { closing, literalEnd } from './compiled-mdx.ts'
 import { tryDocs } from './model-facts.ts'
 import type { DocsRun } from './model-facts.ts'
@@ -260,6 +262,37 @@ export function applyNovitaDocs(model: ModelInfo, docs: NovitaDocs): ModelInfo {
   return overlayModelFacts(model, patch)
 }
 
+const CHAT_DOC = z.object({
+  hash: z.string(),
+  developerRole: z.boolean(),
+  flags: z.array(z.string()),
+  enableThinkingIds: z.array(z.string()),
+  enableThinkingFollowsClose: z.boolean(),
+})
+
+const FAQ_IDS = z.object({ hash: z.string(), ids: z.array(z.string()) })
+
+const PRODUCT_CATALOG = z.object({
+  hash: z.string(),
+  byId: z.record(
+    z.string(),
+    z.object({
+      reasoning: z
+        .object({ enabled: z.boolean(), close: z.boolean().nullable() })
+        .nullable(),
+      tools: z.boolean().nullable(),
+      toolChoice: z.boolean().nullable(),
+      structured: z
+        .object({
+          enabled: z.boolean(),
+          jsonSchema: z.boolean().nullable(),
+          jsonObject: z.boolean().nullable(),
+        })
+        .nullable(),
+    }),
+  ),
+})
+
 export async function loadNovitaDocs(
   run: DocsRun,
   kv: KVNamespace | undefined,
@@ -268,23 +301,38 @@ export async function loadNovitaDocs(
 ): Promise<Array<ModelInfo>> {
   const [chat, faq, product] = await Promise.all([
     tryDocs(run, NOVITA_CHAT_DOC_URL, (cached) =>
-      cached(kv, NOVITA_CHAT_DOC_URL, async () => {
-        const text = await fetchText(NOVITA_CHAT_DOC_URL)
-        return parseNovitaChatDoc(text, await sha256Text(text))
-      }),
+      cached(
+        kv,
+        NOVITA_CHAT_DOC_URL,
+        async () => {
+          const text = await fetchText(NOVITA_CHAT_DOC_URL)
+          return parseNovitaChatDoc(text, await sha256Text(text))
+        },
+        CHAT_DOC,
+      ),
     ),
     tryDocs(run, NOVITA_FAQ_URL, (cached) =>
-      cached(kv, NOVITA_FAQ_URL, async () => {
-        const text = await fetchText(NOVITA_FAQ_URL)
-        return parseNovitaFaqIds(text, await sha256Text(text))
-      }),
+      cached(
+        kv,
+        NOVITA_FAQ_URL,
+        async () => {
+          const text = await fetchText(NOVITA_FAQ_URL)
+          return parseNovitaFaqIds(text, await sha256Text(text))
+        },
+        FAQ_IDS,
+      ),
     ),
     tryDocs(run, NOVITA_PRODUCT_MODELS_URL, (cached) =>
-      cached(kv, NOVITA_PRODUCT_MODELS_URL, async () => {
-        const text = await fetchText(NOVITA_PRODUCT_MODELS_URL)
-        const parsed: unknown = JSON.parse(text)
-        return parseNovitaProductModels(parsed, await sha256Text(text))
-      }),
+      cached(
+        kv,
+        NOVITA_PRODUCT_MODELS_URL,
+        async () => {
+          const text = await fetchText(NOVITA_PRODUCT_MODELS_URL)
+          const parsed: unknown = JSON.parse(text)
+          return parseNovitaProductModels(parsed, await sha256Text(text))
+        },
+        PRODUCT_CATALOG,
+      ),
     ),
   ])
   const docs: NovitaDocs = {

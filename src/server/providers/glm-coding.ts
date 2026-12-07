@@ -1,3 +1,5 @@
+import { z } from 'zod'
+
 import { cachedDocs } from './model-facts.ts'
 import { fetchText, sha256Text } from './types.ts'
 import type { ProviderConfig } from './types.ts'
@@ -50,6 +52,19 @@ export function parseCodingReplay(
     throw new Error('glm coding: no native Coding Plan replay contract')
   return new Set(parseGlmReplay(doc.text))
 }
+const CODING_DOC = z.object({
+  url: z.string(),
+  text: z.string(),
+  hash: z.string(),
+})
+
+const CODING_DOCS = z.object({
+  overview: CODING_DOC,
+  latest: CODING_DOC,
+  thinking: CODING_DOC,
+  replay: CODING_DOC,
+})
+
 export function glmCodingProvider(
   id: string,
   displayName: string,
@@ -57,21 +72,26 @@ export function glmCodingProvider(
   urls: CodingSources,
 ): ProviderConfig {
   async function load(kv?: KVNamespace) {
-    return cachedDocs(kv, urls.overview, async () => {
-      const doc = async (url: string): Promise<CodingDoc> => {
-        const text = await fetchText(url, {
-          signal: AbortSignal.timeout(30_000),
-        })
-        return { url, text, hash: await sha256Text(text) }
-      }
-      const [overview, latest, thinking, replay] = await Promise.all([
-        doc(urls.overview),
-        doc(urls.latest),
-        doc(urls.thinking),
-        doc(urls.replay),
-      ])
-      return { overview, latest, thinking, replay }
-    })
+    return cachedDocs(
+      kv,
+      urls.overview,
+      async () => {
+        const doc = async (url: string): Promise<CodingDoc> => {
+          const text = await fetchText(url, {
+            signal: AbortSignal.timeout(30_000),
+          })
+          return { url, text, hash: await sha256Text(text) }
+        }
+        const [overview, latest, thinking, replay] = await Promise.all([
+          doc(urls.overview),
+          doc(urls.latest),
+          doc(urls.thinking),
+          doc(urls.replay),
+        ])
+        return { overview, latest, thinking, replay }
+      },
+      CODING_DOCS,
+    )
   }
   return {
     id,

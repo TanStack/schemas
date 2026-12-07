@@ -1,4 +1,6 @@
 /** The current Meta Model API: live provider-owned tables and schema references. */
+import { z } from 'zod'
+
 import { cachedDocs } from '../model-facts.ts'
 import { tagDocsFacts } from '../fact-sources.ts'
 import { bearerConnect } from '../connect.ts'
@@ -30,11 +32,18 @@ const REFERENCES = [
   { resource: 'images', operation: 'edit-image' },
   { resource: 'voice', operation: 'transcribe' },
 ]
+const DOCS_PAGE = z.object({ html: z.string(), hash: z.string() })
+
 async function load(url: string, kv?: KVNamespace) {
-  return cachedDocs(kv, `meta:docs:${url}`, async () => {
-    const html = await fetchText(url)
-    return { html, hash: await sha256Text(html) }
-  })
+  return cachedDocs(
+    kv,
+    `meta:docs:${url}`,
+    async () => {
+      const html = await fetchText(url)
+      return { html, hash: await sha256Text(html) }
+    },
+    DOCS_PAGE,
+  )
 }
 export const provider: ProviderConfig = {
   id: 'meta',

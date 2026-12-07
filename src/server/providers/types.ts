@@ -230,8 +230,9 @@ export interface SourceSilentEvidence {
 export interface ModelFactSources {
   schemaEndpointId?: FactSource
   /**
-   * A stated link's source (`normalized`: the id matched only after dots
-   * were read as hyphens), or a name-inferred link's evidence.
+   * A stated link's source (`normalized`: the id matched only after
+   * case-folding or dots read as hyphens), or a name-inferred link's
+   * evidence.
    */
   sameAs?: (FactSource & { normalized?: true }) | NameInferredSource
   /** Served at read time, never stored (issue #719). */
@@ -588,6 +589,12 @@ export interface ModelInfo {
    * Omit to let the provider's `generationEndpointId` bind by activity.
    */
   schemaEndpointId?: string | null
+  /**
+   * Further routes (public endpoint ids) the provider's own source states
+   * this model runs on, beyond the canonical one. Served after it in
+   * `schemaEndpointIds`.
+   */
+  otherSchemaEndpointIds?: Array<string> | null
   /**
    * Caller ids that resolve to this row (Anthropic `claude-opus-4-5` →
    * the dated snapshot). An alias may be a listed row of its own, whose

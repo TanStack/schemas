@@ -32,6 +32,8 @@
  * output sizes from the video generation tutorial; if that page fails, the
  * cards publish without an estimate rather than failing the lookup.
  */
+import { z } from 'zod'
+
 import { compileTokenCard, compileUnitCard } from '@modelschemas/rate-card'
 import type {
   Expr,
@@ -1258,14 +1260,48 @@ export function compileSeedreamProCard(
       // Ark's own count of the request's images: `image` is a string or a
       // list, and the bill counts what Ark received. Live 2026-10-02: no
       // image → 0, a string → 1, a list of 3 → 3.
-      input_images: { param: 'input_images', bound: 'usage', kind: 'number' },
+      // Omitted, it is the length of the request's `image` list. A bare
+      // string `image` refuses: `count` reads lists only.
+      input_images: {
+        param: 'input_images',
+        bound: 'usage',
+        kind: 'number',
+        estimate: {
+          inputs: { image: { param: 'image', kind: 'count' } },
+          value: { var: 'image' },
+          source: { url: source.url, hash: source.hash },
+        },
+      },
+      // Omitted, it is 1: the page prices "Single-image generation". With
+      // `sequential_image_generation: auto` the model picks the count
+      // (`max_images` is only a cap), so that refuses.
       generated_images: {
         param: 'generated_images',
         bound: 'usage',
         kind: 'number',
+        estimate: {
+          inputs: {
+            sequential_image_generation: {
+              param: 'sequential_image_generation',
+              kind: 'enum',
+              values: ['auto', 'disabled'],
+              default: 'disabled',
+            },
+          },
+          value: {
+            lookup: {
+              table: 'single_image',
+              keys: [{ var: 'sequential_image_generation' }],
+            },
+          },
+          source: { url: source.url, hash: source.hash },
+        },
       },
     },
-    tables: { output: { generation: { low: rates.low, high: rates.high } } },
+    tables: {
+      output: { generation: { low: rates.low, high: rates.high } },
+      single_image: { disabled: 1 },
+    },
     price: {
       '+': [
         {
@@ -1554,6 +1590,12 @@ interface CachedModelPage {
   extractedAt: string
 }
 
+const MODEL_PAGE = z.object({
+  rates: z.record(z.string(), z.number()),
+  hash: z.string(),
+  extractedAt: z.string(),
+})
+
 /** One model page, or null (counted in `run`) when it fails. */
 function modelPage(
   run: DocsRun,
@@ -1561,17 +1603,22 @@ function modelPage(
   kv?: KVNamespace,
 ): Promise<CachedModelPage | null> {
   return tryDocs(run, url, (cached) =>
-    cached<CachedModelPage>(kv, url, async () => {
-      const content = pricingContent(
-        await fetchByteplusDoc(url),
-        `byteplus model page ${url}`,
-      )
-      return {
-        rates: parseByteplusModelPage(JSON.parse(content) as ByteplusDoc),
-        hash: await sha256Text(content),
-        extractedAt: new Date().toISOString(),
-      }
-    }),
+    cached<CachedModelPage>(
+      kv,
+      url,
+      async () => {
+        const content = pricingContent(
+          await fetchByteplusDoc(url),
+          `byteplus model page ${url}`,
+        )
+        return {
+          rates: parseByteplusModelPage(JSON.parse(content) as ByteplusDoc),
+          hash: await sha256Text(content),
+          extractedAt: new Date().toISOString(),
+        }
+      },
+      MODEL_PAGE,
+    ),
   )
 }
 
@@ -1592,6 +1639,56 @@ interface CachedGuide {
   geometry: Record<string, SeedanceGeometry>
   hash: string
 }
+
+const RATES = z.record(z.string(), z.number())
+
+const PRICING = z.object({
+  rates: z.record(
+    z.string(),
+    z.union([
+      z.object({
+        base: RATES,
+        tiers: z.array(z.object({ minPromptTokens: z.number(), rates: RATES })),
+      }),
+      z.object({ periods: z.object({ off_peak: RATES, peak: RATES }) }),
+    ]),
+  ),
+  video: z.record(
+    z.string(),
+    z.record(z.string(), z.record(z.string(), RATES)),
+  ),
+  images: RATES,
+  pixelTiers: z
+    .record(
+      z.string(),
+      z.object({
+        extraInput: z.number(),
+        maxLowPixels: z.number(),
+        lowLevel: z.string(),
+        low: z.number(),
+        high: z.number(),
+      }),
+    )
+    .optional(),
+  serverTools: z.record(z.string(), z.array(z.string())).optional(),
+  named: z.array(z.string()),
+  hash: z.string(),
+  extractedAt: z.string(),
+})
+
+const SEEDANCE_GUIDE = z.object({
+  geometry: z.record(
+    z.string(),
+    z.object({
+      fps: z.number(),
+      dims: z.record(
+        z.string(),
+        z.record(z.string(), z.object({ w: z.number(), h: z.number() })),
+      ),
+    }),
+  ),
+  hash: z.string(),
+})
 
 /**
  * Tutorial geometry, or none: it only feeds the labelled estimate, so a
@@ -1616,6 +1713,7 @@ async function seedanceGuide(kv?: KVNamespace): Promise<CachedGuide | null> {
           hash: await sha256Text(content),
         }
       },
+      SEEDANCE_GUIDE,
     )
   } catch (error) {
     console.warn(
@@ -1660,6 +1758,17 @@ async function modelListContent(): Promise<string | null> {
  * fails to load or parse keeps the stored maker of every id the pages
  * that did load leave unnamed.
  */
+const RELEASE_MAKERS = z.object({
+  makers: z.record(z.string(), z.string()),
+  hash: z.string(),
+})
+
+const MODEL_LIST_MAKERS = z.object({
+  makers: z.record(z.string(), z.string()),
+  named: z.array(z.string()),
+  hash: z.string(),
+})
+
 export async function byteplusModelMakers(
   run: DocsRun,
   kv?: KVNamespace,
@@ -1670,30 +1779,40 @@ export async function byteplusModelMakers(
     tryDocs(run, BYTEPLUS_MODEL_LIST_URL, (cached) =>
       // `#makers` keeps this shape off byteplusServerTools' entry for the
       // same page: sharing one key crashed every cached poll (2026-11-21).
-      cached(kv, `${BYTEPLUS_MODEL_LIST_URL}#makers`, async () => {
-        const content = pricingContent(
-          await fetchByteplusDoc(BYTEPLUS_MODEL_LIST_URL),
-          'byteplus model list',
-        )
-        const { makers, named } = parseByteplusMakers(
-          JSON.parse(content) as ByteplusDoc,
-        )
-        return {
-          makers: Object.fromEntries(makers),
-          named: [...named],
-          hash: await sha256Text(content),
-        }
-      }),
+      cached(
+        kv,
+        `${BYTEPLUS_MODEL_LIST_URL}#makers`,
+        async () => {
+          const content = pricingContent(
+            await fetchByteplusDoc(BYTEPLUS_MODEL_LIST_URL),
+            'byteplus model list',
+          )
+          const { makers, named } = parseByteplusMakers(
+            JSON.parse(content) as ByteplusDoc,
+          )
+          return {
+            makers: Object.fromEntries(makers),
+            named: [...named],
+            hash: await sha256Text(content),
+          }
+        },
+        MODEL_LIST_MAKERS,
+      ),
     ),
     ...BYTEPLUS_RELEASE_URLS.map((url) =>
       tryDocs(run, url, (cached) =>
-        cached(kv, `${url}#makers`, async () => {
-          const markdown = await fetchText(url)
-          return {
-            makers: Object.fromEntries(parseByteplusReleaseMakers(markdown)),
-            hash: await sha256Text(markdown),
-          }
-        }),
+        cached(
+          kv,
+          `${url}#makers`,
+          async () => {
+            const markdown = await fetchText(url)
+            return {
+              makers: Object.fromEntries(parseByteplusReleaseMakers(markdown)),
+              hash: await sha256Text(markdown),
+            }
+          },
+          RELEASE_MAKERS,
+        ),
       ),
     ),
   ])
@@ -1771,6 +1890,7 @@ export async function byteplusModelPricing(
         extractedAt: new Date().toISOString(),
       }
     },
+    PRICING,
   )
   const guide = await seedanceGuide(kv)
   const pages = new Map(

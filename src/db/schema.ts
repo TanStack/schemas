@@ -482,6 +482,11 @@ export const models = sqliteTable(
     // Null → config binds at read time; Gemini still reads leftover
     // methods from capabilities until the poller rewrites the row.
     schemaEndpointId: text('schema_endpoint_id'),
+    // Further routes the provider's source states this model runs on, beyond
+    // the canonical one (issue #758: ElevenLabs eleven_v3 → text-to-dialogue).
+    otherSchemaEndpointIds: text('other_schema_endpoint_ids', {
+      mode: 'json',
+    }).$type<Array<string> | null>(),
     // The provider's own stated release/created date; null when it reports
     // none. `firstSeenAt` below folds the same date in and cannot say which.
     releasedAt: integer('released_at'),

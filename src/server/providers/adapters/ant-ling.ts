@@ -1,4 +1,6 @@
 /** Dynamic direct Ant Ling facts; never reseller prices or borrowed schemas. */
+import { z } from 'zod'
+
 import { cachedDocs } from '../model-facts.ts'
 import { tagDocsFacts } from '../fact-sources.ts'
 import { bearerConnect } from '../connect.ts'
@@ -93,6 +95,8 @@ async function browserHtml(
   return body.result
 }
 
+const NATIVE_PAGE = z.object({ html: z.string(), hash: z.string() })
+
 async function load(url: string, env: ProviderEnvironment, kv?: KVNamespace) {
   try {
     if (!env.BROWSER || typeof env.BROWSER.quickAction !== 'function')
@@ -107,6 +111,7 @@ async function load(url: string, env: ProviderEnvironment, kv?: KVNamespace) {
         validateNativeArticle(html)
         return { html, hash: await sha256Text(html) }
       },
+      NATIVE_PAGE,
     )
     validateNativeArticle(doc.html)
     return doc

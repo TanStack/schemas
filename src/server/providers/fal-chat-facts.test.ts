@@ -348,16 +348,19 @@ describe('fal listModels', () => {
       return Promise.resolve(respond(input, () => NO_TOKEN_PRICE))
     })
     const { models } = await falProvider.listModels({ FAL_KEY: 'k' })
-    // Listing, the chat spec page, one llms.txt per chat endpoint, then
-    // the unlisted fal-ai/whisper lookup. The mock page has no whisper row.
-    expect(urls).toHaveLength(3 + listed.length)
+    // The active and the deprecated listing, the chat spec page, one
+    // llms.txt per chat endpoint, then one lookup for the unlisted ids.
+    // The mock page has no whisper row.
+    expect(urls).toHaveLength(4 + listed.length)
     expect(urls[0]?.searchParams.has('expand')).toBe(false)
-    expect(urls[1]?.searchParams.get('expand')).toBe('openapi-3.0')
-    expect(urls[1]?.searchParams.getAll('endpoint_id').sort()).toEqual(
+    expect(urls[0]?.searchParams.get('status')).toBe('active')
+    expect(urls[1]?.searchParams.get('status')).toBe('deprecated')
+    expect(urls[2]?.searchParams.get('expand')).toBe('openapi-3.0')
+    expect(urls[2]?.searchParams.getAll('endpoint_id').sort()).toEqual(
       fixtures.map((m) => m.endpoint_id).sort(),
     )
-    const whisperLookup = urls.find(
-      (url) => url.searchParams.get('endpoint_id') === 'fal-ai/whisper',
+    const whisperLookup = urls.find((url) =>
+      url.searchParams.getAll('endpoint_id').includes('fal-ai/whisper'),
     )
     expect(whisperLookup?.searchParams.get('expand')).toBe('openapi-3.0')
     expect(models.some((model) => model.rawId === 'fal-ai/whisper')).toBe(false)
@@ -663,6 +666,33 @@ describe('fal listModels', () => {
     expect(
       models.find((model) => model.rawId === 'fal-ai/whisper'),
     ).toMatchObject({ activity: 'audio', deprecated: true })
+  })
+
+  it('keeps a row FAL lists as deprecated, marked deprecated (#764)', async () => {
+    const old = {
+      endpoint_id: 'fal-ai/qwen-image-2/pro/edit',
+      metadata: { category: 'image-to-image', status: 'deprecated' },
+    }
+    vi.stubGlobal('fetch', (input: string) => {
+      const url = new URL(input)
+      if (url.hostname === 'fal.ai') {
+        return Promise.resolve(new Response(NO_TOKEN_PRICE))
+      }
+      if (url.searchParams.has('endpoint_id')) {
+        return Promise.resolve(page(fixtures))
+      }
+      // FAL's deprecated listing repeats the active rows.
+      return Promise.resolve(
+        url.searchParams.get('status') === 'deprecated'
+          ? page([image, old])
+          : page([image]),
+      )
+    })
+    const { models } = await falProvider.listModels({ FAL_KEY: 'k' })
+    expect(models.map((model) => [model.rawId, model.deprecated])).toEqual([
+      ['fal-ai/flux/dev', false],
+      ['fal-ai/qwen-image-2/pro/edit', true],
+    ])
   })
 
   it('fails the poll when the listing itself fails', async () => {
