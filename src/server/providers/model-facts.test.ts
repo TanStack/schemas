@@ -1928,6 +1928,34 @@ describe('grok model prices', () => {
         }),
       ),
     ).toThrow(/unreadable/)
+    expect(
+      parseGrokImageInputPrices(
+        page({
+          clusterConfigs: [
+            {
+              imageGenerationModels: [
+                { name: 'grok-imagine-image', pricePerInputImage: '0' },
+              ],
+            },
+          ],
+        }),
+      ).get('grok-imagine-image'),
+    ).toBe(0)
+    for (const blank of ['', '  ']) {
+      expect(() =>
+        parseGrokImageInputPrices(
+          page({
+            clusterConfigs: [
+              {
+                imageGenerationModels: [
+                  { name: 'grok-imagine-image', pricePerInputImage: blank },
+                ],
+              },
+            ],
+          }),
+        ),
+      ).toThrow(/unreadable/)
+    }
     // No payload, an unread tier, or clusters that disagree: throw.
     expect(() => parseGrokVideoPrices('<html></html>')).toThrow(/payload/)
     expect(() =>

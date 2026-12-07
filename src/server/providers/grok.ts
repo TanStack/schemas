@@ -641,6 +641,8 @@ function grokPublicModels(html: string): {
 
 /** USD from an xAI tick string. `3e8 * 1e-10` is 0.030000000000000002. */
 function grokTicks(value: unknown): number | null {
+  // Number('') and Number('  ') are 0. A blank price is unread, not free.
+  if (typeof value === 'string' && value.trim() === '') return null
   const ticks =
     typeof value === 'string' || typeof value === 'number' ? Number(value) : NaN
   if (!Number.isFinite(ticks) || ticks < 0) return null
@@ -984,16 +986,23 @@ async function grokModelFacts(
     }
   })
   const cards = new Map<string, RateCard | null>()
+  const imageFeeMiss = new Set<string>()
   for (const m of language.models ?? []) {
     const card = await grokRateCard(m)
     for (const id of [m.id, ...(m.aliases ?? [])]) cards.set(id, card)
   }
   for (const m of image.models ?? []) {
-    // A missed models page keeps the stored card (input fee included)
-    // instead of writing an output-only one over it.
+    // A missed page, or a page that does not name this model, keeps the
+    // stored card. An output-only card would drop a fee already stored.
+    // An explicit 0 is a stated price and is written.
+    const fee = imageInput === null ? undefined : imageInput[m.id]
+    const rowMiss = imageInput !== null && fee === undefined
     const card =
-      imageInput === null ? null : await grokImageCard(m, imageInput[m.id])
-    for (const id of [m.id, ...(m.aliases ?? [])]) cards.set(id, card)
+      imageInput === null || rowMiss ? null : await grokImageCard(m, fee)
+    for (const id of [m.id, ...(m.aliases ?? [])]) {
+      cards.set(id, card)
+      if (rowMiss) imageFeeMiss.add(id)
+    }
   }
   for (const m of video.models ?? []) {
     const card = await grokVideoCard(videoRates?.[m.id])
@@ -1127,8 +1136,9 @@ async function grokModelFacts(
       failed.push('serverTools')
     }
     if (
-      pagePrices === null &&
-      (video.models?.includes(m) || image.models?.includes(m))
+      (pagePrices === null &&
+        (video.models?.includes(m) || image.models?.includes(m))) ||
+      imageFeeMiss.has(rawId)
     ) {
       failed.push('pricing')
     }

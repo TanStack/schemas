@@ -283,7 +283,8 @@ export function bindInputs(
       case 'count':
         if (raw == null) {
           vars[name] = 0
-          defaulted.push(input.param)
+          // `defaulted` names omitted inputs. An explicit null is supplied.
+          if (raw === undefined) defaulted.push(input.param)
         } else if (Array.isArray(raw)) {
           vars[name] =
             input.itemType === undefined
