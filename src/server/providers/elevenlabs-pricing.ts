@@ -365,19 +365,25 @@ export async function elevenLabsModelPricing(
   kv: KVNamespace | undefined,
   cached: typeof cachedDocs,
 ): Promise<(rawId: string) => PricedFacts> {
-  const doc = await cached(kv, ELEVENLABS_PRICING_URL, async () => {
-    const page = await fetchText(ELEVENLABS_PRICING_URL)
-    const extractedAt = new Date().toISOString()
-    const source = {
-      url: ELEVENLABS_PRICING_URL,
-      hash: await sha256Text(page),
-      extractedAt,
-    }
-    return {
-      cards: compileElevenLabsCards(page, source),
-      hash: source.hash,
-    }
-  })
+  // Own cache key. The bare URL still holds `{ cards: null }` from the
+  // speech-only parser for the docs TTL, and reading that as a map throws.
+  const doc = await cached(
+    kv,
+    `${ELEVENLABS_PRICING_URL}#cards-v2`,
+    async () => {
+      const page = await fetchText(ELEVENLABS_PRICING_URL)
+      const extractedAt = new Date().toISOString()
+      const source = {
+        url: ELEVENLABS_PRICING_URL,
+        hash: await sha256Text(page),
+        extractedAt,
+      }
+      return {
+        cards: compileElevenLabsCards(page, source),
+        hash: source.hash,
+      }
+    },
+  )
   return (rawId) => {
     const pricing = doc.cards[rawId]
     if (!pricing) return {}
