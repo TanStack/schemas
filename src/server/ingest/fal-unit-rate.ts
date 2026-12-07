@@ -7,6 +7,8 @@
 import { compileUnitCard } from '@modelschemas/rate-card'
 import type { RateCard } from '@modelschemas/rate-card'
 
+import { compileFalImageTokenCard } from './fal-image-token-rate.ts'
+import type { FalImageTokenNotes } from './fal-image-token-rate.ts'
 import { compileFalTokenCard } from './fal-token-rate.ts'
 
 /** `$0.04`, `$**0.04**`, `**0.17** $` — FAL emits all three. */
@@ -213,12 +215,15 @@ export function priceFalNamedSection(
   section: string,
   requestProperties: ReadonlySet<string>,
   source: RateCard['source'],
+  notes?: FalImageTokenNotes,
 ): RateCard | null {
   if (usdAmounts(section).length === 0) return null
   // Unit rate first: a per-image line must not be reread as tokens.
   // Token sections name "units" or "tokens", which this unit list refuses.
+  // Image per-1M text/image rates are neither shape (#761).
   return (
     compileFalUnitCard(section, requestProperties, source) ??
-    compileFalTokenCard(section, source)
+    compileFalTokenCard(section, source) ??
+    compileFalImageTokenCard(section, requestProperties, source, notes)
   )
 }

@@ -267,6 +267,20 @@ describe('shouldSkipExtract', () => {
       shouldSkipExtract({ ...base, hasCard: false, stub: true, now }),
     ).toBe(true)
   })
+
+  it('recompiles a token card whose levers all default to 0 (#761)', () => {
+    expect(
+      shouldSkipExtract({
+        storedHash: hash,
+        sectionHash: hash,
+        hasCard: true,
+        stub: false,
+        expiresAt: undefined,
+        now,
+        silentZero: true,
+      }),
+    ).toBe(false)
+  })
 })
 
 describe('FAL_PRICING_EXTRACT_CRONS', () => {

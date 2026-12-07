@@ -3,7 +3,8 @@
  * fetch each endpoint's llms.txt, hash-skip the Pricing section, and ask
  * one model to write a RateCard. Own cron / admin route — not FAL's
  * spec-sync shard. Chat token sections compile in `compileFalTokenCard`
- * and the model poll stores those; this job still owns every other section.
+ * and the model poll stores those. Image per-1M sections compile in
+ * `compileFalImageTokenCard` (#761). This job still owns every other section.
  */
 import { and, eq, inArray, isNull } from 'drizzle-orm'
 import { createAnthropicChat } from '@tanstack/ai-anthropic'
@@ -17,7 +18,13 @@ import type { RateCard } from '@modelschemas/rate-card'
 
 import { cacheMeta, changes, models, schemaVersions } from '#/db/schema.ts'
 import { errorMessage } from '#/server/errors.ts'
-import { falLlmsTxtUrl } from '#/server/providers/fal.ts'
+import { falLlmsTxtUrl, falModelPageUrl } from '#/server/providers/fal.ts'
+import {
+  imageTokenSectionDefersToPage,
+  isFalImageTokenSection,
+  silentZeroTokenCard,
+} from './fal-image-token-rate.ts'
+import type { FalImageTokenNotes } from './fal-image-token-rate.ts'
 import { priceFalNamedSection, usdAmounts } from './fal-unit-rate.ts'
 import { markdownSection } from '#/server/providers/model-facts.ts'
 import { requestSchemaPropertyNames } from '#/server/providers/fact-sources.ts'
@@ -197,7 +204,10 @@ export function shouldSkipExtract(args: {
   stub: boolean
   expiresAt: string | undefined
   now: number
+  /** A token card whose every lever defaults to 0 prices a pre-run request at $0 (#761). */
+  silentZero?: boolean
 }): boolean {
+  if (args.silentZero) return false
   if (args.storedHash !== args.sectionHash) return false
   if (!args.hasCard && !args.stub) return false
   if (args.expiresAt === undefined) return true
@@ -273,6 +283,7 @@ A promo whose end is before today (the message states today) is over: price at t
 inputs: name → {"param": <field>, "kind": "number"|"enum"|"boolean"|"count", "bound": "request"|"usage", "default"?: ..., "values"?: [...] (enum only)}.
 - A request-bound param MUST be one of the allowed request properties (or a dotted child of one). Give it a default when the request may omit it.
 - A quantity the request cannot state (seconds of output, megapixels, characters, tokens) is "bound": "usage" — never invent a request field.
+- Never set "default": 0 on a text or image token lever. That prices a request sent before the run at $0. Leave the lever with no default.
 - So is a priced choice no allowed property sets (an output resolution the request has no field for): a "bound": "usage" enum the caller states, with no default.
 - "count" prices the items of a list param (image_urls, reference_image_urls): {"var": x} is the list's length. An example's params give the list itself ({"image_urls": ["https://example.com/a.png", "https://example.com/b.png"]}), never a number, and there is no ".length". A count input has no default: omit the param for zero items. Per output item (num_images) and any quantity the request does not send as a list (characters, seconds) is "number".
 tables: name → nested {key: number}, read with {"lookup": {"table": name, "keys": [{"var": input}]}}.
@@ -386,6 +397,24 @@ export function checkExtractedCard(
   if (usageDefaults.length > 0) {
     return {
       error: `usage-bound enums have a default (${usageDefaults.join(', ')}); the caller states them — remove the default`,
+    }
+  }
+  // default 0 on an output-token lever is how an image request prices at $0
+  // before it runs (#761). Cached and input levers may still default to 0
+  // once output is estimated; output itself may not.
+  const zeroedOutput = Object.entries(card.inputs)
+    .filter(
+      ([, input]) =>
+        input.bound === 'usage' &&
+        input.kind === 'number' &&
+        input.default === 0 &&
+        input.estimate === undefined &&
+        /^(?:text|image)_output_(?:tokens|million)$/.test(input.param),
+    )
+    .map(([name]) => name)
+  if (zeroedOutput.length > 0) {
+    return {
+      error: `usage output tokens default to 0 (${zeroedOutput.join(', ')}); remove the default so a request priced before it runs is not $0`,
     }
   }
   const failed = verifyExamples(card).filter((result) => !result.ok)
@@ -809,7 +838,7 @@ async function extractFalPricingScoped(
     for (const row of candidates) {
       const card = parseStoredRateCard(row.pricing)
       // A promo card past its expiresAt must be re-read, not copied on.
-      if (!card) continue
+      if (!card || silentZeroTokenCard(card)) continue
       const expiresAt = card.source.expiresAt
       if (expiresAt !== undefined && Date.parse(expiresAt) <= now * 1000) {
         continue
@@ -941,6 +970,7 @@ async function extractFalPricingScoped(
           stub,
           expiresAt: existingCard?.source.expiresAt,
           now,
+          silentZero: silentZeroTokenCard(existingCard),
         })
       ) {
         outcome.hashSkipped++
@@ -968,23 +998,52 @@ async function extractFalPricingScoped(
         continue
       }
 
-      // Of the cards that fit, the one reading the most from the request:
-      // a sibling's usage-bound `resolution` must not shadow this row's
-      // request field.
-      const known = (byHash.get(sectionHash) ?? [])
-        .filter((card) =>
-          cardRequestParamsOk(card, requestPropertiesOf(candidate)),
-        )
-        .sort(
-          (a, b) => cardParams(b).request.length - cardParams(a).request.length,
-        )[0]
-      if (known) {
-        outcome.deduped++
-        await applyCard(candidate, known, sourceUrl, sectionHash)
-        mark()
-        continue
+      // Image-token estimates come from this endpoint's model page, not from
+      // the shared Pricing section, so a sibling's card must not be copied on.
+      if (!isFalImageTokenSection(section)) {
+        // Of the cards that fit, the one reading the most from the request:
+        // a sibling's usage-bound `resolution` must not shadow this row's
+        // request field.
+        const known = (byHash.get(sectionHash) ?? [])
+          .filter((card) => !silentZeroTokenCard(card))
+          .filter((card) =>
+            cardRequestParamsOk(card, requestPropertiesOf(candidate)),
+          )
+          .sort(
+            (a, b) =>
+              cardParams(b).request.length - cardParams(a).request.length,
+          )[0]
+        if (known) {
+          outcome.deduped++
+          await applyCard(candidate, known, sourceUrl, sectionHash)
+          mark()
+          continue
+        }
       }
 
+      let notes: FalImageTokenNotes | undefined
+      if (imageTokenSectionDefersToPage(section)) {
+        const pageUrl = falModelPageUrl(candidate.rawId)
+        const page = llmsFetchOutcome(await fetchLlms(pageUrl))
+        if ('status' in page) {
+          console.error(
+            JSON.stringify({
+              job: 'fal-pricing-extract',
+              providerId,
+              rawId: candidate.rawId,
+              error: 'model_page_fetch_failed',
+              status: page.status,
+            }),
+          )
+          mark()
+          continue
+        }
+        notes = {
+          text: page.text,
+          url: pageUrl,
+          hash: await sha256Text(page.text),
+        }
+      }
       const compiled = priceFalNamedSection(
         section,
         requestPropertiesOf(candidate),
@@ -993,6 +1052,7 @@ async function extractFalPricingScoped(
           hash: sectionHash,
           extractedAt: new Date(now * 1000).toISOString(),
         },
+        notes,
       )
       if (compiled) {
         outcome.compiled++
