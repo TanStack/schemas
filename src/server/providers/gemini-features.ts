@@ -699,6 +699,11 @@ type GeminiFeatures = Pick<ModelInfo, 'absent'> & {
   modalities: { input: Array<string>; output: Array<string> } | null
   /** The model page states an output video limit: a video model. */
   outputVideo?: GeminiOutputVideo
+  /**
+   * The models index or this id's page was not read. A data-types cell that
+   * does not parse is not this: the page was read (#839).
+   */
+  pageUnread?: true
   factSources: ModelFactSources
 }
 
@@ -996,7 +1001,9 @@ export async function geminiModelFeatures(
     if (facts.length === 0) return result
     return {
       ...result,
-      ...(!index ? { serverTools: null, modalities: null } : {}),
+      ...(!index
+        ? { serverTools: null, modalities: null, pageUnread: true as const }
+        : {}),
       absent: { ...result.absent, ...unavailable(...facts).absent },
     }
   }
@@ -1053,6 +1060,7 @@ export async function geminiModelFeatures(
         serverTools: null,
         modalities: null,
         factSources,
+        pageUnread: true,
         ...unavailable(...absentFacts),
       }
     }
