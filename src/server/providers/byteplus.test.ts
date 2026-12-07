@@ -214,6 +214,7 @@ type GenerateImagesRequest struct {
 	Image     interface{} \`json:"image,omitempty"\`
 	Size      *string     \`json:"size,omitempty"\`
 	Watermark *bool       \`json:"watermark,omitempty"\`
+	SequentialImageGeneration *string \`json:"sequential_image_generation,omitempty"\`
 }
 type ImagesResponse struct {
 	Model string \`json:"model"\`

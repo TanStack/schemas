@@ -762,6 +762,20 @@ describe('byteplus video and image tables', () => {
     expect(() => price(card, {}, { generated_images: 1 })).toThrow(
       /input_images/,
     )
+    // Omitted usage is estimated from the request (#762).
+    const estimate = (request: Record<string, unknown>) => {
+      const { amount, estimated } = priceDetailed(card, request)
+      expect(estimated).toEqual(['input_images', 'generated_images'])
+      return Number(amount.toFixed(4))
+    }
+    expect(estimate({ size: '1K' })).toBe(0.045)
+    expect(estimate({ size: '1K', image: ['a', 'b', 'c'] })).toBe(0.051)
+    expect(() =>
+      priceDetailed(card, { sequential_image_generation: 'auto' }),
+    ).toThrow(/generated_images.*cannot be estimated/)
+    expect(() => priceDetailed(card, { image: 'a' })).toThrow(
+      /input_images.*expected a list/,
+    )
   })
 })
 

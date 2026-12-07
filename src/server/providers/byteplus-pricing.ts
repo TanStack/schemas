@@ -1258,14 +1258,48 @@ export function compileSeedreamProCard(
       // Ark's own count of the request's images: `image` is a string or a
       // list, and the bill counts what Ark received. Live 2026-10-02: no
       // image → 0, a string → 1, a list of 3 → 3.
-      input_images: { param: 'input_images', bound: 'usage', kind: 'number' },
+      // Omitted, it is the length of the request's `image` list. A bare
+      // string `image` refuses: `count` reads lists only.
+      input_images: {
+        param: 'input_images',
+        bound: 'usage',
+        kind: 'number',
+        estimate: {
+          inputs: { image: { param: 'image', kind: 'count' } },
+          value: { var: 'image' },
+          source: { url: source.url, hash: source.hash },
+        },
+      },
+      // Omitted, it is 1: the page prices "Single-image generation". With
+      // `sequential_image_generation: auto` the model picks the count
+      // (`max_images` is only a cap), so that refuses.
       generated_images: {
         param: 'generated_images',
         bound: 'usage',
         kind: 'number',
+        estimate: {
+          inputs: {
+            sequential_image_generation: {
+              param: 'sequential_image_generation',
+              kind: 'enum',
+              values: ['auto', 'disabled'],
+              default: 'disabled',
+            },
+          },
+          value: {
+            lookup: {
+              table: 'single_image',
+              keys: [{ var: 'sequential_image_generation' }],
+            },
+          },
+          source: { url: source.url, hash: source.hash },
+        },
       },
     },
-    tables: { output: { generation: { low: rates.low, high: rates.high } } },
+    tables: {
+      output: { generation: { low: rates.low, high: rates.high } },
+      single_image: { disabled: 1 },
+    },
     price: {
       '+': [
         {
