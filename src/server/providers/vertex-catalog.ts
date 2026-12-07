@@ -100,7 +100,12 @@ function codeIds(raw: string): Array<string> {
   return bare ? [bare] : []
 }
 
-/** Google model ids in `#google-models`, each tied to the card linked above it. */
+/**
+ * Google model ids in `#google-models`, each tied to the card linked above it.
+ * Cards moved from `/gemini-enterprise-agent-platform/models/` to
+ * `/gemini/platform/models/` (2026-12-07, #857). A `#fragment` href is a
+ * section of another card, not its own page, so it is not a card link.
+ */
 export function parseLocationModels(html: string): Array<LocationModel> {
   const start = html.indexOf('<h2 id="google-models"')
   const end = html.indexOf('<h2 id="genai-partner-models"')
@@ -109,7 +114,7 @@ export function parseLocationModels(html: string): Array<LocationModel> {
   const found = new Map<string, string | null>()
   let card: string | null = null
   const re =
-    /href="(\/gemini-enterprise-agent-platform\/models\/(?:gemini|veo|vto)\/[^"#?]+)"|<code[^>]*>([\s\S]*?)<\/code>/g
+    /href="(\/(?:gemini-enterprise-agent-platform|gemini\/platform)\/models\/(?:gemini|veo|vto)\/[^"#?]+)"|<code[^>]*>([\s\S]*?)<\/code>/g
   for (const match of section.matchAll(re)) {
     if (match[1]) {
       card = match[1]
