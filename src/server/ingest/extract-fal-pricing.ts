@@ -5,7 +5,7 @@
  * spec-sync shard. Chat token sections compile in `compileFalTokenCard`
  * and the model poll stores those; this job still owns every other section.
  */
-import { and, eq, inArray, isNull } from 'drizzle-orm'
+import { and, eq, inArray, isNull, or, sql } from 'drizzle-orm'
 import { createAnthropicChat } from '@tanstack/ai-anthropic'
 import { cloudflareBindingFetch } from '@tanstack/ai-cloudflare'
 import { chat } from '@tanstack/ai'
@@ -590,7 +590,21 @@ async function loadCandidates(
       schemaEndpointId: models.schemaEndpointId,
     })
     .from(models)
-    .where(and(eq(models.providerId, providerId), isNull(models.deprecatedAt)))
+    .where(
+      and(
+        eq(models.providerId, providerId),
+        // A deprecated row the newest poll still listed is one FAL still
+        // serves and prices (#764). Every listed row shares that poll's
+        // `lastSeenAt`; a row that left the listing keeps an older one.
+        or(
+          isNull(models.deprecatedAt),
+          eq(
+            models.lastSeenAt,
+            sql`(select max(last_seen_at) from models where provider_id = ${providerId})`,
+          ),
+        ),
+      ),
+    )
   const candidates: Array<Candidate> = []
   for (const row of rows) {
     const boundId = row.schemaEndpointId ?? row.rawId

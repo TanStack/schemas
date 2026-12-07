@@ -89,6 +89,20 @@ describe('parseFalUnitRate', () => {
     expect(parseFalUnitRate('- **Price**: $0.02 per widgets')).toBeNull()
     expect(parseFalUnitRate('- **Price**: $0.02 per ')).toBeNull()
   })
+
+  it('refuses a rate with a multiplier clause, but not a size (#764)', () => {
+    expect(
+      parseFalUnitRate(
+        'Your request will cost $0.0003 per output second. Thinking-enabled requests run at 2×.',
+      ),
+    ).toBeNull()
+    expect(
+      parseFalUnitRate('$0.01 per image. HD requests are billed at 1.5x.'),
+    ).toBeNull()
+    expect(
+      parseFalUnitRate('- **Price**: $0.05 per images\n\nOutput is 1920x1080.'),
+    ).toMatchObject({ amount: 0.05, param: 'images' })
+  })
 })
 
 describe('compileFalUnitCard', () => {
