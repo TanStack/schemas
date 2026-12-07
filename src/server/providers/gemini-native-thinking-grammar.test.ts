@@ -36,3 +36,38 @@ it('reads a deprecated page that names minimal as unsupported (#432)', () => {
     efforts: ['low', 'medium', 'high'],
   })
 })
+it('reads a serial-comma level list in the Thinking cell', () => {
+  // The upstream page (models/gemini-4-live.md, 2026-12-07) could not be
+  // fetched from the fix job, so this is the 3.1 Flash-Lite Image page with
+  // its cell rewritten as a serial-comma list. Before the fix, the empty item
+  // between `,` and `and` threw "unreadable native thinking levels".
+  expect(
+    parsePageThinking(
+      docs['gemini-3.1-flash-lite-image'].replace(
+        'Supported (minimal and high)',
+        'Supported (minimal, low, and high)',
+      ),
+    ),
+  ).toEqual({
+    mode: 'effort',
+    mandatory: null,
+    efforts: ['minimal', 'low', 'high'],
+  })
+})
+it('names the unreadable Thinking cell in the error', () => {
+  const page = docs['gemini-3.8-live'].replace(
+    'Supported (interleaved reasoning)',
+    'Supported (interleaved reasoning, high)',
+  )
+  expect(() => parsePageThinking(page)).toThrow(
+    'gemini model page: unreadable native thinking levels "Thinking Supported (interleaved reasoning, high)"',
+  )
+  expect(() =>
+    parsePageThinking(
+      docs['gemini-3.1-flash-lite-image'].replace(
+        'Supported (minimal and high)',
+        'Supported (, and )',
+      ),
+    ),
+  ).toThrow('unreadable native thinking levels')
+})
