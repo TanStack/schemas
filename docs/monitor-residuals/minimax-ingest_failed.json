@@ -1,8 +1,0 @@
-[
-  {
-    "providerId": "minimax",
-    "event": "ingest_failed",
-    "errorIncludes": "input modalities",
-    "reason": "MiniMax's Anthropic SDK page no longer presents its content-type support table in a form the parser can attribute to listed models, and the parser refuses it on purpose rather than guessing which models take which inputs."
-  }
-]
