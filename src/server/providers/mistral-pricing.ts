@@ -1273,6 +1273,8 @@ export function parseMistralMakers(markdown: string): {
 export interface MistralModelPage {
   slug: string
   ids: Array<string>
+  /** A family page: the catalog record names no API id and no summary (#820). */
+  family?: true
   hash: string
   serverTools?: Array<string>
   modalities?: MistralModalities | null
@@ -1301,16 +1303,19 @@ export interface MistralModelPage {
 
 /**
  * API id → rates. A priced slug with no ids throws: caching a partial map
- * would drop those models' stored cards for the cache TTL.
+ * would drop those models' stored cards for the cache TTL. A family page
+ * is the exception: its table row prices no id, and each version's own
+ * page states the version's price.
  */
 export function indexMistralApiIds(
   bySlug: Map<string, MistralListedPrice>,
   pages: Array<MistralModelPage>,
 ): Map<string, MistralListedPrice> {
   const bySlugPage = new Map(pages.map((page) => [page.slug, page]))
-  const missing = [...bySlug.keys()].filter(
-    (slug) => (bySlugPage.get(slug)?.ids.length ?? 0) === 0,
-  )
+  const missing = [...bySlug.keys()].filter((slug) => {
+    const page = bySlugPage.get(slug)
+    return !page?.family && (page?.ids.length ?? 0) === 0
+  })
   if (missing.length > 0) {
     throw new Error(`mistral model pages: no API ids for ${missing.join(', ')}`)
   }
@@ -1437,10 +1442,16 @@ export const MISTRAL_MODELS_INDEX = 'https://docs.mistral.ai/models'
 
 const INDEX_SKIP = new Set(['overview', 'model-cards', 'model-selection-guide'])
 
-/** Docs slugs linked from the models index. An empty parse throws. */
+/**
+ * Docs slugs linked from the models index. An empty parse throws. A
+ * `/models/` under another path is not a docs page: the records link
+ * `legal.mistral.ai/ai-governance/models/mistral-medium-3` (#820).
+ */
 export function parseMistralModelIndex(html: string): Array<string> {
   const slugs = new Set<string>()
-  for (const match of html.matchAll(/\/models\/([a-z0-9-]+)/g)) {
+  for (const match of html.matchAll(
+    /(?<!\/[a-z0-9-]+)\/models\/([a-z0-9-]+)/g,
+  )) {
     const slug = match[1]
     if (!slug || INDEX_SKIP.has(slug) || slug.startsWith('page-')) continue
     slugs.add(slug)
@@ -1593,6 +1604,7 @@ const MISTRAL_MODEL_PAGE_FACTS = z.object({
   markdownHash: z.string().optional(),
   markdownUnread: z.boolean().optional(),
   ids: z.array(z.string()),
+  family: z.literal(true).optional(),
   hash: z.string(),
   serverTools: z.array(z.string()),
   modalities: z
@@ -1669,7 +1681,10 @@ export async function mistralModelPricing(
         const features = catalog
           ? catalog.features
           : parseMistralPageFeatures(body)
-        if (ids.length === 0) {
+        // A family page (`magistral-small`) names no API id: its versions
+        // have their own pages. Any other page with none is unreadable.
+        const family = catalog?.family === true && ids.length === 0
+        if (ids.length === 0 && !family) {
           throw new Error(`mistral model page ${slug}: parsed 0 API ids`)
         }
         let pagePrice = parseMistralPagePrice(body)
@@ -1728,6 +1743,7 @@ export async function mistralModelPricing(
           ...(markdownHash ? { markdownHash } : {}),
           ...(markdownUnread ? { markdownUnread: true } : {}),
           ids,
+          ...(family ? { family: true as const } : {}),
           hash,
           serverTools: parseMistralPageTools(body),
           modalities: withDocumentInput(
@@ -1781,7 +1797,8 @@ export async function mistralModelPricing(
     if (stillMissing.length > 0) {
       const slugs = await cached(
         kv,
-        MISTRAL_MODELS_INDEX,
+        // `#index-v2`: the stored v1 parse holds legal-site slugs (#820).
+        `${MISTRAL_MODELS_INDEX}#index-v2`,
         async () => {
           const html = await fetchText(MISTRAL_MODELS_INDEX)
           const parsed = parseMistralModelIndex(html)
