@@ -23,6 +23,7 @@ import {
   parseMinimaxMaxOutput,
   parseMinimaxPricing,
   parseMinimaxReasoning,
+  readMinimaxInputModalities,
 } from './minimax-docs.ts'
 
 const IDS = [
@@ -964,4 +965,62 @@ describe('a maximum equal to the context window is not an output cap', () => {
       expect(of('MiniMax-M3').maxOutput).toBe(524_288)
     })
   }
+})
+
+describe('an input-modalities refusal names the row it refused', () => {
+  // Production (2026-12-07) reported only `minimax input modalities: parsed
+  // 0 model rows`, which names no row. These pages are the fixture,
+  // reworded: the live page could not be fetched from the fix sandbox.
+  const originalFetch = globalThis.fetch
+  afterEach(() => {
+    globalThis.fetch = originalFetch
+  })
+
+  const facts = (sdk: string) => {
+    const pages: Record<string, string> = {
+      [MINIMAX.sdkUrl]: sdk,
+      [MINIMAX.pricingUrl]: minimaxPricingHtml(MINIMAX_PRICING_LLM_MDX),
+      [MINIMAX.chatSpecUrl]: JSON.stringify({
+        max_completion_tokens: { description: MINIMAX_MAX_COMPLETION_TOKENS },
+      }),
+    }
+    globalThis.fetch = ((url: string) =>
+      Promise.resolve(new Response(pages[String(url)]))) as typeof fetch
+    return minimaxModelFacts(undefined, MINIMAX)
+  }
+
+  it('throws with the unread status', async () => {
+    const page = MINIMAX_SDK_PAGE.replace(
+      '| `type="video"` | M3.1-Flash-Preview / M3 only |',
+      '| `type="video"` | Partial support |',
+    )
+    expect(page).not.toBe(MINIMAX_SDK_PAGE)
+    expect(readMinimaxInputModalities(page, IDS).refused).toBe(
+      'type="video" status unread: "Partial support"',
+    )
+    await expect(facts(page)).rejects.toThrow(
+      `minimax input modalities: ${MINIMAX.sdkUrl} Messages Field Support: type="video" status unread: "Partial support"`,
+    )
+  })
+
+  it('throws with the model the context-window table does not list', async () => {
+    const page = MINIMAX_SDK_PAGE.replace(
+      '| `type="image"` | M3.1-Flash-Preview / M3 only |',
+      '| `type="image"` | M3.1-Flash / M3 only |',
+    )
+    expect(page).not.toBe(MINIMAX_SDK_PAGE)
+    await expect(facts(page)).rejects.toThrow(
+      'type="image" status "M3.1-Flash / M3 only" names MiniMax-M3.1-Flash, which the context-window table does not list',
+    )
+  })
+
+  it('throws when the table has no input rows', async () => {
+    const page = MINIMAX_SDK_PAGE.split('\n')
+      .filter((line) => !line.startsWith('| `type='))
+      .join('\n')
+    expect(readMinimaxInputModalities(page, IDS).refused).toBe(
+      'no `type="…"` input rows',
+    )
+    await expect(facts(page)).rejects.toThrow('no `type="…"` input rows')
+  })
 })

@@ -209,15 +209,20 @@ const INPUT_TYPES = new Set(['text', 'image', 'video', 'audio'])
 /**
  * The `Messages Field Support` table. A `type="image"` row is every model
  * when its status is `Fully supported`, and otherwise only the models the
- * status names (`M3.1-Flash-Preview / M3 only`). Empty when a status reads
- * as neither or names a model the page does not list, so a reworded row
- * (`M2.x not supported`) cannot move a type between models.
+ * status names (`M3.1-Flash-Preview / M3 only`). Refused when a status
+ * reads as neither or names a model the page does not list, so a reworded
+ * row (`M2.x not supported`) cannot move a type between models.
+ *
+ * `refused` names the row and status that stopped the read, or says the
+ * table has no input rows, so the poll's error points at the change.
  */
-export function parseMinimaxInputModalities(
+export function readMinimaxInputModalities(
   markdown: string,
   ids: Array<string>,
   platform: MinimaxPlatform = MINIMAX,
-): Map<string, Array<string>> {
+):
+  | { rows: Map<string, Array<string>>; refused?: undefined }
+  | { rows?: undefined; refused: string } {
   const out = new Map<string, Array<string>>()
   for (const cells of markdownTableRows(dedent(markdown))) {
     const type = cells[0]?.match(/^`type="(\w+)"`$/)?.[1]
@@ -225,18 +230,40 @@ export function parseMinimaxInputModalities(
     if (!type || !INPUT_TYPES.has(type)) continue
     const everyModel = platform.allModels.test(status)
     const only = status.match(platform.onlyModels)?.[1]
-    if (!everyModel && only === undefined) return new Map()
+    if (!everyModel && only === undefined) {
+      return {
+        refused: `type="${type}" status unread: ${JSON.stringify(status)}`,
+      }
+    }
     const named = everyModel
       ? ids
       : [...(only ?? '').matchAll(/\bM\d[\w.-]*/g)].map(
           (match) => `${ID_PREFIX}${match[0]}`,
         )
-    if (named.some((id) => !ids.includes(id))) return new Map()
+    const unlisted = named.filter((id) => !ids.includes(id))
+    if (unlisted.length > 0) {
+      return {
+        refused: `type="${type}" status ${JSON.stringify(status)} names ${unlisted.join(', ')}, which the context-window table does not list (${ids.join(', ')})`,
+      }
+    }
     for (const id of named) {
       out.set(id, [...(out.get(id) ?? []), type])
     }
   }
-  return out
+  if (out.size === 0) return { refused: 'no `type="…"` input rows' }
+  return { rows: out }
+}
+
+/** `readMinimaxInputModalities`, empty when it refuses the table. */
+export function parseMinimaxInputModalities(
+  markdown: string,
+  ids: Array<string>,
+  platform: MinimaxPlatform = MINIMAX,
+): Map<string, Array<string>> {
+  return (
+    readMinimaxInputModalities(markdown, ids, platform).rows ??
+    new Map<string, Array<string>>()
+  )
 }
 
 /**
@@ -591,7 +618,13 @@ export async function minimaxModelFacts(
       const windows = parseMinimaxContextWindows(sdk, platform)
       assertParsed(windows, `${label} context windows`)
       const ids = [...windows.keys()]
-      const inputs = parseMinimaxInputModalities(sdk, ids, platform)
+      const read = readMinimaxInputModalities(sdk, ids, platform)
+      if (read.refused !== undefined) {
+        throw new Error(
+          `${label} input modalities: ${sdkUrl} Messages Field Support: ${read.refused}`,
+        )
+      }
+      const inputs = read.rows
       assertParsed(inputs, `${label} input modalities`)
       const reasoning = parseMinimaxReasoning(sdk, ids, platform)
       assertParsed(reasoning, `${label} thinking table`)
