@@ -5,6 +5,8 @@
  * and Aya tables share the columns read below. Cells are matched whole: a
  * row with a reworded status, modality or limit is dropped, never guessed.
  */
+import { z } from 'zod'
+
 import { tagDocsFacts } from './fact-sources.ts'
 import { assertParsed, cachedDocs, markdownTableRows } from './model-facts.ts'
 import { fetchText, sha256Text } from './types.ts'
@@ -60,19 +62,36 @@ export function parseCohereModelTable(
   return out
 }
 
+const COHERE_MODEL_TABLE = z.object({
+  rows: z.record(
+    z.string(),
+    z.object({
+      live: z.boolean(),
+      input: z.array(z.string()),
+      maxOutput: z.number(),
+    }),
+  ),
+  hash: z.string(),
+})
+
 /** The parsed overview page with its hash, cached like every docs page. */
 export function cohereModelDocs(kv?: KVNamespace) {
-  return cachedDocs(kv, COHERE_MODELS_DOC_URL, async () => {
-    const markdown = await fetchText(COHERE_MODELS_DOC_URL, {
-      signal: AbortSignal.timeout(30_000),
-    })
-    const parsed = parseCohereModelTable(markdown)
-    assertParsed(parsed, 'cohere models page')
-    return {
-      rows: Object.fromEntries(parsed),
-      hash: await sha256Text(markdown),
-    }
-  })
+  return cachedDocs(
+    kv,
+    COHERE_MODELS_DOC_URL,
+    async () => {
+      const markdown = await fetchText(COHERE_MODELS_DOC_URL, {
+        signal: AbortSignal.timeout(30_000),
+      })
+      const parsed = parseCohereModelTable(markdown)
+      assertParsed(parsed, 'cohere models page')
+      return {
+        rows: Object.fromEntries(parsed),
+        hash: await sha256Text(markdown),
+      }
+    },
+    COHERE_MODEL_TABLE,
+  )
 }
 
 type DocFacts = Pick<ModelInfo, 'maxOutput' | 'modalities' | 'factSources'>

@@ -4,6 +4,8 @@
  * remote MCP guide's "Supported models" points at it. A `Supported` or
  * `Yes` cell (the wording served on 2026-10-23) is the `mcp` tool type.
  */
+import { z } from 'zod'
+
 import { fetchByteplusDoc } from './byteplus-docs.ts'
 import {
   BYTEPLUS_MODEL_LIST_URL,
@@ -67,23 +69,33 @@ type HostedFacts = Pick<ModelInfo, 'serverTools' | 'factSources' | 'absent'>
  * fails to load, every row keeps its stored tools (`unavailable`), and the
  * failure is in `docsFailures`.
  */
+const MODEL_LIST_MCP = z.object({
+  mcp: z.record(z.string(), z.boolean()),
+  hash: z.string(),
+})
+
 export async function byteplusServerTools(
   run: DocsRun,
   kv?: KVNamespace,
 ): Promise<(rawId: string) => HostedFacts> {
   const doc = await tryDocs(run, BYTEPLUS_MODEL_LIST_URL, (cached) =>
-    cached(kv, BYTEPLUS_MODEL_LIST_URL, async () => {
-      const content = pricingContent(
-        await fetchByteplusDoc(BYTEPLUS_MODEL_LIST_URL),
-        'byteplus model list',
-      )
-      return {
-        mcp: Object.fromEntries(
-          parseByteplusMcpSupport(JSON.parse(content) as ByteplusDoc),
-        ),
-        hash: await sha256Text(content),
-      }
-    }),
+    cached(
+      kv,
+      BYTEPLUS_MODEL_LIST_URL,
+      async () => {
+        const content = pricingContent(
+          await fetchByteplusDoc(BYTEPLUS_MODEL_LIST_URL),
+          'byteplus model list',
+        )
+        return {
+          mcp: Object.fromEntries(
+            parseByteplusMcpSupport(JSON.parse(content) as ByteplusDoc),
+          ),
+          hash: await sha256Text(content),
+        }
+      },
+      MODEL_LIST_MCP,
+    ),
   )
   return (rawId) => {
     if (!doc) return unavailable('serverTools')

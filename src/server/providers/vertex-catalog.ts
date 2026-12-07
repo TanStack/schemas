@@ -7,6 +7,8 @@
  * names `thinking_level` or `thinking_budget`. Partner models and Chirp
  * are not this provider.
  */
+import { z } from 'zod'
+
 import type { Activity } from '#/db/schema.ts'
 
 import { tagDocsFacts } from './fact-sources.ts'
@@ -441,6 +443,26 @@ function cardUrl(path: string): string {
   return `${DOCS}${path}`
 }
 
+const VERTEX_CARD = z.object({
+  title: z.string(),
+  modelId: z.string().nullable(),
+  versions: z.array(
+    z.object({
+      rawId: z.string(),
+      releasedAt: z.number().nullable(),
+      deprecated: z.boolean(),
+    }),
+  ),
+  contextWindow: z.number().nullable(),
+  maxOutput: z.number().nullable(),
+  modalities: z
+    .object({ input: z.array(z.string()), output: z.array(z.string()) })
+    .nullable(),
+  capabilities: z.array(z.string()),
+  serverTools: z.array(z.string()),
+  thinkingSupported: z.boolean().nullable(),
+})
+
 async function loadCards(
   paths: Array<string>,
   kv?: KVNamespace,
@@ -448,13 +470,26 @@ async function loadCards(
   const cards = new Map<string, VertexCard>()
   // One at a time so the first 429 can cool the host before the next card.
   await mapConcurrent(paths, 1, async (path) => {
-    const card = await cachedGoogleDocs(kv, cardUrl(path), async () =>
-      parseCard(await fetchText(cardUrl(path))),
+    const card = await cachedGoogleDocs(
+      kv,
+      cardUrl(path),
+      async () => parseCard(await fetchText(cardUrl(path))),
+      VERTEX_CARD,
     )
     cards.set(path, card)
   })
   return cards
 }
+
+const LOCATION_MODELS = z.array(
+  z.object({ rawId: z.string(), cardPath: z.string().nullable() }),
+)
+
+const THINKING_PAGE = z.object({
+  effort: z.record(z.string(), z.array(z.string())),
+  budgetOff: z.array(z.string()),
+  budgetOn: z.array(z.string()),
+})
 
 /**
  * Served Google model ids, plus version ids published on those cards.
@@ -474,6 +509,7 @@ export async function vertexModelList(
       )
       return models
     },
+    LOCATION_MODELS,
   )
   const paths = [
     ...new Set(
@@ -481,20 +517,25 @@ export async function vertexModelList(
     ),
   ]
   const cards = await loadCards(paths, kv)
-  const thinking = await cachedGoogleDocs(kv, VERTEX_THINKING_URL, async () => {
-    const parsed = parseThinking(await fetchText(VERTEX_THINKING_URL))
-    if (
-      parsed.effort.size === 0 &&
-      parsed.budgetOff.size + parsed.budgetOn.size === 0
-    ) {
-      throw new Error('vertex thinking page: parsed 0 model rows')
-    }
-    return {
-      effort: Object.fromEntries(parsed.effort),
-      budgetOff: [...parsed.budgetOff],
-      budgetOn: [...parsed.budgetOn],
-    }
-  })
+  const thinking = await cachedGoogleDocs(
+    kv,
+    VERTEX_THINKING_URL,
+    async () => {
+      const parsed = parseThinking(await fetchText(VERTEX_THINKING_URL))
+      if (
+        parsed.effort.size === 0 &&
+        parsed.budgetOff.size + parsed.budgetOn.size === 0
+      ) {
+        throw new Error('vertex thinking page: parsed 0 model rows')
+      }
+      return {
+        effort: Object.fromEntries(parsed.effort),
+        budgetOff: [...parsed.budgetOff],
+        budgetOn: [...parsed.budgetOn],
+      }
+    },
+    THINKING_PAGE,
+  )
   const thinkingMaps: VertexThinking = {
     effort: new Map(Object.entries(thinking.effort)),
     budgetOff: new Set(thinking.budgetOff),

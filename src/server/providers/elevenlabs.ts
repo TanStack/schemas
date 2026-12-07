@@ -2,6 +2,8 @@
  * ElevenLabs — public OpenAPI spec at api.elevenlabs.io/openapi.json.
  * Models endpoint requires ELEVENLABS_API_KEY.
  */
+import { z } from 'zod'
+
 import type { Activity } from '#/db/schema.ts'
 import { ELEVENLABS_RELEASE_DATES, curatedReleasedAt } from './release-dates.ts'
 import { headerApiKeyConnect } from './connect.ts'
@@ -97,6 +99,19 @@ interface EnumModel {
   schemaEndpointId: string
   deprecated: boolean
 }
+
+const SPEC_MODELS = z.object({
+  enumModels: z.array(
+    z.object({
+      rawId: z.string(),
+      schemaEndpointId: z.string(),
+      deprecated: z.boolean(),
+    }),
+  ),
+  dialogue: z.array(
+    z.object({ rawId: z.string(), schemaEndpointId: z.string() }),
+  ),
+})
 
 function deref(spec: OpenApiDocument, node: unknown): Record<string, unknown> {
   const obj = (node ?? {}) as Record<string, unknown>
@@ -215,6 +230,7 @@ async function listModels(
         dialogue: elevenlabsDialogueRoutes(spec),
       }
     },
+    SPEC_MODELS,
   )
   const speechIds = new Set(body.map((m) => m.model_id))
   // A dialogue default the listing omits would bind to no row, silently.

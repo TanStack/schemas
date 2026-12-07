@@ -6,6 +6,8 @@
  * than merged. Size-band tables name no API id and are ignored. Fast rows
  * bind to `accounts/fireworks/routers/<slug>-fast`.
  */
+import { z } from 'zod'
+
 import { assertParsed, markdownTableRows } from './model-facts.ts'
 import type { cachedDocs } from './model-facts.ts'
 import { fetchText, sha256Text } from './types.ts'
@@ -64,19 +66,36 @@ export interface FireworksPricingDoc {
   extractedAt: string
 }
 
+export const FIREWORKS_RATES = z.object({
+  input: z.number(),
+  cacheRead: z.number(),
+  output: z.number(),
+})
+
+const PRICING_DOC = z.object({
+  rates: z.record(z.string(), FIREWORKS_RATES),
+  hash: z.string(),
+  extractedAt: z.string(),
+})
+
 /** Headline Standard cells. The adapter merges these with the serverless API. */
 export function loadFireworksPricingDoc(
   kv: KVNamespace | undefined,
   cached: typeof cachedDocs,
 ): Promise<FireworksPricingDoc> {
-  return cached(kv, FIREWORKS_PRICING_URL, async () => {
-    const markdown = await fetchText(FIREWORKS_PRICING_URL)
-    const parsed = parseFireworksPricing(markdown)
-    assertParsed(parsed, 'fireworks pricing page')
-    return {
-      rates: Object.fromEntries(parsed),
-      hash: await sha256Text(markdown),
-      extractedAt: new Date().toISOString(),
-    }
-  })
+  return cached(
+    kv,
+    FIREWORKS_PRICING_URL,
+    async () => {
+      const markdown = await fetchText(FIREWORKS_PRICING_URL)
+      const parsed = parseFireworksPricing(markdown)
+      assertParsed(parsed, 'fireworks pricing page')
+      return {
+        rates: Object.fromEntries(parsed),
+        hash: await sha256Text(markdown),
+        extractedAt: new Date().toISOString(),
+      }
+    },
+    PRICING_DOC,
+  )
 }

@@ -1,3 +1,5 @@
+import { z } from 'zod'
+
 import { bearerConnect } from '../connect.ts'
 import {
   catalogGatewayEndpoint,
@@ -928,27 +930,44 @@ function schemaHashInput(model: unknown): unknown {
   return model.schema.input ?? null
 }
 
+const CATALOG_FILE_URLS = z.array(z.string())
+
+const CATALOG_FILE = z.object({
+  text: z.string(),
+  hash: z.string(),
+  extractedAt: z.string(),
+})
+
 async function loadCatalog(env: ProviderSecrets, kv?: KVNamespace) {
-  const urls = await cachedDocs(kv, CATALOG_DIR_URL, async () =>
-    catalogFileUrls(
-      await fetchText(
-        CATALOG_DIR_URL,
-        githubRequestInit(CATALOG_DIR_URL, env, { headers: GITHUB_HEADERS }),
+  const urls = await cachedDocs(
+    kv,
+    CATALOG_DIR_URL,
+    async () =>
+      catalogFileUrls(
+        await fetchText(
+          CATALOG_DIR_URL,
+          githubRequestInit(CATALOG_DIR_URL, env, { headers: GITHUB_HEADERS }),
+        ),
       ),
-    ),
+    CATALOG_FILE_URLS,
   )
   const loaded = await mapConcurrent(urls, 8, async (url) => {
-    const doc = await cachedDocs(kv, url, async () => {
-      const text = await fetchText(
-        url,
-        githubRequestInit(url, env, { headers: GITHUB_HEADERS }),
-      )
-      return {
-        text,
-        hash: await sha256Text(text),
-        extractedAt: new Date().toISOString(),
-      }
-    })
+    const doc = await cachedDocs(
+      kv,
+      url,
+      async () => {
+        const text = await fetchText(
+          url,
+          githubRequestInit(url, env, { headers: GITHUB_HEADERS }),
+        )
+        return {
+          text,
+          hash: await sha256Text(text),
+          extractedAt: new Date().toISOString(),
+        }
+      },
+      CATALOG_FILE,
+    )
     let model: unknown
     try {
       model = JSON.parse(doc.text)
