@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import { sourceSilentLedger } from '../src/server/source-silent.ts'
 import {
@@ -7,8 +7,9 @@ import {
   parseLedger,
   readLedger,
   formatTable,
+  main,
 } from './gap-report.ts'
-import type { ModelRow } from './gap-report.ts'
+import type { GapReport, ModelRow } from './gap-report.ts'
 
 const complete: ModelRow = {
   provider: 'full',
@@ -198,7 +199,7 @@ describe('gap report scoring', () => {
     expect(speech.providers[0]?.score).toBeNull()
     expect(formatTable(speech)).toContain('n/a')
     expect(formatTable(speech)).toMatch(
-      /unscored.*originLinks.*media\.outputModalities/,
+      /unscored.*originLinks.*unresolvedUpstreams.*media\.outputModalities/,
     )
     expect(failing(speech, 1, ['speech', 'absent'])).toEqual(['absent'])
   })
@@ -516,5 +517,54 @@ describe('model-scoped source silence', () => {
         '- host/id: requestMap.replayReasoningContent — unsupported spelling',
       ),
     ).toThrow('unknown fact')
+  })
+})
+
+describe('unresolved stated upstreams', () => {
+  it('copies the /v1/status tally into the report', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url =
+        typeof input === 'string'
+          ? input
+          : input instanceof URL
+            ? input.href
+            : input.url
+      const body = url.includes('/v1/status')
+        ? {
+            providers: [
+              {
+                id: 'gap-755',
+                completeness: { unresolvedStatedUpstreams: 4 },
+              },
+              { id: 'quiet-755', completeness: {} },
+            ],
+          }
+        : {
+            models: [
+              { provider: 'gap-755', activity: 'embeddings' },
+              { provider: 'quiet-755', activity: 'embeddings' },
+              { provider: 'absent-755', activity: 'embeddings' },
+            ],
+          }
+      return new Response(JSON.stringify(body), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      })
+    })
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {})
+    try {
+      expect(await main(['--base', 'http://gap-755.test'])).toBe(0)
+      const printed = JSON.parse(String(log.mock.calls[0]?.[0])) as GapReport
+      const count = (id: string) =>
+        printed.providers.find((p) => p.provider === id)
+          ?.unresolvedStatedUpstreams
+      expect(count('gap-755')).toBe(4)
+      // A status entry with no tally, and a provider the status omits.
+      expect(count('quiet-755')).toBe(0)
+      expect(count('absent-755')).toBe(0)
+      expect(formatTable(printed)).toContain('unresolvedUpstreams')
+    } finally {
+      vi.restoreAllMocks()
+    }
   })
 })

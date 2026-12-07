@@ -108,8 +108,9 @@ and other facts stay its own provider's.
   such as `anthropic/claude-opus-4.5`, Bedrock's `anthropic.` model ids,
   Azure's OpenAI model ids). Within the named provider an exact id wins,
   then a documented alias, then the same with dots read as hyphens
-  (`claude-opus-4.5` → `claude-opus-4-5`). More than one match, or none,
-  is no link. A variant the listing states (OpenRouter's `:batch` or
+  (`claude-opus-4.5` → `claude-opus-4-5`). Comparison is case-insensitive
+  (`Kimi-K3` matches `kimi-k3`). More than one match at the winning tier,
+  or none, is no link. A variant the listing states (OpenRouter's `:batch` or
   `:free`, whose `canonical_slug` equals the base id's) links to the base
   model's row, with `variant` in the evidence; an unstated variant stays
   unlinked.
@@ -127,7 +128,7 @@ and other facts stay its own provider's.
 - `sameAsRoot` is the row the chain of links ends at (LLM Gateway → Azure →
   Anthropic serves Anthropic's row); it equals `sameAs` on a one-hop link.
 - `factSources.sameAs` records the source: the stated evidence, with
-  `normalized: true` for a dots-as-hyphens match, or
+  `normalized: true` for a case-only or dots-as-hyphens match, or
   `{ derivation: 'name-inferred', key, candidates }`. Detail responses
   include it; model lists include it by default (`?provenance=0`
   explicitly omits it).

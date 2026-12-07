@@ -112,7 +112,7 @@ export type ServiceStatus = {
       priced: number
     }
     /**
-     * The gap-report score over the live models of the provider (src/lib/completeness.ts). Each activity has its own fact set. chat: contextWindow, maxOutput, modalities, priced, cacheRead, capabilities, reasoning, efforts, requestMap, endpoint, replayReasoningContent. image, video and audio: priced (any stored rate card that is not a models.dev price), endpoint, modalities (input) and outputModalities. A row with a null activity is in unclassified and counts as one missing fact (activity). Rows of an activity with no fact set (embeddings, moderation, decision, world, search) are listed with score null and do not change the score. Origin links are not scored: originLinks counts them. Summed per model, each fact counted only where it applies. requestMap applies on chat/completions, completions, and responses routes. replayReasoningContent applies on chat/completions routes whose rows reason. A stated cached-input absence (factSources.cacheRead path not-offered) fills cacheRead. Provider-wide and exact-model source-silent exceptions are excluded. Computed at the models poll (completenessComputedAt), not per request.
+     * The gap-report score over the live models of the provider (src/lib/completeness.ts). Each activity has its own fact set. chat: contextWindow, maxOutput, modalities, priced, cacheRead, capabilities, reasoning, efforts, requestMap, endpoint, replayReasoningContent. image, video and audio: priced (any stored rate card that is not a models.dev price), endpoint, modalities (input) and outputModalities. A row with a null activity is in unclassified and counts as one missing fact (activity). Rows of an activity with no fact set (embeddings, moderation, decision, world, search) are listed with score null and do not change the score. Origin links are not scored: originLinks counts them. unresolvedStatedUpstreams counts live models that state an upstream whose namespace names a catalogued provider and whose link is null. Summed per model, each fact counted only where it applies. requestMap applies on chat/completions, completions, and responses routes. replayReasoningContent applies on chat/completions routes whose rows reason. A stated cached-input absence (factSources.cacheRead path not-offered) fills cacheRead. Provider-wide and exact-model source-silent exceptions are excluded. Computed at the models poll (completenessComputedAt), not per request.
      */
     completeness?: {
       /**
@@ -153,6 +153,10 @@ export type ServiceStatus = {
        * Live models whose sameAs is served: links to the origin row at another provider. A count, not part of score: whether an unlinked model could be linked depends on what the link rules read and the catalog does not serve (stated upstreams that match nothing, the namespace table, the maker declaration). 0 when no score is served.
        */
       originLinks: number
+      /**
+       * Live models that state an upstream whose namespace names a catalogued provider (a provider id, or a name exactly one provider claims) and whose link is null. A namespace nobody claims is not counted. A count, not part of score. Written with the score: 0 on a record from before this field, and the last tally stays when the fact score is withheld because the live models changed. The gap report copies this number.
+       */
+      unresolvedStatedUpstreams: number
     }
     /**
      * Model tallies count live models only: what GET /v1/models lists by default. Deprecated models are in deprecated and nowhere else.
@@ -711,7 +715,7 @@ export type FactSource = {
    */
   verifiedAt?: string
   /**
-   * sameAs only: the id matched after dots were read as hyphens.
+   * sameAs only: the id matched after case-folding or after dots were read as hyphens.
    */
   normalized?: true
   /**
@@ -811,7 +815,7 @@ export type Model = {
   provider: string
   rawId: string
   /**
-   * The catalog row at another provider that this row is the same model as. It does not change this row's facts. A stated link: the provider's own listing or docs name the upstream; factSources.sameAs records the source, with normalized: true when the id matched only after reading dots as hyphens, and variant when the listing states the id is a variant (OpenRouter's :batch) of the linked one. A row whose provider states no upstream and is not declared a maker can be linked by name: its id, lowercased, with a provider or namespace prefix dropped, Bedrock's version dropped and dots read as hyphens, matched candidate rows (a stated link's chain, or a declared maker's own row) that all lead to one root, and that root is a declared maker's own row; factSources.sameAs then has derivation name-inferred, key and candidates. A stated link always wins, and a stated upstream that matches nothing is never linked by name. null when nothing links.
+   * The catalog row at another provider that this row is the same model as. It does not change this row's facts. A stated link: the provider's own listing or docs name the upstream; factSources.sameAs records the source, with normalized: true when the id matched only after case-folding or reading dots as hyphens, and variant when the listing states the id is a variant (OpenRouter's :batch) of the linked one. A row whose provider states no upstream and is not declared a maker can be linked by name: its id, lowercased, with a provider or namespace prefix dropped, Bedrock's version dropped and dots read as hyphens, matched candidate rows (a stated link's chain, or a declared maker's own row) that all lead to one root, and that root is a declared maker's own row; factSources.sameAs then has derivation name-inferred, key and candidates. A stated link always wins, and a stated upstream that matches nothing is never linked by name. null when nothing links.
    */
   sameAs: {
     provider: string
@@ -955,7 +959,7 @@ export type ExportModel = {
   provider: string
   rawId: string
   /**
-   * The catalog row at another provider that this row is the same model as. It does not change this row's facts. A stated link: the provider's own listing or docs name the upstream; factSources.sameAs records the source, with normalized: true when the id matched only after reading dots as hyphens, and variant when the listing states the id is a variant (OpenRouter's :batch) of the linked one. A row whose provider states no upstream and is not declared a maker can be linked by name: its id, lowercased, with a provider or namespace prefix dropped, Bedrock's version dropped and dots read as hyphens, matched candidate rows (a stated link's chain, or a declared maker's own row) that all lead to one root, and that root is a declared maker's own row; factSources.sameAs then has derivation name-inferred, key and candidates. A stated link always wins, and a stated upstream that matches nothing is never linked by name. null when nothing links.
+   * The catalog row at another provider that this row is the same model as. It does not change this row's facts. A stated link: the provider's own listing or docs name the upstream; factSources.sameAs records the source, with normalized: true when the id matched only after case-folding or reading dots as hyphens, and variant when the listing states the id is a variant (OpenRouter's :batch) of the linked one. A row whose provider states no upstream and is not declared a maker can be linked by name: its id, lowercased, with a provider or namespace prefix dropped, Bedrock's version dropped and dots read as hyphens, matched candidate rows (a stated link's chain, or a declared maker's own row) that all lead to one root, and that root is a declared maker's own row; factSources.sameAs then has derivation name-inferred, key and candidates. A stated link always wins, and a stated upstream that matches nothing is never linked by name. null when nothing links.
    */
   sameAs: {
     provider: string
