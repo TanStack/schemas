@@ -1797,7 +1797,8 @@ export async function mistralModelPricing(
     if (stillMissing.length > 0) {
       const slugs = await cached(
         kv,
-        MISTRAL_MODELS_INDEX,
+        // `#index-v2`: the stored v1 parse holds legal-site slugs (#820).
+        `${MISTRAL_MODELS_INDEX}#index-v2`,
         async () => {
           const html = await fetchText(MISTRAL_MODELS_INDEX)
           const parsed = parseMistralModelIndex(html)
