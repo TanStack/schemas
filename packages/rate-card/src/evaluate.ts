@@ -492,7 +492,8 @@ function evaluate(
         defaulted,
       )
       const value = evalExpr(estimate.value, { ...vars, ...own }, card.tables)
-      if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) {
+      // Zero is a real count (no input images); a price of zero still refuses.
+      if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) {
         throw new RateCardError(
           'bad-result',
           `estimate evaluated to ${JSON.stringify(value)}`,
