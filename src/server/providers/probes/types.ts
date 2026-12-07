@@ -10,6 +10,14 @@ export type ProbedFact =
   | 'contextWindow'
   | 'replayReasoningContent'
   | 'reasoning.mandatory'
+  | 'reasoning.efforts'
+
+/** A level list is compared in the order the provider gave it. */
+export type ProbeValue = number | boolean | Array<string>
+
+export function sameProbeValue(a: unknown, b: unknown): boolean {
+  return JSON.stringify(a) === JSON.stringify(b)
+}
 
 /**
  * A probed fact the catalog may serve: two decided observations from
@@ -21,7 +29,7 @@ export interface ServedProbeFact {
   /** Catalog raw id. Never applies to another id in the family. */
   model: string
   fact: ProbedFact
-  value: number | boolean
+  value: ProbeValue
   /** Endpoint id the row must bind for the fact to apply. */
   route: string
   /** `YYYY-MM-DD` of the newer agreeing observation. */

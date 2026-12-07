@@ -245,7 +245,14 @@ function embeddingDataTypes(cell: string): boolean {
 }
 
 /**
+ * The Decisions API model's whole Output cell (#854): scores, 0 output
+ * tokens, so no output medium. Any other wording is still unread.
+ */
+const DECISION_OUTPUT = /^\s*Calibrated probabilities\s*(\([^)]*\))?\s*$/i
+
+/**
  * A model page's `| Supported data types | **Inputs** … **Output** … |` row.
+ * `output: []` is the decision model: the page states scores, not a medium.
  * Null when the row is missing or either side names something that is not a
  * medium ("Text embeddings", "Video with audio"): a partial list would read
  * as the whole answer.
@@ -257,7 +264,8 @@ export function parsePageModalities(
     /^\| Supported data types \|\s*\*\*Inputs?\*\*(.*?)\*\*Outputs?\*\*(.*?)\|\s*$/m,
   )
   const input = mediaList(row?.[1] ?? '')
-  const output = mediaList(row?.[2] ?? '')
+  const stated = row?.[2] ?? ''
+  const output = DECISION_OUTPUT.test(stated) ? [] : mediaList(stated)
   return input && output ? { input, output } : null
 }
 
@@ -1142,7 +1150,11 @@ export async function geminiModelFeatures(
       path,
     })
     if (bound.modalities) {
-      factSources.modalities = source('Supported data types')
+      factSources.modalities = source(
+        bound.modalities.output.length === 0
+          ? 'Supported data types; Output is calibrated probabilities, no medium'
+          : 'Supported data types',
+      )
     }
     // Silent only on a Capabilities row that marks no tool Supported. A page
     // with no Capabilities row states tools only through its linked guide's

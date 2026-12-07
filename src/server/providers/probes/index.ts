@@ -129,6 +129,15 @@ export function withProbedFacts(
         ...sources.requestMapFields,
         replayReasoningContent: probedSource(record),
       }
+    } else if (fact === 'reasoning.efforts') {
+      // The level list the refusal gave, only where the row has none.
+      const reasoning = next.reasoning
+      if (!Array.isArray(value) || reasoning?.mode !== 'effort') continue
+      if (reasoning.efforts?.length) continue
+      const filled = { ...reasoning, efforts: value }
+      if (reasoningViolation(filled)) continue
+      next.reasoning = filled
+      sources.efforts = probedSource(record)
     } else {
       // A refused `reasoning_effort: none` speaks only to an effort row.
       const reasoning = next.reasoning

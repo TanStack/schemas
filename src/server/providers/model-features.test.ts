@@ -441,6 +441,33 @@ describe('gemini features (issue #77)', () => {
       expect(docsFailures.first[0]?.error).not.toContain('ZZZZZ')
     })
 
+    it('reads the decision page as input media and no output medium (#854)', async () => {
+      // https://aistudio.google.com/docs/models/gemini-decision-1.md, 2026-12-08.
+      const decision = readFileSync(
+        new URL('./fixtures/gemini-decision-1.md.txt', import.meta.url),
+        'utf8',
+      )
+      const { features, docsFailures } = await withPages(
+        {
+          'gemini-decision-1': decision,
+          // Any other wording of a scoring output is still unread and loud.
+          'gemini-2.5-flash': page('**Inputs** Text **Output** Probabilities'),
+        },
+        () => geminiModelFeatures(['gemini-decision-1', 'gemini-2.5-flash']),
+      )
+      const row = features('gemini-decision-1', false)
+      expect(row.modalities).toEqual({
+        input: ['text', 'image', 'audio', 'video', 'file'],
+        output: [],
+      })
+      expect(row.absent).toBeUndefined()
+      expect(row.serverTools).toBeNull()
+      expect(docsFailures).toMatchObject({
+        failed: 1,
+        first: [{ source: `${INDEX}/gemini-2.5-flash.md` }],
+      })
+    })
+
     it('keeps stored facts, and records the failure, when a page fails to load', async () => {
       const { features, docsFailures } = await withPages(
         {

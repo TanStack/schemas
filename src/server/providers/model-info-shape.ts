@@ -63,6 +63,7 @@ export const MODEL_FACT_SOURCES = z.object({
   openWeights: FACT_SOURCE.optional(),
   reasoning: FACT_SOURCE.optional(),
   reasoningMandatory: FACT_SOURCE.optional(),
+  efforts: FACT_SOURCE.optional(),
   requestMap: FACT_SOURCE.optional(),
   requiredRequestHeaders: FACT_SOURCE.optional(),
   trainsOnRequestData: FACT_SOURCE.optional(),
