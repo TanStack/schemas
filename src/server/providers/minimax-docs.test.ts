@@ -25,7 +25,10 @@ import {
   parseMinimaxReasoning,
 } from './minimax-docs.ts'
 
-const IDS = [
+const IDS = ['MiniMax-M4', 'MiniMax-M3.1-Flash', 'MiniMax-M3']
+
+/** Ids the October 2026 page listed. Catch-all output-cap sentences name these. */
+const PREVIOUS_IDS = [
   'MiniMax-M3.1-Flash-Preview',
   'MiniMax-M3',
   'MiniMax-M2.7',
@@ -41,45 +44,52 @@ describe('minimax docs', () => {
   it('reads every context window from the Supported Models table', () => {
     const windows = parseMinimaxContextWindows(MINIMAX_SDK_PAGE)
     expect([...windows.keys()]).toEqual(IDS)
-    expect(windows.get('MiniMax-M3.1-Flash-Preview')).toBe(1_000_000)
-    expect(windows.get('MiniMax-M2')).toBe(204_800)
+    expect(windows.get('MiniMax-M4')).toBe(1_000_000)
+    expect(windows.get('MiniMax-M3')).toBe(1_000_000)
   })
 
-  it('gives image and video input only to the models the table names', () => {
+  it('gives text, image, and video to every model the page lists', () => {
     const inputs = parseMinimaxInputModalities(MINIMAX_SDK_PAGE, IDS)
-    expect(inputs.get('MiniMax-M3.1-Flash-Preview')).toEqual([
-      'text',
-      'image',
-      'video',
-    ])
-    expect(inputs.get('MiniMax-M3')).toEqual(['text', 'image', 'video'])
-    expect(inputs.get('MiniMax-M2.7-highspeed')).toEqual(['text'])
+    for (const id of IDS) {
+      expect(inputs.get(id)).toEqual(['text', 'image', 'video'])
+    }
     expect(inputs.size).toBe(IDS.length)
   })
 
-  it('reads thinking from the control table and efforts for M3.1 only', () => {
+  it('still reads Fully supported as every model', () => {
+    const page = MINIMAX_SDK_PAGE.replaceAll(
+      '| Supported |',
+      '| Fully supported |',
+    )
+    expect(page).not.toBe(MINIMAX_SDK_PAGE)
+    expect(parseMinimaxInputModalities(page, IDS)).toEqual(
+      parseMinimaxInputModalities(MINIMAX_SDK_PAGE, IDS),
+    )
+  })
+
+  it('reads thinking for the combined M4 row and leaves M3 without efforts', () => {
     const reasoning = parseMinimaxReasoning(MINIMAX_SDK_PAGE, IDS)
-    expect(reasoning.get('MiniMax-M3.1-Flash-Preview')).toEqual({
+    expect(reasoning.get('MiniMax-M4')).toEqual({
       mode: 'adaptive',
       mandatory: true,
       efforts: ['low', 'medium', 'high', 'xhigh', 'max'],
     })
+    expect(reasoning.get('MiniMax-M3.1-Flash')).toEqual(
+      reasoning.get('MiniMax-M4'),
+    )
     expect(reasoning.get('MiniMax-M3')).toEqual({
       mode: 'adaptive',
       mandatory: false,
     })
-    for (const id of IDS.slice(2)) {
-      expect(reasoning.get(id)).toEqual({ mode: 'adaptive', mandatory: true })
-    }
   })
 
-  it('reads the legacy rows the page indents inside an accordion', () => {
-    // The live page (Oct 2026) moved the M2.x rows into an indented
-    // `<Accordion title="Legacy Models">` under the M3 table. The other
-    // tables take their ids from this one, as `minimaxModelFacts` does.
+  it('reads rows the page indents inside an accordion', () => {
+    // An earlier page indented the legacy model rows inside an accordion.
+    // `markdownTableRows` only reads lines that start with `|`, so the
+    // parsers dedent first, as `minimaxModelFacts` does.
     const lines = MINIMAX_SDK_PAGE.split('\n')
-    const first = lines.findIndex((line) => line.startsWith('| MiniMax-M2.7 '))
-    const last = lines.findIndex((line) => line.startsWith('| MiniMax-M2 '))
+    const first = lines.findIndex((line) => line.startsWith('| MiniMax-M4 '))
+    const last = lines.findIndex((line) => line.startsWith('| MiniMax-M3 '))
     expect(first).toBeGreaterThan(0)
     expect(last).toBeGreaterThan(first)
     const page = [
@@ -95,21 +105,24 @@ describe('minimax docs', () => {
     const windows = parseMinimaxContextWindows(page)
     const ids = [...windows.keys()]
     expect(ids).toEqual(IDS)
-    expect(windows.get('MiniMax-M2')).toBe(204_800)
-    expect(parseMinimaxInputModalities(page, ids).get('MiniMax-M2')).toEqual([
+    expect(windows.get('MiniMax-M4')).toBe(1_000_000)
+    expect(parseMinimaxInputModalities(page, ids).get('MiniMax-M4')).toEqual([
       'text',
+      'image',
+      'video',
     ])
-    expect(parseMinimaxReasoning(page, ids).get('MiniMax-M2')).toEqual({
+    expect(parseMinimaxReasoning(page, ids).get('MiniMax-M4')).toEqual({
       mode: 'adaptive',
       mandatory: true,
+      efforts: ['low', 'medium', 'high', 'xhigh', 'max'],
     })
   })
 
-  it('reads the output cap for the named models and for the rest', () => {
+  it('reads the output cap from each bullet', () => {
     const caps = parseMinimaxMaxOutput(MINIMAX_MAX_COMPLETION_TOKENS, IDS)
-    expect(caps.get('MiniMax-M3.1-Flash-Preview')).toBe(524_288)
+    expect(caps.get('MiniMax-M4')).toBe(262_144)
+    expect(caps.get('MiniMax-M3.1-Flash')).toBe(524_288)
     expect(caps.get('MiniMax-M3')).toBe(524_288)
-    expect(caps.get('MiniMax-M2.7')).toBe(204_800)
     expect(caps.size).toBe(IDS.length)
   })
 
@@ -120,10 +133,10 @@ describe('minimax docs', () => {
   })
 
   it('stores no output cap when the clause naming a model is reworded', () => {
-    // Only the M3 clause changes; `other models` still parses and must not
-    // be handed to the models the sentence names.
+    // Only the shared M3 bullet changes. M4 still parses, and that cap
+    // must not be handed to the models the unread bullet names.
     const reworded = MINIMAX_MAX_COMPLETION_TOKENS.replace(
-      'the maximum is 524288',
+      'maximum 524288',
       'the upper bound is 524288',
     )
     expect(reworded).not.toBe(MINIMAX_MAX_COMPLETION_TOKENS)
@@ -133,17 +146,19 @@ describe('minimax docs', () => {
   it('never gives a named model the other-models cap, whatever the clause order', () => {
     const swapped =
       'For other models the recommended value is 65536 (64K) and the maximum is 204800 (200K); for MiniMax-M3.1-Flash-Preview and MiniMax-M3 the recommended value is 131072 (128K) and the maximum is 524288 (512K).'
-    const caps = parseMinimaxMaxOutput(swapped, IDS)
+    const caps = parseMinimaxMaxOutput(swapped, PREVIOUS_IDS)
     expect(caps.get('MiniMax-M3')).toBe(524_288)
     expect(caps.get('MiniMax-M3.1-Flash-Preview')).toBe(524_288)
     expect(caps.get('MiniMax-M2')).toBe(204_800)
 
     const othersOnly =
       'For other models the maximum is 204800 (200K); MiniMax-M3 has a higher limit.'
-    expect(parseMinimaxMaxOutput(othersOnly, IDS).size).toBe(0)
+    expect(parseMinimaxMaxOutput(othersOnly, PREVIOUS_IDS).size).toBe(0)
     expect(
-      parseMinimaxMaxOutput('For other models the maximum is 204800.', IDS)
-        .size,
+      parseMinimaxMaxOutput(
+        'For other models the maximum is 204800.',
+        PREVIOUS_IDS,
+      ).size,
     ).toBe(0)
   })
 
@@ -593,8 +608,8 @@ describe('minimax-cn docs', () => {
   it('reads every context window from the 支持的模型 table', () => {
     const windows = parseMinimaxContextWindows(MINIMAX_CN_SDK_PAGE, MINIMAX_CN)
     expect([...windows.keys()]).toEqual(IDS)
-    expect(windows.get('MiniMax-M3.1-Flash-Preview')).toBe(1_000_000)
-    expect(windows.get('MiniMax-M2')).toBe(204_800)
+    expect(windows.get('MiniMax-M4')).toBe(1_000_000)
+    expect(windows.get('MiniMax-M3')).toBe(1_000_000)
     // The English wording reads nothing off the Chinese page, and back.
     expect(parseMinimaxContextWindows(MINIMAX_CN_SDK_PAGE).size).toBe(0)
     expect(parseMinimaxContextWindows(MINIMAX_SDK_PAGE, MINIMAX_CN).size).toBe(
@@ -602,27 +617,26 @@ describe('minimax-cn docs', () => {
     )
   })
 
-  it('gives image and video input only to the models the table names', () => {
+  it('gives text, image, and video to every model the page lists', () => {
     const inputs = parseMinimaxInputModalities(
       MINIMAX_CN_SDK_PAGE,
       IDS,
       MINIMAX_CN,
     )
-    expect(inputs.get('MiniMax-M3.1-Flash-Preview')).toEqual([
-      'text',
-      'image',
-      'video',
-    ])
-    expect(inputs.get('MiniMax-M3')).toEqual(['text', 'image', 'video'])
-    for (const id of IDS.slice(2)) expect(inputs.get(id)).toEqual(['text'])
+    for (const id of IDS) {
+      expect(inputs.get(id)).toEqual(['text', 'image', 'video'])
+    }
+    const fully = MINIMAX_CN_SDK_PAGE.replaceAll('| 支持 |', '| 完全支持 |')
+    expect(fully).not.toBe(MINIMAX_CN_SDK_PAGE)
+    expect(parseMinimaxInputModalities(fully, IDS, MINIMAX_CN)).toEqual(inputs)
   })
 
   it('stores no modalities when a support status is reworded', () => {
     // `M3 不支持` names M3 as the one model without video: it must not
     // read as the one model with it, nor leave every model text-only.
-    for (const status of ['M3 不支持', '部分支持', 'M3.1-Flash-Preview / M3']) {
+    for (const status of ['M3 不支持', '部分支持', 'M3.1-Flash / M3']) {
       const reworded = MINIMAX_CN_SDK_PAGE.replace(
-        '| `type="video"` | 仅 M3.1-Flash-Preview / M3 |',
+        '| `type="video"` | 支持 |',
         `| \`type="video"\` | ${status} |`,
       )
       expect(reworded).not.toBe(MINIMAX_CN_SDK_PAGE)
@@ -632,45 +646,46 @@ describe('minimax-cn docs', () => {
     }
   })
 
-  it('reads thinking from the control table and efforts for M3.1 only', () => {
+  it('reads thinking for the combined M4 row and leaves M3 without efforts', () => {
     const reasoning = parseMinimaxReasoning(
       MINIMAX_CN_SDK_PAGE,
       IDS,
       MINIMAX_CN,
     )
-    expect(reasoning.get('MiniMax-M3.1-Flash-Preview')).toEqual({
+    expect(reasoning.get('MiniMax-M4')).toEqual({
       mode: 'adaptive',
       mandatory: true,
       efforts: ['low', 'medium', 'high', 'xhigh', 'max'],
     })
+    expect(reasoning.get('MiniMax-M3.1-Flash')).toEqual(
+      reasoning.get('MiniMax-M4'),
+    )
     expect(reasoning.get('MiniMax-M3')).toEqual({
       mode: 'adaptive',
       mandatory: false,
     })
-    for (const id of IDS.slice(2)) {
-      expect(reasoning.get(id)).toEqual({ mode: 'adaptive', mandatory: true })
-    }
   })
 
   it('stores no reasoning for a row whose disabled cell is reworded', () => {
     const reworded = MINIMAX_CN_SDK_PAGE.replace(
       '保持 thinking 关闭',
       '可能保持 thinking 关闭',
-    ).replace('thinking 仍保持开启', 'thinking 行为不变')
+    ).replace('thinking 无法关闭', 'thinking 行为不变')
     const reasoning = parseMinimaxReasoning(reworded, IDS, MINIMAX_CN)
-    expect([...reasoning.keys()]).toEqual(['MiniMax-M3.1-Flash-Preview'])
+    expect([...reasoning.keys()]).toEqual([])
   })
 
-  it('reads the output cap for the named models and for the rest', () => {
+  it('reads the output cap from each bullet', () => {
     const caps = parseMinimaxMaxOutput(
       MINIMAX_CN_MAX_COMPLETION_TOKENS,
       IDS,
       MINIMAX_CN,
     )
-    // 131072 and 65536 are the recommended values, not the caps.
-    expect(caps.get('MiniMax-M3.1-Flash-Preview')).toBe(524_288)
+    // 131072 is the recommended value, not the cap.
+    expect(caps.get('MiniMax-M4')).toBe(262_144)
+    expect(caps.get('MiniMax-M3.1-Flash')).toBe(524_288)
     expect(caps.get('MiniMax-M3')).toBe(524_288)
-    for (const id of IDS.slice(2)) expect(caps.get(id)).toBe(204_800)
+    expect(caps.size).toBe(IDS.length)
   })
 
   it('stores no output cap when the clause naming a model is reworded', () => {
@@ -696,11 +711,19 @@ describe('minimax docs rewordings that must not store a value', () => {
     'MiniMax-M3.1-Flash-Preview 和 MiniMax-M3 推荐值为 131072（128K），上限为 524288（512K）'
   const CN_REST = '其他模型推荐值为 65536（64K），上限为 204800（200K）'
 
-  it('keeps the fixtures in step with the clauses these tests rebuild', () => {
-    expect(MINIMAX_MAX_COMPLETION_TOKENS.toLowerCase()).toContain(
-      `${EN_M3}; ${EN_REST}.`.toLowerCase(),
+  it('keeps the fixtures on the live output-cap bullets', () => {
+    expect(MINIMAX_MAX_COMPLETION_TOKENS).toContain(
+      '- `MiniMax-M4`: recommended value 131072 (128K), maximum 262144 (256K).',
     )
-    expect(MINIMAX_CN_MAX_COMPLETION_TOKENS).toContain(`${CN_M3}；${CN_REST}。`)
+    expect(MINIMAX_MAX_COMPLETION_TOKENS).toContain(
+      '- `MiniMax-M3.1-Flash`, `MiniMax-M3`: recommended value 131072 (128K), maximum 524288 (512K).',
+    )
+    expect(MINIMAX_CN_MAX_COMPLETION_TOKENS).toContain(
+      '- `MiniMax-M4`：推荐值为 131072（128K），上限为 262144（256K）。',
+    )
+    expect(MINIMAX_CN_MAX_COMPLETION_TOKENS).toContain(
+      '- `MiniMax-M3.1-Flash`、`MiniMax-M3`：推荐值为 131072（128K），上限为 524288（512K）。',
+    )
   })
 
   it('refuses a catch-all clause run together with the clause naming ids', () => {
@@ -794,7 +817,7 @@ describe('minimax docs rewordings that must not store a value', () => {
   it('refuses an input status that names models but is not an only-list', () => {
     const en = (status: string) => {
       const page = MINIMAX_SDK_PAGE.replace(
-        '| `type="image"` | M3.1-Flash-Preview / M3 only |',
+        '| `type="image"` | Supported |',
         `| \`type="image"\` | ${status} |`,
       )
       expect(page).not.toBe(MINIMAX_SDK_PAGE)
@@ -804,21 +827,19 @@ describe('minimax docs rewordings that must not store a value', () => {
       'Not supported on M2.x',
       'M2.7 not supported',
       'All models except M2.7',
-      'M3.1-Flash-Preview / M3',
+      'M3.1-Flash / M3',
       'M2.x only',
       'M9 only',
       'Partial support',
     ]) {
       expect(en(status).size).toBe(0)
     }
-    expect(en('M3 only').get('MiniMax-M3.1-Flash-Preview')).toEqual([
-      'text',
-      'video',
-    ])
+    expect(en('M3 only').get('MiniMax-M4')).toEqual(['text', 'video'])
+    expect(en('M3 only').get('MiniMax-M3')).toEqual(['text', 'image', 'video'])
 
     const cn = (status: string) => {
       const page = MINIMAX_CN_SDK_PAGE.replace(
-        '| `type="image"` | 仅 M3.1-Flash-Preview / M3 |',
+        '| `type="image"` | 支持 |',
         `| \`type="image"\` | ${status} |`,
       )
       expect(page).not.toBe(MINIMAX_CN_SDK_PAGE)
@@ -829,38 +850,67 @@ describe('minimax docs rewordings that must not store a value', () => {
       '仅 M2.7 不支持',
       '仅 M2.x',
       '仅 M9',
-      '只支持 M3.1-Flash-Preview / M3',
-      'M3.1-Flash-Preview / M3 专属',
+      '只支持 M3.1-Flash / M3',
+      'M3.1-Flash / M3 专属',
     ]) {
       expect(cn(status).size).toBe(0)
     }
-    expect(cn('仅 M3').get('MiniMax-M3.1-Flash-Preview')).toEqual([
-      'text',
-      'video',
-    ])
+    expect(cn('仅 M3').get('MiniMax-M4')).toEqual(['text', 'video'])
+    expect(cn('仅 M3').get('MiniMax-M3')).toEqual(['text', 'image', 'video'])
   })
 
   it('stores no reasoning for a disabled cell that only mentions the phrase', () => {
     const en = MINIMAX_SDK_PAGE.replace(
       '| Thinking stays off |',
       '| Can be turned off (unlike M2.x, where thinking cannot be disabled) |',
-    ).replace(
-      '| Accepted but ignored; thinking remains on |',
-      '| Thinking can be switched off |',
     )
     expect([...parseMinimaxReasoning(en, IDS).keys()]).toEqual([
-      'MiniMax-M3.1-Flash-Preview',
+      'MiniMax-M4',
+      'MiniMax-M3.1-Flash',
     ])
     const cn = MINIMAX_CN_SDK_PAGE.replace(
       '| 保持 thinking 关闭 |',
       '| 可关闭（不同于 M2.x 的 thinking 无法关闭） |',
-    ).replace(
-      '| 被接收但不生效，thinking 仍保持开启 |',
-      '| 可以关闭 thinking |',
     )
     expect([...parseMinimaxReasoning(cn, IDS, MINIMAX_CN).keys()]).toEqual([
-      'MiniMax-M3.1-Flash-Preview',
+      'MiniMax-M4',
+      'MiniMax-M3.1-Flash',
     ])
+  })
+
+  it('skips a thinking row that names a model the page does not list', () => {
+    const en = MINIMAX_SDK_PAGE.replace(
+      '| `MiniMax-M4`, `MiniMax-M3.1-Flash` | Thinking on |',
+      '| `MiniMax-M4`, `MiniMax-M9` | Thinking on |',
+    )
+    expect(en).not.toBe(MINIMAX_SDK_PAGE)
+    expect([...parseMinimaxReasoning(en, IDS).keys()]).toEqual(['MiniMax-M3'])
+    const cn = MINIMAX_CN_SDK_PAGE.replace(
+      '| `MiniMax-M4`、`MiniMax-M3.1-Flash` | 开启 thinking |',
+      '| `MiniMax-M4`、`MiniMax-M9` | 开启 thinking |',
+    )
+    expect([...parseMinimaxReasoning(cn, IDS, MINIMAX_CN).keys()]).toEqual([
+      'MiniMax-M3',
+    ])
+  })
+
+  it('still reads an M2.x family row and its effort list', () => {
+    const page = [
+      '| Model | `thinking` omitted | `{"type": "adaptive"}` | `{"type": "disabled"}` |',
+      '| M2.x | Thinking on | Thinking on | Accepted but ignored; thinking remains on |',
+      '| `output_config.effort` | Fully supported | Accepts `low` and `max` for `MiniMax-M2`. |',
+    ].join('\n')
+    const ids = ['MiniMax-M2', 'MiniMax-M2.7']
+    const reasoning = parseMinimaxReasoning(page, ids)
+    expect(reasoning.get('MiniMax-M2')).toEqual({
+      mode: 'adaptive',
+      mandatory: true,
+      efforts: ['low', 'max'],
+    })
+    expect(reasoning.get('MiniMax-M2.7')).toEqual({
+      mode: 'adaptive',
+      mandatory: true,
+    })
   })
 })
 
@@ -936,32 +986,30 @@ describe('a maximum equal to the context window is not an output cap', () => {
       return minimaxModelFacts(undefined, platform)
     }
 
-    it(`${platform.label}: stores no cap for the M2 rows, 524288 for M3`, async () => {
+    it(`${platform.label}: stores each stated cap below the context window`, async () => {
       const of = await facts(description)
-      for (const id of IDS.slice(0, 2)) {
+      expect(of('MiniMax-M4').contextWindow).toBe(1_000_000)
+      expect(of('MiniMax-M4').maxOutput).toBe(262_144)
+      expect(of('MiniMax-M4').factSources?.maxOutput?.sourceUrl).toBe(
+        platform.chatSpecUrl,
+      )
+      for (const id of ['MiniMax-M3.1-Flash', 'MiniMax-M3']) {
         expect(of(id).contextWindow).toBe(1_000_000)
         expect(of(id).maxOutput).toBe(524_288)
         expect(of(id).factSources?.maxOutput?.sourceUrl).toBe(
           platform.chatSpecUrl,
         )
       }
-      expect(IDS.slice(2)).toHaveLength(7)
-      for (const id of IDS.slice(2)) {
-        expect(of(id).contextWindow).toBe(204_800)
-        expect(of(id).maxOutput).toBeNull()
-        expect(of(id).factSources?.maxOutput).toBeUndefined()
-      }
     })
 
-    it(`${platform.label}: stores an M2 cap that differs from the window`, async () => {
-      const of = await facts(description.replace('204800', '131072'))
-      for (const id of IDS.slice(2)) {
-        expect(of(id).maxOutput).toBe(131_072)
-        expect(of(id).factSources?.maxOutput?.sourceUrl).toBe(
-          platform.chatSpecUrl,
-        )
-      }
+    it(`${platform.label}: stores no cap when the maximum is the context window`, async () => {
+      const of = await facts(description.replace('262144', '1000000'))
+      expect(of('MiniMax-M4').maxOutput).toBeNull()
+      expect(of('MiniMax-M4').factSources?.maxOutput).toBeUndefined()
       expect(of('MiniMax-M3').maxOutput).toBe(524_288)
+      expect(of('MiniMax-M3').factSources?.maxOutput?.sourceUrl).toBe(
+        platform.chatSpecUrl,
+      )
     })
   }
 })

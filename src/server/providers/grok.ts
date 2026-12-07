@@ -3,10 +3,13 @@
  * (public). Provider id `grok` matches the @tanstack/ai-grok adapter even
  * though xAI titles the spec "xAI's REST API".
  */
+import { z } from 'zod'
+
 import { compileTokenCard, compileUnitCard } from '@modelschemas/rate-card'
 import type { Expr, RateCard, UnitCardSpec } from '@modelschemas/rate-card'
 
 import type { Activity } from '#/db/schema.ts'
+import { modelReasoningSchema } from '#/server/api-schemas.ts'
 import { bearerConnect } from './connect.ts'
 import {
   displayNameFromRawId,
@@ -805,19 +808,38 @@ interface GrokMultiAgentTools {
   hash: string
 }
 
+const GROK_HOSTED_TOOLS = z.object({
+  tools: z.array(z.string()),
+  models: z.array(z.string()),
+  hash: z.string(),
+})
+
+const GROK_MULTI_AGENT_TOOLS = z.object({
+  byModel: z.record(
+    z.string(),
+    z.object({ tools: z.array(z.string()), heading: z.string() }),
+  ),
+  hash: z.string(),
+})
+
 /** The multi-agent guide, or null (a failure is in `docsFailures`). */
 function grokMultiAgentTools(
   kv: KVNamespace | undefined,
   run: DocsRun,
 ): Promise<GrokMultiAgentTools | null> {
   return tryDocs(run, GROK_MULTI_AGENT_URL, (cached) =>
-    cached(kv, GROK_MULTI_AGENT_URL, async () => {
-      const markdown = await fetchText(GROK_MULTI_AGENT_URL)
-      return {
-        byModel: parseGrokMultiAgentTools(markdown),
-        hash: await sha256Text(markdown),
-      }
-    }),
+    cached(
+      kv,
+      GROK_MULTI_AGENT_URL,
+      async () => {
+        const markdown = await fetchText(GROK_MULTI_AGENT_URL)
+        return {
+          byModel: parseGrokMultiAgentTools(markdown),
+          hash: await sha256Text(markdown),
+        }
+      },
+      GROK_MULTI_AGENT_TOOLS,
+    ),
   )
 }
 
@@ -827,13 +849,35 @@ function grokHostedTools(
   run: DocsRun,
 ): Promise<GrokHostedTools | null> {
   return tryDocs(run, GROK_FILES_DOC_URL, (cached) =>
-    cached(kv, GROK_FILES_DOC_URL, async () => {
-      const markdown = await fetchText(GROK_FILES_DOC_URL)
-      const { tool, models } = parseGrokFileTool(markdown)
-      return { tools: [tool], models, hash: await sha256Text(markdown) }
-    }),
+    cached(
+      kv,
+      GROK_FILES_DOC_URL,
+      async () => {
+        const markdown = await fetchText(GROK_FILES_DOC_URL)
+        const { tool, models } = parseGrokFileTool(markdown)
+        return { tools: [tool], models, hash: await sha256Text(markdown) }
+      },
+      GROK_HOSTED_TOOLS,
+    ),
   )
 }
+
+const GROK_CONTEXT_WINDOWS = z.object({
+  contexts: z.record(z.string(), z.number()),
+})
+
+const GROK_PAGE_PRICES = z.object({
+  video: z.record(z.string(), z.record(z.string(), z.number())),
+  imageInput: z.record(z.string(), z.number()),
+})
+
+const GROK_MODEL_PAGE_FACTS = z.object({
+  value: modelReasoningSchema.nullable(),
+  reasons: z.boolean(),
+  maxOutput: z.number().nullable(),
+  aliases: z.array(z.string()),
+  hash: z.string(),
+})
 
 async function grokModelFacts(
   headers: HeadersInit,
@@ -847,27 +891,37 @@ async function grokModelFacts(
       extras(GROK_LANGUAGE_MODELS_URL),
       extras(GROK_IMAGE_MODELS_URL),
       extras(GROK_VIDEO_MODELS_URL),
-      cachedDocs(kv, GROK_DOCS_MODELS_URL, async () => {
-        const markdown = await fetchText(GROK_DOCS_MODELS_URL)
-        const parsed = parseGrokContextWindows(markdown)
-        assertParsed(parsed, 'xai models docs')
-        return { contexts: Object.fromEntries(parsed) }
-      }),
+      cachedDocs(
+        kv,
+        GROK_DOCS_MODELS_URL,
+        async () => {
+          const markdown = await fetchText(GROK_DOCS_MODELS_URL)
+          const parsed = parseGrokContextWindows(markdown)
+          assertParsed(parsed, 'xai models docs')
+          return { contexts: Object.fromEntries(parsed) }
+        },
+        GROK_CONTEXT_WINDOWS,
+      ),
       grokHostedTools(kv, run),
       // Null when the page fails to load or parse: image and video rows
       // keep their stored card and the failure is in `docsFailures`.
       tryDocs(run, GROK_MODELS_PAGE_URL, (cached) =>
-        cached(kv, GROK_MODELS_PAGE_URL, async () => {
-          const html = await fetchText(GROK_MODELS_PAGE_URL)
-          const parsedVideo = parseGrokVideoPrices(html)
-          const imageInput = parseGrokImageInputPrices(html)
-          assertParsed(parsedVideo, 'xai models page video prices')
-          assertParsed(imageInput, 'xai models page image input prices')
-          return {
-            video: Object.fromEntries(parsedVideo),
-            imageInput: Object.fromEntries(imageInput),
-          }
-        }),
+        cached(
+          kv,
+          GROK_MODELS_PAGE_URL,
+          async () => {
+            const html = await fetchText(GROK_MODELS_PAGE_URL)
+            const parsedVideo = parseGrokVideoPrices(html)
+            const imageInput = parseGrokImageInputPrices(html)
+            assertParsed(parsedVideo, 'xai models page video prices')
+            assertParsed(imageInput, 'xai models page image input prices')
+            return {
+              video: Object.fromEntries(parsedVideo),
+              imageInput: Object.fromEntries(imageInput),
+            }
+          },
+          GROK_PAGE_PRICES,
+        ),
       ),
       grokMultiAgentTools(kv, run),
     ])
@@ -899,16 +953,21 @@ async function grokModelFacts(
   >()
   await mapConcurrent(language.models ?? [], 8, async (m) => {
     try {
-      const page = await cachedDocs(kv, GROK_MODEL_PAGE(m.id), async () => {
-        const markdown = await fetchText(GROK_MODEL_PAGE(m.id))
-        return {
-          value: parseGrokReasoning(markdown),
-          reasons: grokReasons(markdown),
-          maxOutput: parseGrokMaxOutput(markdown),
-          aliases: parseGrokPageAliases(markdown),
-          hash: await sha256Text(markdown),
-        }
-      })
+      const page = await cachedDocs(
+        kv,
+        GROK_MODEL_PAGE(m.id),
+        async () => {
+          const markdown = await fetchText(GROK_MODEL_PAGE(m.id))
+          return {
+            value: parseGrokReasoning(markdown),
+            reasons: grokReasons(markdown),
+            maxOutput: parseGrokMaxOutput(markdown),
+            aliases: parseGrokPageAliases(markdown),
+            hash: await sha256Text(markdown),
+          }
+        },
+        GROK_MODEL_PAGE_FACTS,
+      )
       if (
         !page.value &&
         !page.reasons &&

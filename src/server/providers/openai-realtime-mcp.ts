@@ -6,6 +6,8 @@
  * sample's heading. The guide is not a complete list, so a realtime model
  * the samples do not name keeps its stored tools.
  */
+import { z } from 'zod'
+
 import type { ModelFacts, cachedDocs } from './model-facts.ts'
 import { fetchText, sha256Text } from './types.ts'
 import type { FactSource } from './types.ts'
@@ -71,23 +73,33 @@ export function parseOpenAiRealtimeMcp(
   return out
 }
 
+const REALTIME_MCP = z.object({
+  headings: z.record(z.string(), z.string()),
+  hash: z.string(),
+})
+
 export async function openaiRealtimeMcp(
   kv: KVNamespace | undefined,
   cached: typeof cachedDocs,
   fetcher: Fetcher = fetch,
 ): Promise<{ headings: Record<string, string>; hash: string }> {
-  return cached(kv, OPENAI_REALTIME_MCP_URL, async () => {
-    const markdown = await fetchText(
-      OPENAI_REALTIME_MCP_URL,
-      undefined,
-      fetcher,
-    )
-    const headings: Record<string, string> = {}
-    for (const sample of parseOpenAiRealtimeMcp(markdown)) {
-      headings[sample.model] ??= sample.heading
-    }
-    return { headings, hash: await sha256Text(markdown) }
-  })
+  return cached(
+    kv,
+    OPENAI_REALTIME_MCP_URL,
+    async () => {
+      const markdown = await fetchText(
+        OPENAI_REALTIME_MCP_URL,
+        undefined,
+        fetcher,
+      )
+      const headings: Record<string, string> = {}
+      for (const sample of parseOpenAiRealtimeMcp(markdown)) {
+        headings[sample.model] ??= sample.heading
+      }
+      return { headings, hash: await sha256Text(markdown) }
+    },
+    REALTIME_MCP,
+  )
 }
 
 /** Add `mcp` to a model's page-read tools, sourced to the guide sample. */

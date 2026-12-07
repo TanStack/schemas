@@ -141,10 +141,12 @@ describe('baseten', () => {
       pricing: {
         tables: {
           rate: {
-            base: {
-              input_tokens: 0.0000014,
-              output_tokens: 0.0000044,
-              cache_read_tokens: 0.00000014,
+            standard: {
+              base: {
+                input_tokens: 0.0000014,
+                output_tokens: 0.0000044,
+                cache_read_tokens: 0.00000014,
+              },
             },
           },
         },
@@ -153,23 +155,25 @@ describe('baseten', () => {
     expect(byId.get('openai/gpt-oss-120b')?.pricing).toMatchObject({
       tables: {
         rate: {
-          base: {
-            input_tokens: 0.0000001,
-            output_tokens: 0.0000005,
-            cache_read_tokens: 0.0000001,
+          standard: {
+            base: {
+              input_tokens: 0.0000001,
+              output_tokens: 0.0000005,
+              cache_read_tokens: 0.0000001,
+            },
           },
         },
       },
     })
     expect(byId.get('zai-org/GLM-5.3')?.pricing).not.toHaveProperty(
-      'tables.rate.base.image',
+      'tables.rate.standard.base.image',
     )
     expect(
       byId.get('nvidia/NVIDIA-Nemotron-3-Ultra-550B-A55B')?.reasoning,
     ).toBeNull()
     expect(
       byId.get('nvidia/NVIDIA-Nemotron-3-Ultra-550B-A55B')?.pricing,
-    ).not.toHaveProperty('tables.rate.base.cache_read_tokens')
+    ).not.toHaveProperty('tables.rate.standard.base.cache_read_tokens')
     expect(byId.get('zai-org/GLM-5.3')?.factSources?.reasoning?.sourceUrl).toBe(
       BASETEN_REASONING_URL,
     )

@@ -10,8 +10,11 @@
  * A page that does not fetch throws. A token-price sentence that no longer
  * matches writes no card.
  */
+import { z } from 'zod'
+
 import { compileTokenCard } from '@modelschemas/rate-card'
 import type { RateCard } from '@modelschemas/rate-card'
+import { rateCardSchema } from '@modelschemas/rate-card/schema'
 
 import { COHERE_MODELS_DOC_URL } from './cohere-model-docs.ts'
 import { tagDocsFacts } from './fact-sources.ts'
@@ -133,6 +136,17 @@ export function parseCohereModelPage(
 
 type PagePatch = Pick<ModelInfo, 'pricing' | 'knowledgeCutoff' | 'factSources'>
 
+const COHERE_COMMAND_FAMILY_URLS = z.object({ urls: z.array(z.string()) })
+
+const COHERE_MODEL_PAGE = z.object({
+  id: z.string().nullable(),
+  facts: z.object({
+    pricing: rateCardSchema.optional(),
+    knowledgeCutoff: z.string().optional(),
+  }),
+  hash: z.string(),
+})
+
 /** Lookup by the model id the page names. An id with no page gets nothing. */
 export async function cohereCommandPageFacts(
   kv?: KVNamespace,
@@ -146,25 +160,31 @@ export async function cohereCommandPageFacts(
       })
       return { urls: commandFamilyPageUrls(markdown) }
     },
+    COHERE_COMMAND_FAMILY_URLS,
   )
   const pages = await Promise.all(
     index.urls.map((url) =>
-      cachedDocs(kv, url, async () => {
-        const html = await fetchText(url, {
-          signal: AbortSignal.timeout(30_000),
-        })
-        const hash = await sha256Text(html)
-        const parsed = parseCohereModelPage(html, {
-          url,
-          hash,
-          extractedAt: new Date().toISOString(),
-        })
-        return {
-          id: parsed?.id ?? null,
-          facts: parsed?.facts ?? {},
-          hash,
-        }
-      }),
+      cachedDocs(
+        kv,
+        url,
+        async () => {
+          const html = await fetchText(url, {
+            signal: AbortSignal.timeout(30_000),
+          })
+          const hash = await sha256Text(html)
+          const parsed = parseCohereModelPage(html, {
+            url,
+            hash,
+            extractedAt: new Date().toISOString(),
+          })
+          return {
+            id: parsed?.id ?? null,
+            facts: parsed?.facts ?? {},
+            hash,
+          }
+        },
+        COHERE_MODEL_PAGE,
+      ),
     ),
   )
   const byId = new Map<

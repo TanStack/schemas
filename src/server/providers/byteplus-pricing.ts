@@ -32,6 +32,8 @@
  * output sizes from the video generation tutorial; if that page fails, the
  * cards publish without an estimate rather than failing the lookup.
  */
+import { z } from 'zod'
+
 import { compileTokenCard, compileUnitCard } from '@modelschemas/rate-card'
 import type {
   Expr,
@@ -717,10 +719,28 @@ export const BYTEPLUS_RELEASE_URLS = [
  * "Model Name" cell; an older table splits it into "Model Name" and
  * "Model Version" (`GPT-OSS-120B` + `250805`), joined with a hyphen. Ids
  * are lowercased with dots as hyphens, the way Ark writes them. A cell
- * that is not an id that way is skipped. One id given two providers
- * throws, as does a provider table with no model column or a page that
- * names no id.
+ * that is not an id that way is skipped. A versioned id with a leading
+ * `bytedance-` is also recorded without it (`bytedance-seed-1.6` +
+ * `250615` fills `seed-1-6-250615`, #751): that prefix is BytePlus's own
+ * namespace on the release table, and the catalog id drops it. The
+ * prefixed id stays. An unversioned name is not rewritten, and no other
+ * maker's prefix is dropped. One id given two providers throws, as does
+ * a provider table with no model column or a page that names no id.
  */
+function rememberReleaseMaker(
+  out: Map<string, string>,
+  id: string,
+  maker: string,
+): void {
+  const prior = out.get(id)
+  if (prior === undefined) out.set(id, maker)
+  else if (prior.toLowerCase() !== maker.toLowerCase()) {
+    throw new Error(
+      `byteplus model releases: ${id} has providers ${prior} and ${maker}`,
+    )
+  }
+}
+
 export function parseByteplusReleaseMakers(
   markdown: string,
 ): Map<string, string> {
@@ -759,16 +779,72 @@ export function parseByteplusReleaseMakers(
       .toLowerCase()
       .replace(/\./g, '-')
     if (!/^[a-z0-9]+(?:-[a-z0-9]+)+$/.test(id)) continue
-    const prior = out.get(id)
-    if (prior === undefined) out.set(id, maker)
-    else if (prior.toLowerCase() !== maker.toLowerCase()) {
-      throw new Error(
-        `byteplus model releases: ${id} has providers ${prior} and ${maker}`,
-      )
+    rememberReleaseMaker(out, id, maker)
+    if (version !== '' && id.startsWith('bytedance-')) {
+      const catalog = id.slice('bytedance-'.length)
+      if (
+        /^[a-z0-9]+(?:-[a-z0-9]+)+$/.test(catalog) &&
+        /-\d{6,8}$/.test(catalog)
+      ) {
+        rememberReleaseMaker(out, catalog, maker)
+      }
     }
   }
   assertParsed(out, 'byteplus model releases')
   return out
+}
+
+/**
+ * Public model-square detail page (no login). `Id` is the family, not a
+ * dated snapshot. Issue #751: `ListFoundationModels` and `arkcli models`
+ * are the same login-gated catalogue, and this page embeds that
+ * catalogue's `vendor` for one family.
+ */
+export const BYTEPLUS_SQUARE_DETAIL =
+  'https://ai.byteplus.com/ark/region:ap-southeast-1/model/detail?Id='
+
+const SQUARE_FAMILY = /^[a-z0-9][a-z0-9.-]*$/
+
+/**
+ * Family a square detail page is keyed by. A trailing `YYMMDD` or
+ * `YYYYMMDD` snapshot comes off (`seed-1-6-250915` → `seed-1-6`,
+ * `seed-1-6-flash-250715` → `seed-1-6-flash`). An id with no such suffix
+ * is its own family (`seed-audio-1.0`).
+ */
+export function byteplusSquareFamily(rawId: string): string | null {
+  const dated = /^(.+)-\d{6,8}$/.exec(rawId)
+  const family = dated?.[1] ?? rawId
+  return SQUARE_FAMILY.test(family) ? family : null
+}
+
+/**
+ * `vendor.displayName` of the card whose `model.name` is `family`, as the
+ * page writes it. The page naming the family and no vendor is a silence
+ * (`null`), not a maker. A page that never mentions the family throws:
+ * a shell is not a statement.
+ */
+export function parseByteplusSquareMaker(
+  html: string,
+  family: string,
+): string | null {
+  const cardAt = html.indexOf(`"model":{"name":"${family}"`)
+  if (cardAt < 0) {
+    if (
+      html.includes(`"modelName":"${family}"`) ||
+      html.includes(`"name":"${family}"`)
+    ) {
+      return null
+    }
+    throw new Error(`byteplus model square ${family}: model not on the page`)
+  }
+  const vendor = /"vendor":\{"name":"[^"]*","displayName":"([^"]*)"/.exec(
+    html.slice(cardAt, cardAt + 600),
+  )
+  const display = vendor?.[1]
+  if (!display) return null
+  const parsed: unknown = JSON.parse(`"${display}"`)
+  if (typeof parsed !== 'string' || parsed === '') return null
+  return parsed
 }
 
 /**
@@ -1042,9 +1118,9 @@ function warnUnread(table: string, id: string, row: Array<string>): void {
 /**
  * Output frame rate and pixel size per Seedance model, from the video
  * generation tutorial. The page's token formula is
- * `(input s + output s) × width × height × fps / 1024`; cards apply it to
- * output seconds only, since a request with input video refuses the
- * estimate (see `compileSeedanceCard`).
+ * `(input s + output s) × width × height × fps / 1024`. Cards estimate
+ * output seconds alone when the request has no `video_url` part, and add
+ * the published minimum input length when it does (see `compileSeedanceCard`).
  */
 export interface SeedanceGeometry {
   fps: number
@@ -1258,14 +1334,48 @@ export function compileSeedreamProCard(
       // Ark's own count of the request's images: `image` is a string or a
       // list, and the bill counts what Ark received. Live 2026-10-02: no
       // image → 0, a string → 1, a list of 3 → 3.
-      input_images: { param: 'input_images', bound: 'usage', kind: 'number' },
+      // Omitted, it is the length of the request's `image` list. A bare
+      // string `image` refuses: `count` reads lists only.
+      input_images: {
+        param: 'input_images',
+        bound: 'usage',
+        kind: 'number',
+        estimate: {
+          inputs: { image: { param: 'image', kind: 'count' } },
+          value: { var: 'image' },
+          source: { url: source.url, hash: source.hash },
+        },
+      },
+      // Omitted, it is 1: the page prices "Single-image generation". With
+      // `sequential_image_generation: auto` the model picks the count
+      // (`max_images` is only a cap), so that refuses.
       generated_images: {
         param: 'generated_images',
         bound: 'usage',
         kind: 'number',
+        estimate: {
+          inputs: {
+            sequential_image_generation: {
+              param: 'sequential_image_generation',
+              kind: 'enum',
+              values: ['auto', 'disabled'],
+              default: 'disabled',
+            },
+          },
+          value: {
+            lookup: {
+              table: 'single_image',
+              keys: [{ var: 'sequential_image_generation' }],
+            },
+          },
+          source: { url: source.url, hash: source.hash },
+        },
       },
     },
-    tables: { output: { generation: { low: rates.low, high: rates.high } } },
+    tables: {
+      output: { generation: { low: rates.low, high: rates.high } },
+      single_image: { disabled: 1 },
+    },
     price: {
       '+': [
         {
@@ -1307,9 +1417,11 @@ export function compileSeedreamProCard(
  * the Lark base, so a duration the table does not list refuses.
  *
  * Draft refuses outright on resolution-priced models: the page bills a draft
- * at a different resolution than the request names. Video input is not a
- * request field Ark exposes as one value (it rides in `content`), so the
- * caller states it as `usage.input_video`. Only models whose rates split on
+ * at a different resolution than the request names. Video input is not one
+ * request field (it rides in `content` as parts with `type: video_url`), so
+ * the billed lever stays `usage.input_video`. Omitted, it is estimated:
+ * true when `content` has a `video_url` part, false when it has none
+ * (text-to-video and image-to-video). Only models whose rates split on
  * video input take it.
  */
 /**
@@ -1375,6 +1487,19 @@ export function compileSeedanceCard(
       param: 'input_video',
       bound: 'usage',
       kind: 'boolean',
+      // Ark states video input as a content part, not a boolean. A
+      // text-to-video or image-to-video body has no video_url part.
+      estimate: {
+        inputs: {
+          content: {
+            param: 'content',
+            kind: 'count',
+            itemType: 'video_url',
+          },
+        },
+        value: { '>': [{ var: 'content' }, 0] },
+        source: { url: source.url, hash: source.hash },
+      },
     }
     variant = { if: [{ var: 'input_video' }, 'video', 'no_video'] }
     inputVideo = {
@@ -1554,6 +1679,12 @@ interface CachedModelPage {
   extractedAt: string
 }
 
+const MODEL_PAGE = z.object({
+  rates: z.record(z.string(), z.number()),
+  hash: z.string(),
+  extractedAt: z.string(),
+})
+
 /** One model page, or null (counted in `run`) when it fails. */
 function modelPage(
   run: DocsRun,
@@ -1561,17 +1692,22 @@ function modelPage(
   kv?: KVNamespace,
 ): Promise<CachedModelPage | null> {
   return tryDocs(run, url, (cached) =>
-    cached<CachedModelPage>(kv, url, async () => {
-      const content = pricingContent(
-        await fetchByteplusDoc(url),
-        `byteplus model page ${url}`,
-      )
-      return {
-        rates: parseByteplusModelPage(JSON.parse(content) as ByteplusDoc),
-        hash: await sha256Text(content),
-        extractedAt: new Date().toISOString(),
-      }
-    }),
+    cached<CachedModelPage>(
+      kv,
+      url,
+      async () => {
+        const content = pricingContent(
+          await fetchByteplusDoc(url),
+          `byteplus model page ${url}`,
+        )
+        return {
+          rates: parseByteplusModelPage(JSON.parse(content) as ByteplusDoc),
+          hash: await sha256Text(content),
+          extractedAt: new Date().toISOString(),
+        }
+      },
+      MODEL_PAGE,
+    ),
   )
 }
 
@@ -1592,6 +1728,56 @@ interface CachedGuide {
   geometry: Record<string, SeedanceGeometry>
   hash: string
 }
+
+const RATES = z.record(z.string(), z.number())
+
+const PRICING = z.object({
+  rates: z.record(
+    z.string(),
+    z.union([
+      z.object({
+        base: RATES,
+        tiers: z.array(z.object({ minPromptTokens: z.number(), rates: RATES })),
+      }),
+      z.object({ periods: z.object({ off_peak: RATES, peak: RATES }) }),
+    ]),
+  ),
+  video: z.record(
+    z.string(),
+    z.record(z.string(), z.record(z.string(), RATES)),
+  ),
+  images: RATES,
+  pixelTiers: z
+    .record(
+      z.string(),
+      z.object({
+        extraInput: z.number(),
+        maxLowPixels: z.number(),
+        lowLevel: z.string(),
+        low: z.number(),
+        high: z.number(),
+      }),
+    )
+    .optional(),
+  serverTools: z.record(z.string(), z.array(z.string())).optional(),
+  named: z.array(z.string()),
+  hash: z.string(),
+  extractedAt: z.string(),
+})
+
+const SEEDANCE_GUIDE = z.object({
+  geometry: z.record(
+    z.string(),
+    z.object({
+      fps: z.number(),
+      dims: z.record(
+        z.string(),
+        z.record(z.string(), z.object({ w: z.number(), h: z.number() })),
+      ),
+    }),
+  ),
+  hash: z.string(),
+})
 
 /**
  * Tutorial geometry, or none: it only feeds the labelled estimate, so a
@@ -1616,6 +1802,7 @@ async function seedanceGuide(kv?: KVNamespace): Promise<CachedGuide | null> {
           hash: await sha256Text(content),
         }
       },
+      SEEDANCE_GUIDE,
     )
   } catch (error) {
     console.warn(
@@ -1660,6 +1847,17 @@ async function modelListContent(): Promise<string | null> {
  * fails to load or parse keeps the stored maker of every id the pages
  * that did load leave unnamed.
  */
+const RELEASE_MAKERS = z.object({
+  makers: z.record(z.string(), z.string()),
+  hash: z.string(),
+})
+
+const MODEL_LIST_MAKERS = z.object({
+  makers: z.record(z.string(), z.string()),
+  named: z.array(z.string()),
+  hash: z.string(),
+})
+
 export async function byteplusModelMakers(
   run: DocsRun,
   kv?: KVNamespace,
@@ -1670,30 +1868,40 @@ export async function byteplusModelMakers(
     tryDocs(run, BYTEPLUS_MODEL_LIST_URL, (cached) =>
       // `#makers` keeps this shape off byteplusServerTools' entry for the
       // same page: sharing one key crashed every cached poll (2026-11-21).
-      cached(kv, `${BYTEPLUS_MODEL_LIST_URL}#makers`, async () => {
-        const content = pricingContent(
-          await fetchByteplusDoc(BYTEPLUS_MODEL_LIST_URL),
-          'byteplus model list',
-        )
-        const { makers, named } = parseByteplusMakers(
-          JSON.parse(content) as ByteplusDoc,
-        )
-        return {
-          makers: Object.fromEntries(makers),
-          named: [...named],
-          hash: await sha256Text(content),
-        }
-      }),
+      cached(
+        kv,
+        `${BYTEPLUS_MODEL_LIST_URL}#makers`,
+        async () => {
+          const content = pricingContent(
+            await fetchByteplusDoc(BYTEPLUS_MODEL_LIST_URL),
+            'byteplus model list',
+          )
+          const { makers, named } = parseByteplusMakers(
+            JSON.parse(content) as ByteplusDoc,
+          )
+          return {
+            makers: Object.fromEntries(makers),
+            named: [...named],
+            hash: await sha256Text(content),
+          }
+        },
+        MODEL_LIST_MAKERS,
+      ),
     ),
     ...BYTEPLUS_RELEASE_URLS.map((url) =>
       tryDocs(run, url, (cached) =>
-        cached(kv, `${url}#makers`, async () => {
-          const markdown = await fetchText(url)
-          return {
-            makers: Object.fromEntries(parseByteplusReleaseMakers(markdown)),
-            hash: await sha256Text(markdown),
-          }
-        }),
+        cached(
+          kv,
+          `${url}#makers`,
+          async () => {
+            const markdown = await fetchText(url)
+            return {
+              makers: Object.fromEntries(parseByteplusReleaseMakers(markdown)),
+              hash: await sha256Text(markdown),
+            }
+          },
+          RELEASE_MAKERS,
+        ),
       ),
     ),
   ])
@@ -1725,6 +1933,88 @@ export async function byteplusModelMakers(
     // Absent from every table is not a statement about this id.
     if (!list.named.includes(rawId)) return {}
     return stated(null, BYTEPLUS_MODEL_LIST_URL, list.hash)
+  }
+}
+
+interface CachedSquareMaker {
+  maker: string | null
+  hash: string
+}
+
+const SQUARE_MAKER = z.object({
+  maker: z.string().nullable(),
+  hash: z.string(),
+})
+
+/**
+ * Maker for ids the model list and the release pages leave unnamed
+ * (#751). One detail page per family. `displayName` is the maker; a page
+ * that names the family and no vendor leaves the id unnamed (not
+ * `unstated`: the page is one family, so a blank vendor does not say the
+ * id was listed beside other makers). Seed Speech is the exception, and
+ * its voice billing page records `unstated` itself. A page that fails to load, or that
+ * never mentions the family, keeps the stored maker of that family's ids.
+ * Ids outside `rawIds` get nothing, so a dated sibling the docs already
+ * named keeps that spelling.
+ */
+export async function byteplusSquareMakers(
+  run: DocsRun,
+  kv: KVNamespace | undefined,
+  rawIds: ReadonlyArray<string>,
+): Promise<
+  (rawId: string) => Pick<ModelInfo, 'maker' | 'factSources' | 'absent'>
+> {
+  const wanted = new Set(rawIds)
+  const byFamily = new Map<string, Array<string>>()
+  for (const rawId of wanted) {
+    const family = byteplusSquareFamily(rawId)
+    if (!family) continue
+    const ids = byFamily.get(family)
+    if (ids) ids.push(rawId)
+    else byFamily.set(family, [rawId])
+  }
+  const pages = new Map<
+    string,
+    { maker: string | null; hash: string; url: string } | null
+  >()
+  await Promise.all(
+    [...byFamily.keys()].map(async (family) => {
+      const url = `${BYTEPLUS_SQUARE_DETAIL}${encodeURIComponent(family)}`
+      const page = await tryDocs(run, url, (cached) =>
+        cached<CachedSquareMaker>(
+          kv,
+          url,
+          async () => {
+            const html = await fetchText(url)
+            return {
+              maker: parseByteplusSquareMaker(html, family),
+              hash: await sha256Text(html),
+            }
+          },
+          SQUARE_MAKER,
+        ),
+      )
+      pages.set(family, page === null ? null : { ...page, url })
+    }),
+  )
+  return (rawId) => {
+    if (!wanted.has(rawId)) return {}
+    const family = byteplusSquareFamily(rawId)
+    if (!family || !pages.has(family)) return {}
+    const page = pages.get(family)
+    if (!page) return unavailable('maker')
+    if (page.maker === null) return {}
+    return {
+      maker: page.maker,
+      factSources: {
+        maker: {
+          derivation: 'docs-derived',
+          sourceUrl: page.url,
+          sourceHash: page.hash,
+          path: 'vendor.displayName',
+        },
+      },
+    }
   }
 }
 
@@ -1771,6 +2061,7 @@ export async function byteplusModelPricing(
         extractedAt: new Date().toISOString(),
       }
     },
+    PRICING,
   )
   const guide = await seedanceGuide(kv)
   const pages = new Map(

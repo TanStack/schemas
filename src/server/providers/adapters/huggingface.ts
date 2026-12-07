@@ -27,6 +27,8 @@
  * It is `generated`, so its fields are not walked onto rows: a shared
  * router schema does not show that every routed model accepts every field.
  */
+import { z } from 'zod'
+
 import {
   HF_REASONING_GUIDES,
   nativeReasoningCapability,
@@ -334,6 +336,11 @@ export async function parseHuggingFaceModels(
   return { models, docsFailures: docsReport(run) }
 }
 
+const HOSTED_REASONING = z.object({
+  ids: z.array(z.string()),
+  hash: z.string(),
+})
+
 async function listModels(
   _env: ProviderSecrets,
   kv?: KVNamespace,
@@ -352,15 +359,20 @@ async function listModels(
   let unread = false
   for (const url of HF_REASONING_GUIDES) {
     const doc = await tryDocs(guide, url, (cached) =>
-      cached(kv, url, async () => {
-        const html = await fetchText(url, {
-          signal: AbortSignal.timeout(30_000),
-        })
-        return {
-          ids: parseHfHostedReasoning(html),
-          hash: await sha256Text(html),
-        }
-      }),
+      cached(
+        kv,
+        url,
+        async () => {
+          const html = await fetchText(url, {
+            signal: AbortSignal.timeout(30_000),
+          })
+          return {
+            ids: parseHfHostedReasoning(html),
+            hash: await sha256Text(html),
+          }
+        },
+        HOSTED_REASONING,
+      ),
     )
     if (!doc) {
       unread = true

@@ -65,6 +65,7 @@ describe('compileOpenRouterPricing', () => {
       'input_tokens',
       'output_tokens',
       'reasoning_tokens',
+      'service_tier',
       'web_searches',
     ])
     const usage = { input_tokens: 1000, output_tokens: 1000 }
@@ -126,7 +127,10 @@ describe('compileOpenRouterPricing', () => {
       price(completionOnly, {}, { input_tokens: 0, output_tokens: 1_000_000 }),
     ).toBe(4)
     const promptKeyOnly = compile({ prompt: '0.000002' })
-    expect(Object.keys(promptKeyOnly.inputs)).toEqual(['input_tokens'])
+    expect(Object.keys(promptKeyOnly.inputs)).toEqual([
+      'service_tier',
+      'input_tokens',
+    ])
     expect(price(promptKeyOnly, {}, { input_tokens: 1_000_000 })).toBe(2)
   })
 
@@ -145,5 +149,27 @@ describe('compileOpenRouterPricing', () => {
     ['not an object', null],
   ])('%s does not compile', (_name, listing) => {
     expect(compileOpenRouterPricing(listing, source)).toBeNull()
+  })
+
+  it('prices a published service tier and refuses one the listing omits', () => {
+    const card = compileOpenRouterPricing(
+      { prompt: '0.0000025', completion: '0.00001' },
+      source,
+      { flex: { prompt: '0.00000125', completion: '0.000005' } },
+    )
+    if (!card) throw new Error('did not compile')
+    const usage = { input_tokens: 1_000_000, output_tokens: 0 }
+    expect(price(card, {}, usage)).toBeCloseTo(2.5)
+    expect(price(card, { service_tier: 'flex' }, usage)).toBeCloseTo(1.25)
+    expect(() => price(card, { service_tier: 'priority' }, usage)).toThrow(
+      expect.objectContaining({ code: 'missing-key' }),
+    )
+    expect(
+      compileOpenRouterPricing(
+        { prompt: '0.0000025', completion: '0.00001' },
+        source,
+        { flex: { prompt: 'free' } },
+      ),
+    ).toBeNull()
   })
 })

@@ -5,6 +5,7 @@ import {
   listingSources,
   mergeListingAndSchema,
   openRouterJoinIds,
+  requestSchemaNumberDefaults,
   schemaRung,
   tagDocsFacts,
   walkRequestSchema,
@@ -41,6 +42,27 @@ const chatSchema = {
     },
   },
 }
+
+describe('requestSchemaNumberDefaults', () => {
+  it('keeps positive numeric defaults, including numeric strings', () => {
+    expect(
+      requestSchemaNumberDefaults({
+        properties: {
+          duration: { type: 'number', default: 60 },
+          steps: { type: 'string', default: '27' },
+          prompt: { type: 'string' },
+          off: { type: 'boolean', default: false },
+          zero: { type: 'number', default: 0 },
+        },
+      }),
+    ).toEqual(
+      new Map([
+        ['duration', 60],
+        ['steps', 27],
+      ]),
+    )
+  })
+})
 
 describe('walkRequestSchema', () => {
   it('maps request properties to OpenRouter parameter names', () => {

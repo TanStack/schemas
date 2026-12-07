@@ -9,6 +9,8 @@
  * so that id stays null rather than quoting one mode for both. Only the
  * products `deepgramCard` reads are kept.
  */
+import { z } from 'zod'
+
 import { compileUnitCard } from '@modelschemas/rate-card'
 import type { RateCard } from '@modelschemas/rate-card'
 
@@ -269,19 +271,30 @@ export function deepgramCard(
 
 type PricedFacts = Pick<ModelInfo, 'pricing' | 'factSources'>
 
+const DEEPGRAM_PRICING = z.object({
+  rates: z.record(z.string(), z.number()),
+  hash: z.string(),
+  extractedAt: z.string(),
+})
+
 export async function deepgramModelPricing(
   kv?: KVNamespace,
 ): Promise<(rawId: string) => PricedFacts> {
-  const doc = await cachedDocs(kv, DEEPGRAM_PRICING_URL, async () => {
-    const html = await fetchText(DEEPGRAM_PRICING_URL)
-    const parsed = parseDeepgramPricing(html)
-    assertParsed(parsed, 'deepgram pricing page')
-    return {
-      rates: Object.fromEntries(parsed),
-      hash: await sha256Text(html),
-      extractedAt: new Date().toISOString(),
-    }
-  })
+  const doc = await cachedDocs(
+    kv,
+    DEEPGRAM_PRICING_URL,
+    async () => {
+      const html = await fetchText(DEEPGRAM_PRICING_URL)
+      const parsed = parseDeepgramPricing(html)
+      assertParsed(parsed, 'deepgram pricing page')
+      return {
+        rates: Object.fromEntries(parsed),
+        hash: await sha256Text(html),
+        extractedAt: new Date().toISOString(),
+      }
+    },
+    DEEPGRAM_PRICING,
+  )
   const rates = new Map(Object.entries(doc.rates))
   const source = {
     url: DEEPGRAM_PRICING_URL,

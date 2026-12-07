@@ -2,11 +2,22 @@
  * ElevenLabs — public OpenAPI spec at api.elevenlabs.io/openapi.json.
  * Models endpoint requires ELEVENLABS_API_KEY.
  */
+import { z } from 'zod'
+
 import type { Activity } from '#/db/schema.ts'
 import { ELEVENLABS_RELEASE_DATES, curatedReleasedAt } from './release-dates.ts'
 import { headerApiKeyConnect } from './connect.ts'
-import { elevenLabsSpeechPricing } from './elevenlabs-pricing.ts'
-import { cachedDocs } from './model-facts.ts'
+import {
+  ELEVENLABS_PRICING_URL,
+  elevenLabsModelPricing,
+} from './elevenlabs-pricing.ts'
+import {
+  cachedDocs,
+  docsReport,
+  docsRun,
+  tryDocs,
+  unavailable,
+} from './model-facts.ts'
 import { fetchJson, fetchText, sha256Text, skippedResult } from './types.ts'
 import type {
   ListModelsResult,
@@ -31,7 +42,8 @@ const ELEVENLABS_MODELS_URL = 'https://api.elevenlabs.io/v1/models'
 const ELEVENLABS_AUDIO_TAGS = new Set([
   'text-to-speech',
   'text-to-dialogue',
-  'speech-to-speech',
+  // Speech to speech. The spec renamed `/v1/speech-to-speech/*` (#758).
+  'voice-changer',
   'speech-to-text',
   'sound-generation',
   'audio-isolation',
@@ -68,20 +80,38 @@ interface ElevenLabsModel {
 }
 
 /**
- * Routes whose request `model_id` enum names models `GET /v1/models`
- * omits (music, voice design, sound effects).
+ * Routes whose request `model_id` names models `GET /v1/models` omits
+ * (music, voice design, sound effects, transcription). Speech to text
+ * states its ids as `examples`, with no enum.
  */
 const ELEVENLABS_ENUM_MODEL_ROUTES = [
   'v1/music',
   'v1/text-to-voice/design',
   'v1/sound-generation',
+  'v1/speech-to-text',
 ]
+
+/** The route a speech-to-speech model (`can_do_voice_conversion`) runs on. */
+export const ELEVENLABS_VOICE_CHANGER_ROUTE = 'v1/voice-changer/{voice_id}'
 
 interface EnumModel {
   rawId: string
   schemaEndpointId: string
   deprecated: boolean
 }
+
+const SPEC_MODELS = z.object({
+  enumModels: z.array(
+    z.object({
+      rawId: z.string(),
+      schemaEndpointId: z.string(),
+      deprecated: z.boolean(),
+    }),
+  ),
+  dialogue: z.array(
+    z.object({ rawId: z.string(), schemaEndpointId: z.string() }),
+  ),
+})
 
 function deref(spec: OpenApiDocument, node: unknown): Record<string, unknown> {
   const obj = (node ?? {}) as Record<string, unknown>
@@ -95,25 +125,37 @@ function deref(spec: OpenApiDocument, node: unknown): Record<string, unknown> {
 }
 
 /**
- * The `model_id` enum values on each enum route's JSON request body. Throws
- * when a route yields none — the enum moving would otherwise silently
- * remove those catalog rows.
+ * The `model_id` values (enum, else examples) on each enum route's JSON or
+ * multipart request body. Throws when a route yields none, or when the
+ * speech-to-speech route is gone: either moving would otherwise silently
+ * remove or misbind those catalog rows.
  */
 export function elevenlabsEnumModels(spec: OpenApiDocument): Array<EnumModel> {
+  if (!spec.paths?.[`/${ELEVENLABS_VOICE_CHANGER_ROUTE}`]?.post) {
+    throw new Error(
+      `elevenlabs spec: no POST /${ELEVENLABS_VOICE_CHANGER_ROUTE}`,
+    )
+  }
   return ELEVENLABS_ENUM_MODEL_ROUTES.flatMap((endpointId) => {
     const op = spec.paths?.[`/${endpointId}`]?.post as
       | { requestBody?: { content?: Record<string, { schema?: unknown }> } }
       | undefined
+    const content = op?.requestBody?.content
     const body = deref(
       spec,
-      op?.requestBody?.content?.['application/json']?.schema,
+      (content?.['application/json'] ?? content?.['multipart/form-data'])
+        ?.schema,
     )
     const properties = (body.properties ?? {}) as Record<string, unknown>
     const modelId = deref(spec, properties.model_id)
-    const values = Array.isArray(modelId.enum) ? modelId.enum : []
+    const values: Array<unknown> = Array.isArray(modelId.enum)
+      ? modelId.enum
+      : Array.isArray(modelId.examples)
+        ? modelId.examples
+        : []
     const ids = values.filter((v): v is string => typeof v === 'string')
     if (ids.length === 0) {
-      throw new Error(`elevenlabs spec: no model_id enum on ${endpointId}`)
+      throw new Error(`elevenlabs spec: no model_id values on ${endpointId}`)
     }
     const meta = (modelId['x-fern-enum'] ?? {}) as Record<
       string,
@@ -125,6 +167,40 @@ export function elevenlabsEnumModels(spec: OpenApiDocument): Array<EnumModel> {
       deprecated: meta[rawId]?.deprecated === true,
     }))
   })
+}
+
+/**
+ * The text-to-dialogue routes and the model each names as its `model_id`
+ * default (`eleven_v3`). A listed speech model keeps its text-to-speech
+ * route and names these as further routes. Throws when the spec has no
+ * such route or a route states no default.
+ */
+export function elevenlabsDialogueRoutes(
+  spec: OpenApiDocument,
+): Array<{ rawId: string; schemaEndpointId: string }> {
+  const routes = Object.entries(spec.paths ?? {}).flatMap(([path, item]) => {
+    const op = item.post as
+      | {
+          tags?: Array<string>
+          requestBody?: { content?: Record<string, { schema?: unknown }> }
+        }
+      | undefined
+    if (!op?.tags?.includes('text-to-dialogue')) return []
+    const body = deref(
+      spec,
+      op.requestBody?.content?.['application/json']?.schema,
+    )
+    const properties = (body.properties ?? {}) as Record<string, unknown>
+    const rawId = deref(spec, properties.model_id).default
+    if (typeof rawId !== 'string') {
+      throw new Error(`elevenlabs spec: no model_id default on ${path}`)
+    }
+    return [{ rawId, schemaEndpointId: path.slice(1) }]
+  })
+  if (routes.length === 0) {
+    throw new Error('elevenlabs spec: no text-to-dialogue route')
+  }
+  return routes
 }
 
 async function listModels(
@@ -141,13 +217,35 @@ async function listModels(
   const body = (await fetchJson(ELEVENLABS_MODELS_URL, {
     headers: { 'xi-api-key': key },
   })) as Array<ElevenLabsModel>
-  const enumModels = await cachedDocs(kv, ELEVENLABS_OPENAPI_URL, async () =>
-    elevenlabsEnumModels(
-      JSON.parse(await fetchText(ELEVENLABS_OPENAPI_URL)) as OpenApiDocument,
-    ),
+  // The `#` suffix keys this parse apart from the older cached array.
+  const { enumModels, dialogue } = await cachedDocs(
+    kv,
+    `${ELEVENLABS_OPENAPI_URL}#models-758`,
+    async () => {
+      const spec = JSON.parse(
+        await fetchText(ELEVENLABS_OPENAPI_URL),
+      ) as OpenApiDocument
+      return {
+        enumModels: elevenlabsEnumModels(spec),
+        dialogue: elevenlabsDialogueRoutes(spec),
+      }
+    },
+    SPEC_MODELS,
   )
   const speechIds = new Set(body.map((m) => m.model_id))
-  const speechPrice = await elevenLabsSpeechPricing(kv)
+  // A dialogue default the listing omits would bind to no row, silently.
+  const unlisted = dialogue.find((d) => !speechIds.has(d.rawId))
+  if (unlisted) {
+    throw new Error(
+      `elevenlabs: ${unlisted.schemaEndpointId} names unlisted model ${unlisted.rawId}`,
+    )
+  }
+  const docs = docsRun()
+  const priceOf = await tryDocs(docs, ELEVENLABS_PRICING_URL, (cached) =>
+    elevenLabsModelPricing(kv, cached),
+  )
+  const priced = (rawId: string) =>
+    priceOf ? priceOf(rawId) : unavailable('pricing')
   const speech: Array<ModelInfo> = body.map((m) => ({
     rawId: m.model_id,
     displayName: m.name ?? null,
@@ -159,8 +257,15 @@ async function listModels(
       canDoVoiceConversion: m.can_do_voice_conversion,
       languages: m.languages?.map((l) => l.language_id),
     },
-    // Speech-to-speech-only rows are not the Text to Speech product.
-    ...(m.can_do_text_to_speech === false ? {} : speechPrice(m.model_id)),
+    otherSchemaEndpointIds: dialogue
+      .filter((d) => d.rawId === m.model_id)
+      .map((d) => d.schemaEndpointId),
+    // Speech-to-speech-only rows run on the voice changer route, not the
+    // provider default (#809).
+    ...(m.can_do_text_to_speech === false && m.can_do_voice_conversion === true
+      ? { schemaEndpointId: ELEVENLABS_VOICE_CHANGER_ROUTE }
+      : {}),
+    ...priced(m.model_id),
   }))
   // A speech id that also sits in an enum keeps its speech row.
   const extra: Array<ModelInfo> = enumModels
@@ -172,8 +277,9 @@ async function listModels(
       releasedAt: curatedReleasedAt(ELEVENLABS_RELEASE_DATES, m.rawId),
       schemaEndpointId: m.schemaEndpointId,
       deprecated: m.deprecated,
+      ...priced(m.rawId),
     }))
-  return { models: [...speech, ...extra] }
+  return { models: [...speech, ...extra], docsFailures: docsReport(docs) }
 }
 
 export const elevenlabsProvider: ProviderConfig = {

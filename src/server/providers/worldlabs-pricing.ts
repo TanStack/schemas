@@ -6,12 +6,15 @@
  * so that id stays unpriced. A page that prices none of the fixed models
  * throws.
  */
+import { z } from 'zod'
+
 import { compileUnitCard } from '@modelschemas/rate-card'
 import type { UnitCardSpec } from '@modelschemas/rate-card'
 
 import { tagDocsFacts } from './fact-sources.ts'
 import { assertParsed, markdownTableRows } from './model-facts.ts'
 import type { cachedDocs } from './model-facts.ts'
+import { UNIT_CARD_SPEC } from './unit-card-shape.ts'
 import { fetchText, sha256Text } from './types.ts'
 import type { ModelInfo } from './types.ts'
 
@@ -153,20 +156,31 @@ export function parseWorldlabsPricing(page: string): Map<string, UnitCardSpec> {
 
 type PricedFacts = Pick<ModelInfo, 'pricing' | 'factSources'>
 
+const MODEL_CARDS = z.object({
+  cards: z.record(z.string(), UNIT_CARD_SPEC),
+  hash: z.string(),
+  extractedAt: z.string(),
+})
+
 export async function worldlabsModelPricing(
   kv: KVNamespace | undefined,
   cached: typeof cachedDocs,
 ): Promise<(rawId: string) => PricedFacts> {
-  const doc = await cached(kv, WORLDLABS_PRICING_URL, async () => {
-    const source = await fetchText(WORLDLABS_PRICING_URL)
-    const parsed = parseWorldlabsPricing(source)
-    assertParsed(parsed, 'worldlabs pricing page')
-    return {
-      cards: Object.fromEntries(parsed),
-      hash: await sha256Text(source),
-      extractedAt: new Date().toISOString(),
-    }
-  })
+  const doc = await cached(
+    kv,
+    WORLDLABS_PRICING_URL,
+    async () => {
+      const source = await fetchText(WORLDLABS_PRICING_URL)
+      const parsed = parseWorldlabsPricing(source)
+      assertParsed(parsed, 'worldlabs pricing page')
+      return {
+        cards: Object.fromEntries(parsed),
+        hash: await sha256Text(source),
+        extractedAt: new Date().toISOString(),
+      }
+    },
+    MODEL_CARDS,
+  )
   return (rawId) => {
     const spec = doc.cards[rawId]
     if (!spec) return {}
