@@ -333,10 +333,14 @@ export const DOCS_TTL_SECONDS = 6 * 60 * 60
 // v59: an Anthropic pricing entry gained `priority` (fast mode, #769).
 // A v58 entry has none, so a fast-mode request would price standard
 // for six hours.
-// v60: a Gemini token section may carry video-output tokens per second
-// (#765). A v59 entry has none, so Omni would stay usage-only until the
-// pricing page expired from cache.
-const DOCS_CACHE_VERSION = 'v60'
+// v60: Gemini model pages read a Documents link and a format list in
+// parentheses (`Documents (PDF, Office, OpenDocument)`, #839). A v59
+// entry stored `modalities: null` for the Gemini 4 rows.
+// v61: a Gemini token section may carry video-output tokens per second
+// (#765). A v60 entry has none, so Omni would stay usage-only until the
+// pricing page expired from cache. A v60 entry from the other branch may
+// also lack the updated Gemini model-page modalities.
+const DOCS_CACHE_VERSION = 'v61'
 
 /** Fresh-window key for one parsed docs page. Shared with the stale copy. */
 export function docsCacheKey(url: string): string {

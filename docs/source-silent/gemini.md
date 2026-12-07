@@ -130,4 +130,6 @@
 
 - `gemini/gemini-pro-latest`: serverTools — no model page; the changelog binds it to gemini-3-pro-preview, which its own page says was shut down on 2026-03-09, so no live page states its tools (#707), https://aistudio.google.com/docs/changelog.md, checked 2026-11-21
 
+- `gemini/gemini-pro-latest`: modalities — no model page (the URL 404s); the changelog binds it to gemini-3-pro-preview, which deprecations shut down on 2026-03-09, so no live page states its media (#839), https://aistudio.google.com/docs/changelog.md, checked 2026-12-08
+
 - `gemini/antigravity-preview-latest`: serverTools — no model page (the URL 404s); the models index and the changelog name antigravity-preview-09-2026 and do not bind this alias, so that page's tools are not transferred (#707), https://aistudio.google.com/docs/changelog.md, checked 2026-12-04
