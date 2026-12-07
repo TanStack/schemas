@@ -571,7 +571,9 @@ reviewer; deployment branches limited to `main` and tags `v*`.
 3. That merge's Publish run sees no changesets and a version npm lacks,
    so it runs CI, packs, then (after the `npm` environment approval)
    `npm stage publish`. Inspect the tarball artifacts on the run. Pushing
-   a `vX.Y.Z` tag still works as a manual trigger.
+   a `vX.Y.Z` tag still works as a manual trigger. Approve within 7 days:
+   the tarball artifact expires then, and the approved job fails. Cancel
+   a run left waiting longer and rerun Publish on main.
 4. On [npmjs.com](https://www.npmjs.com) → **Staged Packages**, 2FA-approve
    in the same order as bootstrap. Until you approve, `npm install` cannot
    see the version.
