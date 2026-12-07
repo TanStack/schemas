@@ -310,8 +310,8 @@ ones).
   `verifiedAt`, bound only to the exact model and route observed. Probed
   facts live in D1, never in source (#717): the Worker's own probe cron
   (`PROBE_CRON`, hourly at :07, `src/server/ingest/probe-facts.ts`)
-  appends one `probe_observations` row per request it sent (value null
-  when the response stated nothing). Per invocation, under
+  appends one `probe_observations` row per fact of each request it sent
+  (`CHECK_FACTS`; value null when the response stated nothing). Per invocation, under
   `PROBE_REQUEST_BUDGET` (12) and `PROBE_PROVIDER_BUDGET` (4), it first
   confirms a decided but unserved value, then probes a chat row of an
   enabled provider (`chatProbes` in `probes/index.ts`) whose probeable
@@ -340,7 +340,10 @@ ones).
   whose message a rule reads (fixtures of real bodies); a 2xx, auth, 429,
   5xx or unread message records nothing. `reasoning.mandatory` needs the
   provider's `mandatoryRule` opt-in (per-model level list, no other
-  reasoning control). No rule writes `contextWindow` yet. No probe
+  reasoning control). The same `off` refusal states `reasoning.efforts`
+  (#850): the level list as given, filled on an `effort` row with no
+  list (`factSources.efforts`), and planned for such a row unless it
+  states `mandatory: false` (it would take `none`, a billed 2xx). No rule writes `contextWindow` yet. No probe
   data is kept as source (#748): an OpenCode Go Gemini row binds
   `models/<id>:generateContent` because the live Go models list states
   `api.generate-content` for that id (`openCodeRouteSpec` drops a
