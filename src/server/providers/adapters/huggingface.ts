@@ -359,15 +359,20 @@ async function listModels(
   let unread = false
   for (const url of HF_REASONING_GUIDES) {
     const doc = await tryDocs(guide, url, (cached) =>
-      cached(kv, url, async () => {
-        const html = await fetchText(url, {
-          signal: AbortSignal.timeout(30_000),
-        })
-        return {
-          ids: parseHfHostedReasoning(html),
-          hash: await sha256Text(html),
-        }
-      }, HOSTED_REASONING),
+      cached(
+        kv,
+        url,
+        async () => {
+          const html = await fetchText(url, {
+            signal: AbortSignal.timeout(30_000),
+          })
+          return {
+            ids: parseHfHostedReasoning(html),
+            hash: await sha256Text(html),
+          }
+        },
+        HOSTED_REASONING,
+      ),
     )
     if (!doc) {
       unread = true

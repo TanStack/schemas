@@ -642,13 +642,18 @@ function grokMultiAgentTools(
   run: DocsRun,
 ): Promise<GrokMultiAgentTools | null> {
   return tryDocs(run, GROK_MULTI_AGENT_URL, (cached) =>
-    cached(kv, GROK_MULTI_AGENT_URL, async () => {
-      const markdown = await fetchText(GROK_MULTI_AGENT_URL)
-      return {
-        byModel: parseGrokMultiAgentTools(markdown),
-        hash: await sha256Text(markdown),
-      }
-    }, GROK_MULTI_AGENT_TOOLS),
+    cached(
+      kv,
+      GROK_MULTI_AGENT_URL,
+      async () => {
+        const markdown = await fetchText(GROK_MULTI_AGENT_URL)
+        return {
+          byModel: parseGrokMultiAgentTools(markdown),
+          hash: await sha256Text(markdown),
+        }
+      },
+      GROK_MULTI_AGENT_TOOLS,
+    ),
   )
 }
 
@@ -697,23 +702,33 @@ async function grokModelFacts(
       extras(GROK_LANGUAGE_MODELS_URL),
       extras(GROK_IMAGE_MODELS_URL),
       extras(GROK_VIDEO_MODELS_URL),
-      cachedDocs(kv, GROK_DOCS_MODELS_URL, async () => {
-        const markdown = await fetchText(GROK_DOCS_MODELS_URL)
-        const parsed = parseGrokContextWindows(markdown)
-        assertParsed(parsed, 'xai models docs')
-        return { contexts: Object.fromEntries(parsed) }
-      }, GROK_CONTEXT_WINDOWS),
+      cachedDocs(
+        kv,
+        GROK_DOCS_MODELS_URL,
+        async () => {
+          const markdown = await fetchText(GROK_DOCS_MODELS_URL)
+          const parsed = parseGrokContextWindows(markdown)
+          assertParsed(parsed, 'xai models docs')
+          return { contexts: Object.fromEntries(parsed) }
+        },
+        GROK_CONTEXT_WINDOWS,
+      ),
       grokHostedTools(kv, run),
       // Null when the page fails to load or parse: video rows keep their
       // stored card and the failure is in `docsFailures`.
       tryDocs(run, GROK_MODELS_PAGE_URL, (cached) =>
-        cached(kv, GROK_MODELS_PAGE_URL, async () => {
-          const parsed = parseGrokVideoPrices(
-            await fetchText(GROK_MODELS_PAGE_URL),
-          )
-          assertParsed(parsed, 'xai models page video prices')
-          return Object.fromEntries(parsed)
-        }, GROK_VIDEO_PRICES),
+        cached(
+          kv,
+          GROK_MODELS_PAGE_URL,
+          async () => {
+            const parsed = parseGrokVideoPrices(
+              await fetchText(GROK_MODELS_PAGE_URL),
+            )
+            assertParsed(parsed, 'xai models page video prices')
+            return Object.fromEntries(parsed)
+          },
+          GROK_VIDEO_PRICES,
+        ),
       ),
       grokMultiAgentTools(kv, run),
     ])
@@ -743,16 +758,21 @@ async function grokModelFacts(
   >()
   await mapConcurrent(language.models ?? [], 8, async (m) => {
     try {
-      const page = await cachedDocs(kv, GROK_MODEL_PAGE(m.id), async () => {
-        const markdown = await fetchText(GROK_MODEL_PAGE(m.id))
-        return {
-          value: parseGrokReasoning(markdown),
-          reasons: grokReasons(markdown),
-          maxOutput: parseGrokMaxOutput(markdown),
-          aliases: parseGrokPageAliases(markdown),
-          hash: await sha256Text(markdown),
-        }
-      }, GROK_MODEL_PAGE_FACTS)
+      const page = await cachedDocs(
+        kv,
+        GROK_MODEL_PAGE(m.id),
+        async () => {
+          const markdown = await fetchText(GROK_MODEL_PAGE(m.id))
+          return {
+            value: parseGrokReasoning(markdown),
+            reasons: grokReasons(markdown),
+            maxOutput: parseGrokMaxOutput(markdown),
+            aliases: parseGrokPageAliases(markdown),
+            hash: await sha256Text(markdown),
+          }
+        },
+        GROK_MODEL_PAGE_FACTS,
+      )
       if (
         !page.value &&
         !page.reasons &&
