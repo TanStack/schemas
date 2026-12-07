@@ -65,9 +65,11 @@ describe('replicate prediction prices', () => {
       SOURCE,
     )
     expect(card?.tables.rate).toEqual({
-      base: {
-        output_tokens: 0.01 / 1000,
-        input_tokens: 3.75 / 1_000_000,
+      standard: {
+        base: {
+          output_tokens: 0.01 / 1000,
+          input_tokens: 3.75 / 1_000_000,
+        },
       },
     })
   })
@@ -362,8 +364,10 @@ describe('replicate prompt-length token tiers', () => {
   it('compiles the base tier and the re-quote above the threshold', () => {
     const card = compileReplicateBilling({ current_tiers: [low, high] }, SOURCE)
     expect(card?.tables.rate).toEqual({
-      base: { input_tokens: 2e-6, output_tokens: 1.2e-5 },
-      '200000': { input_tokens: 4e-6, output_tokens: 1.8e-5 },
+      standard: {
+        base: { input_tokens: 2e-6, output_tokens: 1.2e-5 },
+        '200000': { input_tokens: 4e-6, output_tokens: 1.8e-5 },
+      },
     })
   })
 

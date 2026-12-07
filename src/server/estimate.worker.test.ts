@@ -272,7 +272,10 @@ describe('estimateCost', () => {
         usage,
       })
       // 8000 × 1.25/M + 4000 × 0.125/M + 800 × 10/M, not 0.0235.
-      expect(outcome).toMatchObject({ ok: true, result: { defaulted: [] } })
+      expect(outcome).toMatchObject({
+        ok: true,
+        result: { defaulted: ['service_tier'] },
+      })
       if (outcome.ok && 'amount' in outcome.result) {
         expect(outcome.result.amount).toBeCloseTo(0.0185, 10)
       }
@@ -379,7 +382,7 @@ describe('estimateCost', () => {
         currency: 'CNY',
         cardSource: GPT_4O.source,
         estimated: [],
-        defaulted: [],
+        defaulted: ['service_tier'],
         ignored: [],
       },
     })

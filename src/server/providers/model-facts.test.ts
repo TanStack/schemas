@@ -5,6 +5,7 @@ import nativeDocs from './fixtures/native-reasoning-docs.json'
 import { anthropicCapabilities } from './anthropic.ts'
 import {
   anthropicModelPricing,
+  parseAnthropicFastMode,
   parseAnthropicPricing,
 } from './anthropic-pricing.ts'
 import { ANTHROPIC_PRICING_PAGE } from './fixtures/anthropic-pricing.ts'
@@ -51,6 +52,7 @@ import {
   parseModelPage,
   parseModelPricing,
   parseOpenAiSearchPricing,
+  parseOpenAiServiceTiers,
   parseReasoningEffort,
 } from './openai-model-docs.ts'
 
@@ -1248,6 +1250,78 @@ Fast
   })
 })
 
+describe('openai service tiers', () => {
+  const page = `Short context: ≤272K input tokens. Long context: >272K input tokens.
+
+Flex
+
+| Model | Input | Output | Cached input |
+| --- | --- | --- | --- |
+| gpt-5-mini | $0.125 | $1.00 | $0.0125 |
+
+Fast
+
+| Model | Short context input | Short context output | Short context cached input | Short context 30m write | Short context 12h write | Long context input | Long context output | Long context cached input | Long context 30m write | Long context 12h write |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| gpt-6.2-astra | $16.00 | $80.00 | $0.80 | $20.00 | $40.00 | $32.00 | $120.00 | $1.60 | $40.00 | $80.00 |
+| gpt-5.5 (<272K context length) | $12.50 | $75.00 | $1.25 | - | - | - | - | - | - | - |
+
+Ultrafast
+
+| Model | Input | Output |
+| --- | --- | --- |
+| gpt-6-astra | $60.00 | $300.00 |
+`
+
+  it('prices Flex as flex and Fast as priority, and drops 12-hour columns', () => {
+    const doc = parseOpenAiServiceTiers(page)
+    expect(doc.flex['gpt-5-mini']).toEqual({
+      rates: {
+        input_tokens: 0.125 / 1e6,
+        output_tokens: 1 / 1e6,
+        cache_read_tokens: 0.0125 / 1e6,
+      },
+    })
+    expect(doc.priority['gpt-6.2-astra']?.rates).toEqual({
+      input_tokens: 16 / 1e6,
+      output_tokens: 80 / 1e6,
+      cache_read_tokens: 0.8 / 1e6,
+      cache_write_tokens: 20 / 1e6,
+    })
+    expect(doc.priority['gpt-6.2-astra']?.tiers).toEqual([
+      {
+        minPromptTokens: 272_000,
+        rates: {
+          input_tokens: 32 / 1e6,
+          output_tokens: 120 / 1e6,
+          cache_read_tokens: 1.6 / 1e6,
+          cache_write_tokens: 40 / 1e6,
+        },
+      },
+    ])
+    expect(doc.priority['gpt-5.5']).toEqual({
+      rates: {
+        input_tokens: 12.5 / 1e6,
+        output_tokens: 75 / 1e6,
+        cache_read_tokens: 1.25 / 1e6,
+      },
+    })
+    expect(doc.priority['gpt-6-astra']).toBeUndefined()
+    expect(doc.flex['gpt-6-astra']).toBeUndefined()
+  })
+
+  it('throws when a long-context row is only partly priced', () => {
+    expect(() =>
+      parseOpenAiServiceTiers(
+        page.replace(
+          '| gpt-5.5 (<272K context length) | $12.50 | $75.00 | $1.25 | - | - | - | - | - | - | - |',
+          '| gpt-5.5 (<272K context length) | $12.50 | $75.00 | $1.25 | - | - | $25.00 | - | - | - | - |',
+        ),
+      ),
+    ).toThrow(/long-context row is partial/)
+  })
+})
+
 describe('anthropic pricing page', () => {
   it('reads HTML-footnoted cache rates from the upstream table', () => {
     const rows = parseAnthropicPricing(ANTHROPIC_PRICING_PAGE)
@@ -1394,6 +1468,79 @@ describe('anthropic pricing page', () => {
         ),
       ),
     ).toThrow(/unreadable prompt-length row/)
+  })
+
+  const fast = `${haiku}
+
+### Fast mode pricing
+
+Fast mode pricing applies across the full context window.
+
+| Model | Input | Output |
+| --- | --- | --- |
+| Claude Haiku 5.5 | $0.20 USD / MTok | $1 USD / MTok |
+`
+
+  it('prices fast mode as a flat priority sheet and scales cache from the standard base', async () => {
+    expect(parseAnthropicFastMode(haiku).size).toBe(0)
+    const pricingFor = await anthropicModelPricing(
+      undefined,
+      async (_kv, _url, load) => load(),
+      async () => new Response(fast),
+    )
+    const card = parseStoredRateCard(pricingFor('Claude Haiku 5.5').pricing)
+    if (!card) throw new Error('did not compile')
+    const at = (service_tier: string, usage: Record<string, number>) =>
+      price(card, { service_tier }, usage)
+    // Standard still re-quotes past 100k. Priority stays on the fast rate.
+    expect(
+      at('standard', { input_tokens: 150_000, output_tokens: 0 }),
+    ).toBeCloseTo(0.075)
+    expect(
+      at('priority', { input_tokens: 150_000, output_tokens: 0 }),
+    ).toBeCloseTo(0.03)
+    // Fast input is twice the short standard input, so cache levers double.
+    expect(
+      at('priority', {
+        input_tokens: 0,
+        cache_read_tokens: 1_000_000,
+        cache_write_tokens: 1_000_000,
+        cache_write_1h_tokens: 1_000_000,
+        output_tokens: 1_000_000,
+      }),
+    ).toBeCloseTo(0.02 + 0.25 + 0.4 + 1)
+    expect(() => at('flex', { input_tokens: 1, output_tokens: 0 })).toThrow(
+      expect.objectContaining({ code: 'missing-key' }),
+    )
+    const plain = parseStoredRateCard(pricingFor('Claude Haiku 4.5').pricing)
+    if (!plain) throw new Error('did not compile')
+    expect(() =>
+      price(
+        plain,
+        { service_tier: 'priority' },
+        { input_tokens: 1, output_tokens: 0 },
+      ),
+    ).toThrow(expect.objectContaining({ code: 'missing-key' }))
+  })
+
+  it('throws when the fast-mode section prices nothing or names an unpriced model', async () => {
+    const load = async (markdown: string) =>
+      anthropicModelPricing(
+        undefined,
+        async (_kv, _url, read) => read(),
+        async () => new Response(markdown),
+      )
+    await expect(
+      load(`${haiku}\n\n### Fast mode pricing\n\nNo table.\n`),
+    ).rejects.toThrow(/fast mode pricing parsed nothing/)
+    await expect(
+      load(
+        fast.replace(
+          '| Claude Haiku 5.5 | $0.20 USD / MTok | $1 USD / MTok |',
+          '| Claude Opus 9 | $10 USD / MTok | $50 USD / MTok |',
+        ),
+      ),
+    ).rejects.toThrow(/fast mode row "claude opus 9" has no standard price/)
   })
 })
 

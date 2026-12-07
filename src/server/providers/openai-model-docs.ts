@@ -18,6 +18,7 @@ import type {
   RateCard,
   Table,
   TokenRateTier,
+  TokenServiceTier,
   UnitCardSpec,
 } from '@modelschemas/rate-card'
 import { z } from 'zod'
@@ -212,6 +213,11 @@ export interface DocsPricing {
    * does not state a 12-hour price.
    */
   cacheWrite12h?: number
+  /**
+   * Flex and Fast (the card's `priority`) sheets from the pricing page.
+   * Standard stays the model page's own table.
+   */
+  serviceTiers?: { priority?: TokenServiceTier; flex?: TokenServiceTier }
 }
 
 /** Unit a price is quoted in → the lever it bills, and units per quote. */
@@ -397,6 +403,157 @@ export function parseOpenAiSearchPricing(
     out.set(model, rates)
   }
   return out
+}
+
+const PRICING_TIER_NAMES = [
+  'Standard',
+  'Batch',
+  'Flex',
+  'Fast',
+  'Ultrafast',
+] as const
+
+/** Short-context column → lever. 12-hour writes stay on the model page. */
+const SHORT_TIER_LEVERS: Record<string, string> = {
+  input: 'input_tokens',
+  'short context input': 'input_tokens',
+  output: 'output_tokens',
+  'short context output': 'output_tokens',
+  'cached input': 'cache_read_tokens',
+  'short context cached input': 'cache_read_tokens',
+  'short context 30m write': 'cache_write_tokens',
+}
+
+const LONG_TIER_LEVERS: Record<string, string> = {
+  'long context input': 'input_tokens',
+  'long context output': 'output_tokens',
+  'long context cached input': 'cache_read_tokens',
+  'long context 30m write': 'cache_write_tokens',
+}
+
+export interface OpenAiServiceTierDoc {
+  priority: Record<string, TokenServiceTier>
+  flex: Record<string, TokenServiceTier>
+}
+
+/**
+ * Flex and Fast sheets from the pricing page's flagship tables. Fast is
+ * the card's `priority`: OpenAI renamed Priority processing to Fast mode
+ * and still bills `service_tier: "priority"` at these rates. Batch and
+ * Ultrafast are not service-tier values. A heading with no priced row
+ * throws, and so does a cell that is neither a dollar amount nor a dash.
+ */
+export function parseOpenAiServiceTiers(
+  markdown: string,
+): OpenAiServiceTierDoc {
+  const end = markdown.search(/\nMultimodal models\b/)
+  const flagship = end < 0 ? markdown : markdown.slice(0, end)
+  const threshold = longContextThreshold(flagship)
+  const flex = tierRows(flagship, 'Flex', threshold)
+  const priority = tierRows(flagship, 'Fast', threshold)
+  if (Object.keys(flex).length === 0 || Object.keys(priority).length === 0) {
+    throw new Error('openai pricing page: flex or fast table parsed nothing')
+  }
+  return { flex, priority }
+}
+
+function longContextThreshold(flagship: string): number {
+  const stated = flagship.match(
+    /short context:\s*≤\s*([\d,.]+\s*[km]?)\s*input tokens\.\s*long context:\s*>\s*([\d,.]+\s*[km]?)/i,
+  )
+  const short = tokenCount(stated?.[1])
+  const long = tokenCount(stated?.[2])
+  if (short === null || short !== long || short <= 0) {
+    throw new Error('openai pricing page: no long-context threshold')
+  }
+  return short
+}
+
+function tierRows(
+  flagship: string,
+  name: (typeof PRICING_TIER_NAMES)[number],
+  threshold: number,
+): Record<string, TokenServiceTier> {
+  const names = PRICING_TIER_NAMES.join('|')
+  const block = new RegExp(
+    `(?:^|\\n)${name}\\n([\\s\\S]*?)(?=\\n(?:${names})\\n|$)`,
+  ).exec(flagship)?.[1]
+  if (block === undefined) {
+    throw new Error(`openai pricing page: no ${name} tier`)
+  }
+  const out: Record<string, TokenServiceTier> = {}
+  let header: Array<string> | null = null
+  for (const row of markdownTableRows(block)) {
+    if (row[0] === 'Model') {
+      header = row.map((cell) => cell.trim().toLowerCase())
+      continue
+    }
+    if (!header || !row[0]) continue
+    const id = row[0].replace(/\s*\([^)]*\)/g, '').trim()
+    if (!/^[\w.-]+$/.test(id)) {
+      throw new Error(
+        `openai pricing page: unreadable ${name} model "${row[0]}"`,
+      )
+    }
+    if (id in out) {
+      throw new Error(`openai pricing page: duplicate ${name} row "${id}"`)
+    }
+    out[id] = tierSheet(header, row, threshold, `${name} ${id}`)
+  }
+  return out
+}
+
+function tierSheet(
+  header: Array<string>,
+  row: Array<string>,
+  threshold: number,
+  label: string,
+): TokenServiceTier {
+  const rates: Record<string, number> = {}
+  const long: Record<string, number> = {}
+  let longPriced = false
+  let longDash = false
+  for (let index = 1; index < header.length; index += 1) {
+    const column = header[index] ?? ''
+    if (column.includes('12h') || column === '') continue
+    const lever = SHORT_TIER_LEVERS[column]
+    const longLever = LONG_TIER_LEVERS[column]
+    if (!lever && !longLever) {
+      throw new Error(`openai pricing page: unknown column "${column}"`)
+    }
+    const cell = row[index]?.trim() ?? ''
+    const dash = cell === '-' || cell === '—' || cell === '–' || cell === ''
+    if (dash) {
+      if (longLever) longDash = true
+      continue
+    }
+    const amount = usd(cell)
+    if (amount === null) {
+      throw new Error(`openai pricing page: unreadable ${label} cell "${cell}"`)
+    }
+    const perToken = amount / 1e6
+    if (lever) rates[lever] = perToken
+    if (longLever) {
+      long[longLever] = perToken
+      longPriced = true
+    }
+  }
+  if (rates.input_tokens === undefined && rates.output_tokens === undefined) {
+    throw new Error(
+      `openai pricing page: ${label} prices neither input nor output`,
+    )
+  }
+  if (longPriced && longDash) {
+    throw new Error(`openai pricing page: ${label} long-context row is partial`)
+  }
+  return {
+    rates,
+    ...(longPriced
+      ? {
+          tiers: [{ minPromptTokens: threshold, rates: { ...rates, ...long } }],
+        }
+      : {}),
+  }
 }
 
 /**
@@ -1067,22 +1224,38 @@ function withTwelveHourCacheWrite(
   }
 }
 
-/** `cache_write_12h` table: one USD-per-token rate per prompt tier. */
+/**
+ * `cache_write_12h` table: service tier, then prompt tier, then the
+ * USD-per-token rate. The stated amount is the standard short-context
+ * write. Every other row scales by its 30-minute write over that base,
+ * which is how a service tier and a long prompt re-quote the same write.
+ * A service tier whose sheet does not price cache writes is left out.
+ */
 function twelveHourRates(card: RateCard, perToken: number): Table | null {
   const rate = card.tables.rate
   if (!rate) return null
-  const baseRow = rate.base
+  const standard = rate.standard
+  if (!isRecord(standard)) return null
+  const baseRow = standard.base
   if (!isRecord(baseRow)) return null
   const baseWrite = baseRow.cache_write_tokens
   if (typeof baseWrite !== 'number' || !(baseWrite > 0)) return null
   const table: Table = {}
-  for (const [key, row] of Object.entries(rate)) {
-    if (!isRecord(row)) return null
-    const write = row.cache_write_tokens
-    if (typeof write !== 'number' || write < 0) return null
-    table[key] = perToken * (write / baseWrite)
+  for (const [service, sheet] of Object.entries(rate)) {
+    if (!isRecord(sheet)) return null
+    const rows: Table = {}
+    let writes = false
+    for (const [key, row] of Object.entries(sheet)) {
+      if (!isRecord(row)) return null
+      const write = row.cache_write_tokens
+      if (write === undefined) continue
+      if (typeof write !== 'number' || write < 0) return null
+      rows[key] = perToken * (write / baseWrite)
+      writes = true
+    }
+    if (writes) table[service] = rows
   }
-  return Object.keys(table).length > 0 ? table : null
+  return isRecord(table.standard) ? table : null
 }
 
 /**
@@ -1134,14 +1307,24 @@ function rewriteCacheWriteTerm(term: unknown): Expr | null {
   if (!isRecord(spec) || spec.table !== 'rate' || !isList(spec.keys)) {
     return null
   }
-  const [tierKey, lever] = spec.keys
-  if (lever !== 'cache_write_tokens' || !isExpr(tierKey) || !isExpr(lookup)) {
+  const [serviceKey, tierKey, lever] = spec.keys
+  if (
+    lever !== 'cache_write_tokens' ||
+    !isExpr(serviceKey) ||
+    !isExpr(tierKey) ||
+    !isExpr(lookup)
+  ) {
     return null
   }
   const selected: Expr = {
     if: [
       { '==': [{ var: 'ttl' }, '12h'] },
-      { lookup: { table: 'cache_write_12h', keys: [tierKey] } },
+      {
+        lookup: {
+          table: 'cache_write_12h',
+          keys: [serviceKey, tierKey],
+        },
+      },
       lookup,
     ],
   }
@@ -1163,13 +1346,37 @@ function isExpr(value: unknown): value is Expr {
  * stated 12-hour rate cannot be attached, so the poll does not store a
  * card that prices that write at the 30-minute rate.
  */
+/** Flex and Fast sheets for one model id, when the pricing page names it. */
+function attachServiceTiers(
+  pricing: DocsPricing,
+  doc: OpenAiServiceTierDoc | null,
+  rawId: string | undefined,
+): DocsPricing {
+  if (!doc || !rawId) return pricing
+  const priority = doc.priority[rawId]
+  const flex = doc.flex[rawId]
+  if (!priority && !flex) return pricing
+  return {
+    ...pricing,
+    serviceTiers: {
+      ...(priority ? { priority } : {}),
+      ...(flex ? { flex } : {}),
+    },
+  }
+}
+
 export function compileModelPricingCard(
   pricing: DocsPricing,
   source: RateCard['source'],
 ): RateCard | null {
   if (pricing.session) return compileLiveSessionCard(pricing.session, source)
   if (pricing.unit) return compileUnitCard(pricing.unit, source)
-  const card = compileTokenCard(pricing.rates, pricing.tiers, source)
+  const card = compileTokenCard(
+    pricing.rates,
+    pricing.tiers,
+    source,
+    pricing.serviceTiers ? { serviceTiers: pricing.serviceTiers } : undefined,
+  )
   if (!card || pricing.cacheWrite12h === undefined) return card
   return withTwelveHourCacheWrite(card, pricing.cacheWrite12h)
 }
@@ -1183,6 +1390,18 @@ const SEARCH_PRICING = z.object({
   cacheReadNotOffered: z.array(z.string()),
   hash: z.string(),
   extractedAt: z.string(),
+})
+
+const SERVICE_TIER = z.object({
+  rates: RATES,
+  tiers: z
+    .array(z.object({ minPromptTokens: z.number(), rates: RATES }))
+    .optional(),
+})
+
+const SERVICE_TIER_DOC = z.object({
+  priority: z.record(z.string(), SERVICE_TIER),
+  flex: z.record(z.string(), SERVICE_TIER),
 })
 
 const MODEL_PAGE = z.object({
@@ -1274,6 +1493,24 @@ export async function openaiModelFacts(
       SEARCH_PRICING,
     ),
   )
+  const serviceTiers = await tryDocs(
+    run,
+    `${OPENAI_PRICING_URL}#service-tiers`,
+    (cached) =>
+      cached(
+        kv,
+        `${OPENAI_PRICING_URL}#service-tiers`,
+        async () => {
+          const markdown = await fetchText(
+            OPENAI_PRICING_URL,
+            undefined,
+            fetcher,
+          )
+          return parseOpenAiServiceTiers(markdown)
+        },
+        SERVICE_TIER_DOC,
+      ),
+  )
   const pageLoads = await mapConcurrent(needed, 8, async (slug) => {
     const page = await tryDocs(run, OPENAI_MODEL_PAGE(slug), (cached) =>
       cached(
@@ -1327,14 +1564,21 @@ export async function openaiModelFacts(
               extractedAt: loaded.page.extractedAt,
             })
           : loaded.page.pricing
-            ? compileModelPricingCard(loaded.page.pricing, {
-                url,
-                hash: loaded.page.hash,
-                extractedAt: loaded.page.extractedAt,
-                ...(loaded.page.pricing.expiresAt && {
-                  expiresAt: loaded.page.pricing.expiresAt,
-                }),
-              })
+            ? compileModelPricingCard(
+                attachServiceTiers(
+                  loaded.page.pricing,
+                  serviceTiers,
+                  loaded.page.ids[0],
+                ),
+                {
+                  url,
+                  hash: loaded.page.hash,
+                  extractedAt: loaded.page.extractedAt,
+                  ...(loaded.page.pricing.expiresAt && {
+                    expiresAt: loaded.page.pricing.expiresAt,
+                  }),
+                },
+              )
             : null,
     }
     const facts: OpenAiDocsFacts = {
@@ -1574,6 +1818,22 @@ export async function openaiModelFacts(
     const facts = withAliases(rawId, docsFacts(rawId))
     const gaps: OpenAiDocsFacts['absent'] = { ...facts.absent }
     if (!searchDoc && !facts.pricing) gaps.pricing = 'unavailable'
+    // The pricing page's flex and fast sheets are part of the token price.
+    // A failed load keeps the stored card rather than writing standard only.
+    const inputs =
+      facts.pricing !== null &&
+      typeof facts.pricing === 'object' &&
+      'inputs' in facts.pricing
+        ? facts.pricing.inputs
+        : undefined
+    if (
+      !serviceTiers &&
+      inputs !== null &&
+      typeof inputs === 'object' &&
+      'service_tier' in inputs
+    ) {
+      gaps.pricing = 'unavailable'
+    }
     // The guide only fills efforts an effort-mode page left unlisted.
     const effortsUnlisted =
       facts.reasoning?.mode === 'effort' && !facts.reasoning.efforts?.length
@@ -1626,11 +1886,17 @@ export async function openaiModelFacts(
     // Exact id only. A dated snapshot is not the undated search row.
     const rates = searchDoc.rates[rawId]
     if (!rates) return facts
-    const pricing = compileTokenCard(rates, [], {
-      url: OPENAI_PRICING_URL,
-      hash: searchDoc.hash,
-      extractedAt: searchDoc.extractedAt,
-    })
+    const sheet = attachServiceTiers({ rates, tiers: [] }, serviceTiers, rawId)
+    const pricing = compileTokenCard(
+      sheet.rates,
+      sheet.tiers,
+      {
+        url: OPENAI_PRICING_URL,
+        hash: searchDoc.hash,
+        extractedAt: searchDoc.extractedAt,
+      },
+      sheet.serviceTiers ? { serviceTiers: sheet.serviceTiers } : undefined,
+    )
     if (!pricing) return facts
     return {
       ...facts,

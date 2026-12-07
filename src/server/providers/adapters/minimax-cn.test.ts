@@ -116,12 +116,14 @@ describe('minimax-cn', () => {
         price: { currency: ['CNY', expect.anything() as unknown] },
         tables: {
           rate: {
-            base: {
-              input_tokens: 2.1 / 1e6,
-              output_tokens: 8.4 / 1e6,
-              cache_read_tokens: 0.42 / 1e6,
+            standard: {
+              base: {
+                input_tokens: 2.1 / 1e6,
+                output_tokens: 8.4 / 1e6,
+                cache_read_tokens: 0.42 / 1e6,
+              },
+              '512000': { input_tokens: 4.2 / 1e6 },
             },
-            '512000': { input_tokens: 4.2 / 1e6 },
           },
         },
         source: { url: MINIMAX_CN.pricingUrl },

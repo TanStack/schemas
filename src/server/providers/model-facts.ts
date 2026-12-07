@@ -330,7 +330,10 @@ export const DOCS_TTL_SECONDS = 6 * 60 * 60
 // none, so a multi-agent sample cannot bind through that alias.
 // v58: a BytePlus release maker is also stored on the catalog id under a
 // leading `bytedance-` (#751). A v57 `#makers` entry lacks that alias.
-const DOCS_CACHE_VERSION = 'v58'
+// v59: an Anthropic pricing entry gained `priority` (fast mode, #769).
+// A v58 entry has none, so a fast-mode request would price standard
+// for six hours.
+const DOCS_CACHE_VERSION = 'v59'
 
 /** Fresh-window key for one parsed docs page. Shared with the stale copy. */
 export function docsCacheKey(url: string): string {

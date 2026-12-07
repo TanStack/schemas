@@ -615,7 +615,7 @@ describe('unread keys and defaults', () => {
       expect.objectContaining({
         code: 'unknown-usage-key',
         message:
-          'usage.cache_read_input_tokens: not read by this card; it reads usage.input_tokens, usage.output_tokens, usage.cache_read_tokens',
+          'usage.cache_read_input_tokens: not read by this card; it reads request.service_tier, usage.input_tokens, usage.output_tokens, usage.cache_read_tokens',
       }),
     )
   })
@@ -628,13 +628,20 @@ describe('unread keys and defaults', () => {
     )
     // 12000 × 3/M + 800 × 15/M + 4000 × 0.3/M
     expect(result.amount).toBeCloseTo(0.0492, 9)
-    expect(result).toMatchObject({ estimated: [], defaulted: [], ignored: [] })
+    expect(result).toMatchObject({
+      estimated: [],
+      defaulted: ['service_tier'],
+      ignored: [],
+    })
   })
 
   it('names a usage-bound default it applied', () => {
     expect(
       priceDetailed(card, {}, { input_tokens: 12_000, output_tokens: 800 }),
-    ).toMatchObject({ amount: 0.048, defaulted: ['cache_read_tokens'] })
+    ).toMatchObject({
+      amount: 0.048,
+      defaulted: ['service_tier', 'cache_read_tokens'],
+    })
   })
 
   it('lists a request field sent in usage as a request key', () => {
