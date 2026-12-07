@@ -178,10 +178,72 @@ export function parseFalUnitRate(section: string): FalUnitRate | null {
  * example quoting the source line, so `verifyExamples` has something real
  * to check. `null` when the section is not this shape.
  */
+/**
+ * "per second of generated audio" (and `/sec` of output video): the
+ * billed seconds are the length the request asks for as `duration`.
+ * A bare "per second" is not, so a compute second stays usage-only (#763).
+ */
+function generatedMediaSeconds(section: string): boolean {
+  return /(?:per|\/)\s*\**\s*sec(?:ond)?s?\b[^.\n]{0,80}\b(?:generated|output)\b/i.test(
+    section,
+  )
+}
+
+/**
+ * Usage `seconds` priced as generated media, estimated from request
+ * `duration` (and that field's schema default) when the caller has not
+ * supplied the real output length.
+ */
+function withDurationEstimate(
+  card: RateCard,
+  section: string,
+  requestProperties: ReadonlySet<string>,
+  requestDefaults: ReadonlyMap<string, number> | undefined,
+  source: RateCard['source'],
+): RateCard {
+  const seconds = card.inputs.seconds
+  if (
+    seconds?.kind !== 'number' ||
+    seconds.bound !== 'usage' ||
+    seconds.param !== 'seconds' ||
+    !requestProperties.has('duration') ||
+    !generatedMediaSeconds(section)
+  ) {
+    return card
+  }
+  const durationDefault = requestDefaults?.get('duration')
+  return {
+    ...card,
+    inputs: {
+      ...card.inputs,
+      seconds: {
+        param: 'seconds',
+        bound: 'usage',
+        kind: 'number',
+        estimate: {
+          inputs: {
+            duration: {
+              param: 'duration',
+              kind: 'number',
+              bound: 'request',
+              ...(durationDefault !== undefined && durationDefault > 0
+                ? { default: durationDefault }
+                : {}),
+            },
+          },
+          value: { var: 'duration' },
+          source: { url: source.url, hash: source.hash },
+        },
+      },
+    },
+  }
+}
+
 export function compileFalUnitCard(
   section: string,
   requestProperties: ReadonlySet<string>,
   source: RateCard['source'],
+  requestDefaults?: ReadonlyMap<string, number>,
 ): RateCard | null {
   const rate = parseFalUnitRate(section)
   if (rate === null) return null
@@ -198,16 +260,22 @@ export function compileFalUnitCard(
     source,
   )
   if (card === null) return null
-  return {
-    ...card,
-    examples: [
-      {
-        params: { [rate.param]: rate.count },
-        usd: rate.amount,
-        quote: rate.quote,
-      },
-    ],
-  }
+  return withDurationEstimate(
+    {
+      ...card,
+      examples: [
+        {
+          params: { [rate.param]: rate.count },
+          usd: rate.amount,
+          quote: rate.quote,
+        },
+      ],
+    },
+    section,
+    requestProperties,
+    requestDefaults,
+    source,
+  )
 }
 
 /**
@@ -220,12 +288,13 @@ export function priceFalNamedSection(
   section: string,
   requestProperties: ReadonlySet<string>,
   source: RateCard['source'],
+  requestDefaults?: ReadonlyMap<string, number>,
 ): RateCard | null {
   if (usdAmounts(section).length === 0) return null
   // Unit rate first: a per-image line must not be reread as tokens.
   // Token sections name "units" or "tokens", which this unit list refuses.
   return (
-    compileFalUnitCard(section, requestProperties, source) ??
+    compileFalUnitCard(section, requestProperties, source, requestDefaults) ??
     compileFalTokenCard(section, source)
   )
 }

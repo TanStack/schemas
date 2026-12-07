@@ -31,7 +31,10 @@ import {
 import type { LeverShapes } from './fal-lever-shapes.ts'
 import { priceFalNamedSection, usdAmounts } from './fal-unit-rate.ts'
 import { markdownSection } from '#/server/providers/model-facts.ts'
-import { requestSchemaProperties } from '#/server/providers/fact-sources.ts'
+import {
+  requestSchemaNumberDefaults,
+  requestSchemaProperties,
+} from '#/server/providers/fact-sources.ts'
 import type { ModelFactSources } from '#/server/providers/types.ts'
 import { sha256Text } from '#/server/providers/types.ts'
 import {
@@ -650,10 +653,13 @@ async function loadRequestProperties(
   /** `image_size` and `num_images` only: what a megapixels estimate reads. */
   sizing: Map<string, Record<string, unknown>>
   shapes: Map<string, LeverShapes>
+  /** Positive numeric defaults, including `duration` for a seconds estimate. */
+  defaults: Map<string, ReadonlyMap<string, number>>
 }> {
   const names = new Map<string, Set<string>>()
   const shapes = new Map<string, LeverShapes>()
   const sizing = new Map<string, Record<string, unknown>>()
+  const defaults = new Map<string, ReadonlyMap<string, number>>()
   const dbIds = [...new Set(boundIds)].map((id) => `${providerId}/${id}`)
   for (let i = 0; i < dbIds.length; i += 90) {
     const chunk = dbIds.slice(i, i + 90)
@@ -683,9 +689,10 @@ async function loadRequestProperties(
         image_size: properties.image_size,
         num_images: properties.num_images,
       })
+      defaults.set(publicId, requestSchemaNumberDefaults(parsed))
     }
   }
-  return { names, sizing, shapes }
+  return { names, sizing, shapes, defaults }
 }
 
 function docsExtractedSource(sources: ModelFactSources | null): {
@@ -845,6 +852,7 @@ async function extractFalPricingScoped(
       names: properties,
       sizing,
       shapes,
+      defaults,
     } = await loadRequestProperties(
       deps.db,
       providerId,
@@ -885,6 +893,10 @@ async function extractFalPricingScoped(
       candidate: Candidate,
       card: RateCard,
     ): Array<string> => leverMismatches(card, shapes.get(candidate.boundId))
+    const requestDefaultsOf = (
+      candidate: Candidate,
+    ): ReadonlyMap<string, number> =>
+      defaults.get(candidate.boundId) ?? new Map<string, number>()
 
     // FAL's docs pages behind a megapixels estimate (#760), read once and
     // only when a card needs them. A failed read is reported and leaves
@@ -1038,13 +1050,40 @@ async function extractFalPricingScoped(
       const existingCard = parseStoredRateCard(candidate.pricing)
       const sources = factSourcesOf(candidate.factSources)
       const stub = isStubPricingSection(section)
-      // A stored megapixels card whose estimate is missing or out of date
-      // is rewritten even though its Pricing text is unchanged.
+      const compiledSource: RateCard['source'] = {
+        url: sourceUrl,
+        hash: sectionHash,
+        extractedAt: new Date(now * 1000).toISOString(),
+      }
+      // Compile before the hash skip. A stored unit card whose section
+      // text is unchanged still gets replaced when the parser now reads
+      // another lever (duration → seconds, #763). Multi-rate sections
+      // compile to null and keep the skip.
+      const compiled = stub
+        ? null
+        : priceFalNamedSection(
+            section,
+            requestPropertiesOf(candidate),
+            compiledSource,
+            requestDefaultsOf(candidate),
+          )
+      // A compiled card the schema types differently goes to the model,
+      // which is shown the types (#766).
+      const usable =
+        compiled !== null && mismatchesOf(candidate, compiled).length === 0
+          ? compiled
+          : null
+      // A stored card is stale when the card we would write differs: the
+      // unit compile (duration → seconds) and, on top of it, the megapixels
+      // estimate (#760). A non-unit card is compared to itself plus that
+      // estimate, which is how a stored megapixels card is refreshed.
+      const prospect = usable ?? existingCard
       const estimateStale =
         existingCard !== null &&
+        prospect !== null &&
         changedFactPaths(
           { pricing: existingCard },
-          { pricing: await estimated(candidate, existingCard, section) },
+          { pricing: await estimated(candidate, prospect, section) },
         ).length > 0
       // So is one whose levers its schema types or spells differently (#766):
       // the unchanged hash would otherwise keep it for good.
@@ -1088,6 +1127,16 @@ async function extractFalPricingScoped(
         continue
       }
 
+      // A unit-rate section compiles per row, so a sibling's stored card
+      // (no duration estimate) cannot shadow this row's schema (#763).
+      if (usable) {
+        outcome.compiled++
+        remember(sectionHash, usable)
+        await applyCard(candidate, usable, sourceUrl, sectionHash, section)
+        mark()
+        continue
+      }
+
       // Of the cards that fit, the one reading the most from the request:
       // a sibling's usage-bound `resolution` must not shadow this row's
       // request field.
@@ -1103,25 +1152,6 @@ async function extractFalPricingScoped(
       if (known) {
         outcome.deduped++
         await applyCard(candidate, known, sourceUrl, sectionHash, section)
-        mark()
-        continue
-      }
-
-      const compiled = priceFalNamedSection(
-        section,
-        requestPropertiesOf(candidate),
-        {
-          url: sourceUrl,
-          hash: sectionHash,
-          extractedAt: new Date(now * 1000).toISOString(),
-        },
-      )
-      // A compiled card the schema types differently goes to the model,
-      // which is shown the types.
-      if (compiled && mismatchesOf(candidate, compiled).length === 0) {
-        outcome.compiled++
-        remember(sectionHash, compiled)
-        await applyCard(candidate, compiled, sourceUrl, sectionHash, section)
         mark()
         continue
       }

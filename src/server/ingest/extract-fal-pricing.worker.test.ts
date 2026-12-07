@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { env } from 'cloudflare:test'
 import { eq } from 'drizzle-orm'
 
+import { priceDetailed } from '@modelschemas/rate-card'
 import type { RateCard } from '@modelschemas/rate-card'
 
 import { getDb } from '../../db/index.ts'
@@ -863,6 +864,91 @@ describe('extractFalPricing', () => {
       await pricingSectionHash(pricingSection(STUB_LLMS)),
     )
   })
+  it('replaces a stored seconds card with an estimate from duration (#763)', async () => {
+    const providerId = 'extract-ace-estimate'
+    await seedProvider(providerId)
+    const rawId = 'fal-ai/ace-step/prompt-to-audio'
+    const llms = `# ACE Step Prompt To Audio
+
+## Pricing
+
+Your request will cost **$0.0002** per second of generated audio. For **$1** you can generate 5,000 seconds (approximately 83.33 minutes) of music from lyrics.
+
+## API Information
+`
+    const hash = await pricingSectionHash(pricingSection(llms))
+    const url = falLlmsTxtUrl(rawId)
+    const id = await seedCandidate({
+      providerId,
+      rawId,
+      properties: {
+        prompt: { type: 'string' },
+        duration: {
+          type: 'number',
+          default: 60,
+          description: 'The duration of the generated audio in seconds.',
+        },
+      },
+      pricing: {
+        inputs: {
+          seconds: { param: 'seconds', kind: 'number', bound: 'usage' },
+        },
+        tables: {},
+        price: { '*': [{ var: 'seconds' }, 0.0002] },
+        examples: [
+          {
+            params: { seconds: 1 },
+            usd: 0.0002,
+            quote:
+              'Your request will cost **$0.0002** per second of generated audio.',
+          },
+        ],
+        source: { url, hash, extractedAt: '2026-01-01T00:00:00.000Z' },
+      },
+      factSources: {
+        pricing: {
+          derivation: 'docs-extracted',
+          sourceUrl: url,
+          sourceHash: hash,
+          fetchedAt: NOW,
+        },
+      },
+    })
+    const deps = {
+      db: getDb(env),
+      kv: env.SCHEMA_CACHE,
+      secrets: {},
+      now: () => NOW,
+      providerId,
+      fetchText: () => Promise.resolve(llms),
+      extractCard: () => {
+        throw new Error('the unit parser should recompile this section')
+      },
+    }
+    const first = await extractFalPricing(deps)
+    expect(first).toMatchObject({
+      hashSkipped: 0,
+      compiled: 1,
+      written: 1,
+      extracted: 0,
+    })
+    const row = await getDb(env).query.models.findFirst({
+      where: eq(models.id, id),
+    })
+    const card = row?.pricing as RateCard
+    expect(priceDetailed(card, {}, {})).toMatchObject({
+      amount: 0.012,
+      estimated: ['seconds'],
+      defaulted: ['duration'],
+    })
+    expect(priceDetailed(card, { duration: 15 }, {})).toMatchObject({
+      amount: 0.003,
+      estimated: ['seconds'],
+    })
+    const second = await extractFalPricing(deps)
+    expect(second).toMatchObject({ hashSkipped: 1, compiled: 0, written: 0 })
+  })
+
   it('compiles unit-rate sections without calling the model', async () => {
     const providerId = 'extract-unit'
     await seedProvider(providerId)
