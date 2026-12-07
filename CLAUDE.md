@@ -128,6 +128,12 @@ ones).
   Seed Speech document, which no SDK covers. The model catalog is live when
   `ARK_API_KEY` is set (Ark `GET /models`), with the embedded catalog filling
   the gaps that listing omits — Seed Speech and unlisted-but-served ids.
+  Seed Audio 1.5 is spliced onto the Ark document as docs-derived
+  `POST /contents/generations` (the Go SDK has no type for it, so it is
+  not an `ARK_ENDPOINTS` entry). TTS 3.0 is
+  `POST /text-to-speech/{voice_id}/streaming` on the voice document.
+  `connectByActivityPaths` keeps that Ark audio path on the Ark host;
+  only the voice paths use the voice host.
 - **Gemini video** (#658) is the Interactions API (`POST /v1beta/interactions`),
   which the Discovery document lacks. `gemini-video.ts` builds one endpoint
   per video model at sync time: Google's Interactions OpenAPI request with
@@ -213,7 +219,12 @@ ones).
   Speech cards come from the voice billing pages
   (`byteplus-speech-pricing.ts`): Seed Audio bills the response's
   `original_duration` and estimates it at the published 120 second
-  maximum; `seed-asr` is the "Audio File ASR Fast Mode" rate. FAL cards come from `extract-fal-pricing.ts`:
+  maximum; `seed-asr` is the "Audio File ASR Fast Mode" rate; TTS 3.0
+  (`dola-seed-tts-3.0`) is $20 per million characters (a Chinese
+  character counts as two). Seed Audio 1.5
+  (`dola-seed-audio-1-5-261128`) is priced from the ModelArk pricing
+  markdown (`byteplus-audio-generation.ts`): `usage.duration_ms / 60000`
+  times the task rate, with no track-count multiplier. FAL cards come from `extract-fal-pricing.ts`:
   `fal-unit-rate.ts` compiles the common `$X per <unit>` sections with no
   model call, leftovers go to one extract model per distinct Pricing-section
   hash and are copied onto every row sharing it. A card whose one lever is
@@ -286,7 +297,12 @@ ones).
   (`BYTEPLUS_RELEASE_URLS`; a versioned id with a leading `bytedance-`
   is also stored on the catalog id), then `vendor.displayName` on the
   public model-square detail page for an id none of those name
-  (`BYTEPLUS_SQUARE_DETAIL`). Groq model pages fill `openWeights`
+  (`BYTEPLUS_SQUARE_DETAIL`). Seed Speech (`seed-audio-1.0`, `seed-asr`,
+  `dola-seed-tts-3.0`) is `unstated` from its voice billing page:
+  BytePlus's own product, and that page names no company, so `maker`
+  stays null and `firstParty` is true. Seed Audio 1.5
+  (`dola-seed-audio-1-5-261128`) takes its maker from the same order;
+  the 2026 release announcement names ByteDance. Groq model pages fill `openWeights`
   (`groqPageOpenWeights`). A stored row's first `releasedAt`, `providerMetadata` or `maker`
   is written with no `model.updated`. Migration `0014` is a drizzle custom
   migration that converted the stored lists. A fact the provider's docs do not state can

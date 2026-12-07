@@ -249,6 +249,26 @@ function refuseModelGrained(
   }
 }
 
+function endpointPath(path: string): string {
+  return path.split('#')[0] ?? path
+}
+
+/**
+ * The activity's data plane, or undefined when this path stays on
+ * `config.connect`. A path list limits the override to those paths.
+ */
+function activityConnect(
+  config: ProviderConfig,
+  activity: Activity,
+  path: string,
+): ProviderConnect | undefined {
+  const override = config.connectByActivity?.[activity]
+  if (!override) return undefined
+  const only = config.connectByActivityPaths?.[activity]
+  if (only && !only.includes(endpointPath(path))) return undefined
+  return override
+}
+
 function applyConnectProfile(
   config: ProviderConfig | undefined,
   selected: Array<LoadedEndpoint>,
@@ -256,35 +276,58 @@ function applyConnectProfile(
   connect: ProviderConnect | null
   selected: Array<LoadedEndpoint>
   /**
-   * Activities whose operations carry their own servers and security.
-   * Empty when the document itself uses that activity's profile.
+   * Per-path servers and security. Undefined when the document itself
+   * already uses that endpoint's profile.
    */
-  operationOverrides: Partial<Record<Activity, ProviderConnect>>
+  operationConnect: (endpoint: {
+    activity: Activity
+    path: string
+  }) => ProviderConnect | undefined
+  /** Profiles stamped on operations, so their schemes join the document. */
+  schemeOverrides: Array<ProviderConnect>
 } {
+  const none = (): undefined => undefined
   if (!config?.connect) {
-    return { connect: null, selected, operationOverrides: {} }
-  }
-  const overrides = config.connectByActivity
-  if (!overrides) {
-    return { connect: config.connect, selected, operationOverrides: {} }
-  }
-
-  const present = new Set(selected.map((endpoint) => endpoint.activity))
-  if (present.size === 1) {
-    const only = selected[0]?.activity
-    const override = only !== undefined ? overrides[only] : undefined
     return {
-      connect: override ?? config.connect,
+      connect: null,
       selected,
-      operationOverrides: {},
+      operationConnect: none,
+      schemeOverrides: [],
     }
   }
-  const operationOverrides: Partial<Record<Activity, ProviderConnect>> = {}
-  for (const activity of present) {
-    const override = overrides[activity]
-    if (override) operationOverrides[activity] = override
+  if (!config.connectByActivity) {
+    return {
+      connect: config.connect,
+      selected,
+      operationConnect: none,
+      schemeOverrides: [],
+    }
   }
-  return { connect: config.connect, selected, operationOverrides }
+
+  const resolved = selected.map((endpoint) =>
+    activityConnect(config, endpoint.activity, endpoint.path),
+  )
+  const first = resolved[0]
+  const same = resolved.length > 0 && resolved.every((item) => item === first)
+  if (same) {
+    return {
+      connect: first ?? config.connect,
+      selected,
+      operationConnect: none,
+      schemeOverrides: [],
+    }
+  }
+  const schemeOverrides: Array<ProviderConnect> = []
+  for (const item of resolved) {
+    if (item && !schemeOverrides.includes(item)) schemeOverrides.push(item)
+  }
+  return {
+    connect: config.connect,
+    selected,
+    operationConnect: (endpoint) =>
+      activityConnect(config, endpoint.activity, endpoint.path),
+    schemeOverrides,
+  }
 }
 
 /**
@@ -1369,7 +1412,8 @@ export async function assembleProviderOpenApi(
   const profile = applyConnectProfile(config, selected)
   const connect = profile.connect
   selected = profile.selected
-  const operationOverrides = profile.operationOverrides
+  const operationConnect = profile.operationConnect
+  const schemeOverrides = profile.schemeOverrides
 
   if (selected.length === 0) {
     const filtered = activity !== undefined || pinnedModel !== undefined
@@ -1487,7 +1531,7 @@ export async function assembleProviderOpenApi(
           activity !== undefined
             ? withActivityModelRequests(config, endpoint, rawIds)
             : endpoint
-        const override = operationOverrides[endpoint.activity]
+        const override = operationConnect(endpoint)
         for (const op of operationsFor(
           providerId,
           { ...shaped, path },
@@ -1513,7 +1557,7 @@ export async function assembleProviderOpenApi(
     selected.find((e) => e.specRevision)?.specRevision ?? 'current'
   const components: Record<string, unknown> = {}
   const securitySchemes = { ...connect.securitySchemes }
-  for (const override of Object.values(operationOverrides)) {
+  for (const override of schemeOverrides) {
     Object.assign(securitySchemes, override.securitySchemes)
   }
   if (Object.keys(securitySchemes).length > 0) {

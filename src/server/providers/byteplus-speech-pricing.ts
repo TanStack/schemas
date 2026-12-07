@@ -16,6 +16,20 @@
  * Pre-paid packages are not a per-request price and are ignored. Each page
  * is loaded through `tryDocs`: one that fails or stops parsing keeps the
  * stored card and is reported in `docsFailures`.
+ *
+ * Seed Speech 3.0 (`dola-seed-tts-3.0`) is the TTS billing page's 3.0
+ * pay-as-you-go row, USD 20 per million characters. The 2.0 row is a
+ * different price and is not this card. The page's character rule is
+ * required before the card is published: a Chinese character counts as
+ * two, and an English letter, mark, space, or carriage return counts as
+ * one. The caller supplies that billable count. The same page lists the
+ * product and names no company, so the maker is `unstated`.
+ *
+ * These ids are BytePlus's own Seed Speech product. The billing page
+ * lists the product and names no company, so the maker is `unstated`
+ * (`firstParty` true). The page never writes "ByteDance" or "BytePlus",
+ * and that string is not filled in. A page that fails to load keeps the
+ * stored maker.
  */
 import { z } from 'zod'
 
@@ -35,6 +49,15 @@ const VOICE_DOCS = 'https://docs.byteplus.com/en/docs/byteplusvoice'
 export const BYTEPLUS_AUDIO_PRICING_URL = `${VOICE_DOCS}/audiopricing`
 export const BYTEPLUS_AUDIO_API_URL = `${VOICE_DOCS}/seedaudio-01`
 export const BYTEPLUS_ASR_PRICING_URL = `${VOICE_DOCS}/asrbilling`
+export const BYTEPLUS_TTS_BILLING_URL = `${VOICE_DOCS}/TTS_Billing`
+export const SEED_TTS_30_ID = 'dola-seed-tts-3.0'
+
+const TTS3_CHARACTER_RULES = [
+  'Each Chinese character counts as two',
+  'Each English or Greek letter, punctuation mark, special symbol, space, or carriage return counts as one character',
+  'Speech Synthesis Markup Language (SSML) characters count toward billing',
+  'Audio tag characters also count toward billing at USD 20 / million characters',
+]
 
 const SECONDS_PER_UNIT: Array<[RegExp, number]> = [
   [/\bminute$/i, 60],
@@ -121,6 +144,73 @@ export function parseSeedAsrRate(doc: ByteplusDoc): number {
   return only.usdPerSecond
 }
 
+function docText(doc: ByteplusDoc): string {
+  return Object.values(doc.data)
+    .flatMap((zone) => zone.ops ?? [])
+    .map((op) => (typeof op.insert === 'string' ? op.insert : ''))
+    .join('')
+}
+
+/**
+ * TTS 3.0 USD per million characters. The 2.0 pay-as-you-go row is ignored.
+ * A 3.0 table whose fee or unit cannot be read throws, as does a page that
+ * no longer states the character-counting rule.
+ */
+export function parseTts3Rate(doc: ByteplusDoc): number {
+  const text = docText(doc)
+  for (const rule of TTS3_CHARACTER_RULES) {
+    if (!text.includes(rule)) {
+      throw new Error(
+        `byteplus tts 3.0 pricing: page no longer states "${rule}"`,
+      )
+    }
+  }
+  const found: Array<number> = []
+  let before = ''
+  for (const op of doc.data['0']?.ops ?? []) {
+    const spec = op.attributes?.aceTable
+    if (!spec) {
+      if (typeof op.insert === 'string') before += op.insert
+      continue
+    }
+    const label = before
+    before = ''
+    if (!/TTS\s*3\.0/i.test(label) || /TTS\s*2\.0/i.test(label)) continue
+    const rows = tableRows(doc, spec)
+    const header = rows?.[0]?.map((cell) => cell.toLowerCase()) ?? []
+    const payment = header.indexOf('payment')
+    const fee = header.indexOf('fee (usd)')
+    const unit = header.indexOf('unit')
+    if (!rows || payment < 0 || fee < 0 || unit < 0) {
+      throw new Error(
+        'byteplus tts 3.0 pricing: TTS 3.0 section has no Payment / Fee (USD) / Unit table',
+      )
+    }
+    const row = rows.find((cells) =>
+      /^pay-as-you-go$/i.test(cells[payment] ?? ''),
+    )
+    const usd = /^\$?(\d+(?:\.\d+)?)$/.exec(row?.[fee]?.trim() ?? '')
+    if (!row || !usd || !/million characters/i.test(row[unit] ?? '')) {
+      throw new Error(
+        `byteplus tts 3.0 pricing: unreadable pay-as-you-go row: ${JSON.stringify(row ?? null)}`,
+      )
+    }
+    found.push(Number(usd[1]))
+  }
+  const [only] = found
+  if (only === undefined || found.length !== 1 || only <= 0) {
+    throw new Error(
+      `byteplus tts 3.0 pricing: ${String(found.length)} TTS 3.0 pay-as-you-go rows, expected 1`,
+    )
+  }
+  if (!text.includes(`USD ${String(only)} / million characters`)) {
+    throw new Error(
+      'byteplus tts 3.0 pricing: audio-tag sentence does not match the table rate',
+    )
+  }
+  return only
+}
+
 /** The billed-seconds maximum the Seed Audio API page states for `original_duration`. */
 export function parseSeedAudioCap(doc: ByteplusDoc): number {
   const text = Object.values(doc.data)
@@ -177,6 +267,24 @@ function pageNumber(
   )
 }
 
+/** Billable characters × the page's USD-per-million rate. */
+export function compileTts3Card(
+  usdPerMillion: number,
+  source: RateCard['source'],
+): RateCard {
+  return {
+    inputs: {
+      characters: { param: 'characters', bound: 'usage', kind: 'number' },
+    },
+    tables: {},
+    price: {
+      '/': [{ '*': [{ var: 'characters' }, usdPerMillion] }, 1_000_000],
+    },
+    examples: [],
+    source,
+  }
+}
+
 /** Billed on `original_duration`; omitted, it is estimated at the published maximum. */
 export function compileSeedAudioCard(
   usdPerSecond: number,
@@ -205,27 +313,57 @@ export function compileSeedAudioCard(
 
 type SpeechFacts = Pick<
   ModelInfo,
-  'pricing' | 'factSources' | 'serverTools' | 'absent'
+  'pricing' | 'factSources' | 'serverTools' | 'absent' | 'maker'
 >
+
+/** The voice page lists this product and names no company. */
+function ownSpeech(
+  page: CachedNumber,
+  url: string,
+): Pick<ModelInfo, 'maker' | 'factSources'> {
+  return {
+    maker: null,
+    factSources: {
+      maker: {
+        derivation: 'docs-derived',
+        sourceUrl: url,
+        sourceHash: page.hash,
+        path: 'unstated',
+      },
+    },
+  }
+}
 
 /** Card lookup for the Seed Speech rows; null for every other id. */
 export async function byteplusSpeechPricing(
   run: DocsRun,
   kv?: KVNamespace,
 ): Promise<(rawId: string) => SpeechFacts | null> {
-  const [audio, cap, asr] = await Promise.all([
+  const [audio, cap, asr, tts3] = await Promise.all([
     pageNumber(run, kv, BYTEPLUS_AUDIO_PRICING_URL, parseSeedAudioRate),
     pageNumber(run, kv, BYTEPLUS_AUDIO_API_URL, parseSeedAudioCap),
     pageNumber(run, kv, BYTEPLUS_ASR_PRICING_URL, parseSeedAsrRate),
+    pageNumber(run, kv, BYTEPLUS_TTS_BILLING_URL, parseTts3Rate),
   ])
   const facts = (
     page: CachedNumber | null,
     url: string,
     pricing: RateCard | null,
-  ): SpeechFacts =>
-    page && pricing
-      ? { pricing, factSources: tagDocsFacts({ pricing }, url, page.hash) }
-      : unavailable('pricing')
+  ): SpeechFacts => {
+    if (!page) return unavailable('pricing', 'maker')
+    const owned = ownSpeech(page, url)
+    if (!pricing) {
+      return { ...owned, absent: { pricing: 'unavailable' } }
+    }
+    return {
+      pricing,
+      maker: null,
+      factSources: {
+        ...tagDocsFacts({ pricing }, url, page.hash),
+        ...owned.factSources,
+      },
+    }
+  }
   const source = (page: CachedNumber, url: string): RateCard['source'] => ({
     url,
     hash: page.hash,
@@ -254,6 +392,12 @@ export async function byteplusSpeechPricing(
           },
           source(asr, BYTEPLUS_ASR_PRICING_URL),
         ),
+    ),
+    [SEED_TTS_30_ID]: facts(
+      tts3,
+      BYTEPLUS_TTS_BILLING_URL,
+      tts3 &&
+        compileTts3Card(tts3.value, source(tts3, BYTEPLUS_TTS_BILLING_URL)),
     ),
   }
   return (rawId) => cards[rawId] ?? null
