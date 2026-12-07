@@ -3,6 +3,8 @@ import type { RateCard } from '@modelschemas/rate-card'
 import { afterEach, describe, expect, it } from 'vitest'
 
 import zeroPriceRow from '../fixtures/vercel-subq-savant-zero-price.json'
+import outputZeroRow from '../fixtures/vercel-subq-snap-output-zero.json'
+import { projectTokenPricing } from '../../rate-card.ts'
 import { OPENAI_SPEC_URL } from '../openai.ts'
 
 import {
@@ -535,5 +537,32 @@ describe('vercel', () => {
     expect(() =>
       parseVercelModels(row({ input: '0.000001', output: 'n/a' }), SOURCE),
     ).toThrow(/pricing\.output is not a per-token price: "n\/a"/)
+  })
+
+  it('prices a row that bills input and publishes output as zero (#862)', () => {
+    // The row as `GET /v1/models` served it on 2026-12-08: one of 29
+    // (26 `evaluation`, 2 `language`, 1 `extraction`) with a billed input
+    // and `output: "0"`, all stored with no card.
+    const [captured] = parseVercelModels(outputZeroRow, SOURCE)
+    expect(captured?.rawId).toBe('subquadratic/subq-snap-1.2')
+    expect(captured?.absent).toBeUndefined()
+    expect(captured?.factSources?.pricing).toMatchObject({ path: 'pricing' })
+    const card = captured?.pricing as RateCard
+    expect(card.tables.rate).toEqual({
+      standard: { base: { input_tokens: 0.00000004, output_tokens: 0 } },
+    })
+    expect(projectTokenPricing(card)).toEqual({
+      currency: 'USD',
+      per: 'token',
+      inputPerMillion: 0.04,
+      outputPerMillion: 0,
+    })
+    // Input is billed, output is free, and the row is not free.
+    expect(price(card, {}, { input_tokens: 1_000_000, output_tokens: 0 })).toBe(
+      0.04,
+    )
+    expect(
+      price(card, {}, { input_tokens: 1_000_000, output_tokens: 500 }),
+    ).toBe(0.04)
   })
 })

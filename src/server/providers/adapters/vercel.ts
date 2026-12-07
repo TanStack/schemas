@@ -17,6 +17,10 @@
  * A row that publishes input and output as zero is free: no card, and
  * `absent.pricing: cleared`, so a card stored while it was billed is not
  * kept forever as a parser miss. A price value of another type throws.
+ *
+ * A row that bills input and publishes output as zero (#862, the
+ * `evaluation` rows: they return scores, no output tokens) states its
+ * full price: the card carries `output_tokens` at a zero rate.
  */
 import { compileTokenCard } from '@modelschemas/rate-card'
 import type { RateCard } from '@modelschemas/rate-card'
@@ -324,6 +328,14 @@ function tokenCard(
       )
     }
     tiersByLever.set(lever, tiers)
+  }
+  // Input billed and output published as zero is a stated price, not a
+  // missing one: the output lever stays, at a zero rate.
+  if (
+    base.input_tokens !== undefined &&
+    statedRate(rawId, 'output', pricing.output) === 0
+  ) {
+    base.output_tokens = 0
   }
   if (base.input_tokens === undefined || base.output_tokens === undefined) {
     return null
