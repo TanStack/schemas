@@ -489,4 +489,46 @@ describe('vercel', () => {
     expect(plain?.pricing).not.toBeNull()
     expect(plain?.absent).toBeUndefined()
   })
+
+  it('clears a row that publishes a zero price and throws on an unreadable one (vercel pricing_lost)', () => {
+    // Production, 2026-12-07: subquadratic/subq-savant-1.4 logged
+    // pricing_lost parser_miss on 24 polls. The listing could not be read
+    // from the fix job, so these are the two silent paths that ended in a
+    // null card with no reason, not the captured row.
+    const row = (pricing: unknown) => ({
+      data: [{ id: 'subquadratic/subq-savant-1.4', type: 'language', pricing }],
+    })
+    const [free] = parseVercelModels(
+      row({ input: '0', output: '0', input_cache_read: '0' }),
+      SOURCE,
+    )
+    expect(free?.pricing).toBeNull()
+    expect(free?.absent).toEqual({ pricing: 'cleared' })
+    expect(free?.factSources?.pricing).toBeUndefined()
+
+    // One lever billed: not free, and not a full token card either, so the
+    // poller keeps the stored card and reports it.
+    const [partial] = parseVercelModels(
+      row({ input: '0', output: '0.000002' }),
+      SOURCE,
+    )
+    expect(partial?.pricing).toBeNull()
+    expect(partial?.absent).toBeUndefined()
+
+    // No pricing object: a bare omission, still reported.
+    const [omitted] = parseVercelModels(row(undefined), SOURCE)
+    expect(omitted?.absent).toBeUndefined()
+
+    expect(() =>
+      parseVercelModels(
+        row({ input: { usd: '0.000001' }, output: '0.000002' }),
+        SOURCE,
+      ),
+    ).toThrow(
+      'vercel: subquadratic/subq-savant-1.4 pricing.input is not a per-token price: {"usd":"0.000001"}',
+    )
+    expect(() =>
+      parseVercelModels(row({ input: '0.000001', output: 'n/a' }), SOURCE),
+    ).toThrow(/pricing\.output is not a per-token price: "n\/a"/)
+  })
 })
