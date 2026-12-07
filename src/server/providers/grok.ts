@@ -4,7 +4,7 @@
  * though xAI titles the spec "xAI's REST API".
  */
 import { compileTokenCard, compileUnitCard } from '@modelschemas/rate-card'
-import type { RateCard, UnitCardSpec } from '@modelschemas/rate-card'
+import type { Expr, RateCard, UnitCardSpec } from '@modelschemas/rate-card'
 
 import type { Activity } from '#/db/schema.ts'
 import { bearerConnect } from './connect.ts'
@@ -304,7 +304,7 @@ async function fetchSpec(_env: ProviderSecrets): Promise<SpecFetchResult> {
   const text = await fetchText(GROK_OPENAPI_URL)
   const spec = JSON.parse(text) as OpenApiDocument
   return {
-    specs: [withGrokImageQuality(spec)],
+    specs: [withGrokEditLimits(withGrokImageQuality(spec))],
     sources: [{ url: GROK_OPENAPI_URL, hash: await sha256Text(text) }],
     outputStrategy: 'post-200',
   }
@@ -377,6 +377,30 @@ export function withGrokImageQuality(spec: OpenApiDocument): OpenApiDocument {
 }
 
 /**
+ * The multi-image editing guide says one edit takes at most five source
+ * images. docs.x.ai/openapi.json leaves `images` unbounded.
+ * https://docs.x.ai/developers/model-capabilities/images/multi-image-editing
+ */
+const GROK_EDIT_MAX_IMAGES = 5
+
+export function withGrokEditLimits(spec: OpenApiDocument): OpenApiDocument {
+  const schema = spec.components?.schemas?.EditImageRequest as
+    | {
+        properties?: Record<string, { description?: string; maxItems?: number }>
+      }
+    | undefined
+  const images = schema?.properties?.images
+  if (images && images.maxItems === undefined) {
+    images.maxItems = GROK_EDIT_MAX_IMAGES
+    const note = 'At most 5 source images (multi-image editing guide).'
+    images.description = images.description
+      ? `${images.description}\n${note}`
+      : note
+  }
+  return spec
+}
+
+/**
  * Image-card levers, outermost first, with the request default. `auto` is
  * the `quality` default; the guide says it serves `low` for generation,
  * and the pricing page's $0.04 for grok-imagine-image-2.0 is the low/1k
@@ -415,21 +439,99 @@ function grokImageTiers(
 }
 
 /**
- * Per-image card from the model metadata: the (quality, resolution) matrix
- * when the listing publishes one, else the flat `image_price`.
+ * `image` is one object and `images` is a list; the edit API takes one of
+ * the two. Both absent is a generation.
  */
-export async function grokImageCard(
+function grokInputImageCount(): Expr {
+  return { '+': [{ var: 'image' }, { var: 'images' }] }
+}
+
+/**
+ * `auto` serves `low` for generation and `medium` for editing (image
+ * generation guide). The output rate is the quality served.
+ */
+function grokServedQuality(inputCount: Expr): Expr {
+  return {
+    if: [
+      { '==': [{ var: 'quality' }, 'auto'] },
+      { if: [{ '>': [inputCount, 0] }, 'medium', 'low'] },
+      { var: 'quality' },
+    ],
+  }
+}
+
+/** `n × rate` as compileUnitCard writes it, or null for any other price. */
+function grokUnitPrice(price: RateCard['price']): [Expr, Expr] | null {
+  if (typeof price !== 'object' || !('*' in price)) return null
+  const pair = price['*']
+  if (!Array.isArray(pair) || pair.length !== 2) return null
+  const quantity = pair[0]
+  const rate = pair[1]
+  if (quantity === undefined || rate === undefined) return null
+  return [quantity, rate]
+}
+
+/**
+ * Add the edits terms the unit card cannot say: `auto` follows the quality
+ * served, and each input image adds `inputPerImage` when the models page
+ * states one. `undefined` leaves the output card unchanged.
+ */
+function withGrokImageEdits(
+  card: RateCard,
+  inputPerImage: number | undefined,
+): RateCard {
+  const table = card.tables.rate
+  const servesBoth =
+    typeof table === 'object' && 'low' in table && 'medium' in table
+  const fee = typeof inputPerImage === 'number' && inputPerImage > 0
+  if (!servesBoth && !fee) return card
+  const inputCount = grokInputImageCount()
+  const unit = grokUnitPrice(card.price)
+  if (!unit) throw new Error('grok image card: expected n × rate')
+  let output: Expr = { '*': unit }
+  if (servesBoth) {
+    const rate = unit[1]
+    if (
+      typeof rate !== 'object' ||
+      !('lookup' in rate) ||
+      rate.lookup.table !== 'rate' ||
+      rate.lookup.keys.length < 1
+    ) {
+      throw new Error('grok image card: expected a quality lookup')
+    }
+    output = {
+      '*': [
+        unit[0],
+        {
+          lookup: {
+            table: 'rate',
+            keys: [grokServedQuality(inputCount), ...rate.lookup.keys.slice(1)],
+          },
+        },
+      ],
+    }
+  }
+  return {
+    ...card,
+    inputs: {
+      ...card.inputs,
+      image: { param: 'image', kind: 'count' },
+      images: { param: 'images', kind: 'count' },
+    },
+    price: fee
+      ? { '+': [output, { '*': [inputCount, inputPerImage] }] }
+      : output,
+  }
+}
+
+/** The listing's output card, before edit terms. Null when it cannot price. */
+async function grokListedImageCard(
   m: GrokExtrasModel,
+  tiers: Array<GrokImageTier> | undefined,
+  source: (payload: unknown) => Promise<RateCard['source']>,
 ): Promise<RateCard | null> {
   // `n` defaults to 1 on the request, as it does here.
   const quantity = { param: 'n', bound: 'request' as const, default: 1 }
-  const source = async (payload: unknown) => ({
-    url: GROK_IMAGE_MODELS_URL,
-    hash: await sha256Text(JSON.stringify(payload)),
-    extractedAt: new Date().toISOString(),
-  })
-  const tiers = grokImageTiers(m)
-  if (tiers === null) return null
   if (tiers === undefined) {
     const flat = m.image_price
     if (typeof flat !== 'number') return null
@@ -476,11 +578,71 @@ export async function grokImageCard(
 }
 
 /**
+ * Per-image card from the model metadata: the (quality, resolution) matrix
+ * when the listing publishes one, else the flat `image_price`.
+ * `inputPerImage` is USD per source image from the models page (edits).
+ */
+export async function grokImageCard(
+  m: GrokExtrasModel,
+  inputPerImage?: number,
+): Promise<RateCard | null> {
+  const tiers = grokImageTiers(m)
+  if (tiers === null) return null
+  const listed = await grokListedImageCard(m, tiers, async (payload) => ({
+    url: GROK_IMAGE_MODELS_URL,
+    hash: await sha256Text(
+      JSON.stringify(
+        inputPerImage === undefined ? payload : { payload, inputPerImage },
+      ),
+    ),
+    extractedAt: new Date().toISOString(),
+  }))
+  if (!listed) return null
+  return withGrokImageEdits(listed, inputPerImage)
+}
+
+/**
  * The models page as HTML. Its `__XAI_PUBLIC_MODELS__` script states each
- * video model's rate per output resolution; the Markdown export and the
- * model metadata state only the 480p rate (#768).
+ * video model's rate per output resolution (the Markdown export and the
+ * model metadata state only the 480p rate, #768) and each image model's
+ * price per input image (#759).
  */
 export const GROK_MODELS_PAGE_URL = 'https://docs.x.ai/developers/models'
+
+interface GrokPublicModel {
+  name?: unknown
+  aliases?: unknown
+  resolutionPricing?: unknown
+  pricePerInputImage?: unknown
+}
+
+function grokPublicModels(html: string): {
+  clusterConfigs?: Array<{
+    imageGenerationModels?: Array<GrokPublicModel>
+    videoGenerationModels?: Array<GrokPublicModel>
+  }>
+} {
+  const json = html.match(
+    /<script>globalThis\.__XAI_PUBLIC_MODELS__=(.*?);?<\/script>/s,
+  )?.[1]
+  if (json === undefined) {
+    throw new Error('xai models page: no __XAI_PUBLIC_MODELS__ payload')
+  }
+  return JSON.parse(json) as {
+    clusterConfigs?: Array<{
+      imageGenerationModels?: Array<GrokPublicModel>
+      videoGenerationModels?: Array<GrokPublicModel>
+    }>
+  }
+}
+
+/** USD from an xAI tick string. `3e8 * 1e-10` is 0.030000000000000002. */
+function grokTicks(value: unknown): number | null {
+  const ticks =
+    typeof value === 'string' || typeof value === 'number' ? Number(value) : NaN
+  if (!Number.isFinite(ticks) || ticks < 0) return null
+  return ticks / 1e10
+}
 
 /**
  * Per-second video rates by `resolution` request value, from the models
@@ -491,20 +653,7 @@ export const GROK_MODELS_PAGE_URL = 'https://docs.x.ai/developers/models'
 export function parseGrokVideoPrices(
   html: string,
 ): Map<string, Record<string, number>> {
-  const json = html.match(
-    /<script>globalThis\.__XAI_PUBLIC_MODELS__=(.*?);?<\/script>/s,
-  )?.[1]
-  if (json === undefined) {
-    throw new Error('xai models page: no __XAI_PUBLIC_MODELS__ payload')
-  }
-  const payload = JSON.parse(json) as {
-    clusterConfigs?: Array<{
-      videoGenerationModels?: Array<{
-        name?: unknown
-        resolutionPricing?: unknown
-      }>
-    }>
-  }
+  const payload = grokPublicModels(html)
   const out = new Map<string, Record<string, number>>()
   for (const cluster of payload.clusterConfigs ?? []) {
     for (const m of cluster.videoGenerationModels ?? []) {
@@ -535,6 +684,43 @@ export function parseGrokVideoPrices(
         throw new Error(`xai models page: clusters price ${m.name} differently`)
       }
       out.set(m.name, rates)
+    }
+  }
+  return out
+}
+
+/**
+ * USD per input image (`pricePerInputImage: "100000000"` is $0.01), keyed
+ * by model id and each alias. Throws when a listed image model omits the
+ * field or two clusters disagree. A model the page does not list is absent.
+ */
+export function parseGrokImageInputPrices(html: string): Map<string, number> {
+  const payload = grokPublicModels(html)
+  const out = new Map<string, number>()
+  const put = (id: string, usd: number) => {
+    const seen = out.get(id)
+    if (seen !== undefined && seen !== usd) {
+      throw new Error(
+        `xai models page: clusters price ${id} input images differently`,
+      )
+    }
+    out.set(id, usd)
+  }
+  for (const cluster of payload.clusterConfigs ?? []) {
+    for (const m of cluster.imageGenerationModels ?? []) {
+      const unread = () =>
+        new Error(
+          `xai models page: unreadable pricePerInputImage for ${String(m.name)}`,
+        )
+      const usd = grokTicks(m.pricePerInputImage)
+      if (typeof m.name !== 'string' || usd === null) throw unread()
+      put(m.name, usd)
+      if (m.aliases === undefined) continue
+      if (!Array.isArray(m.aliases)) throw unread()
+      for (const alias of m.aliases) {
+        if (typeof alias !== 'string' || alias.length === 0) throw unread()
+        put(alias, usd)
+      }
     }
   }
   return out
@@ -656,7 +842,7 @@ async function grokModelFacts(
 ): Promise<(rawId: string) => ModelFacts & Pick<ModelInfo, 'absent'>> {
   const extras = (url: string) =>
     fetchJson(url, { headers }) as Promise<{ models?: Array<GrokExtrasModel> }>
-  const [language, image, video, docs, hosted, videoRates, multi] =
+  const [language, image, video, docs, hosted, pagePrices, multi] =
     await Promise.all([
       extras(GROK_LANGUAGE_MODELS_URL),
       extras(GROK_IMAGE_MODELS_URL),
@@ -668,19 +854,25 @@ async function grokModelFacts(
         return { contexts: Object.fromEntries(parsed) }
       }),
       grokHostedTools(kv, run),
-      // Null when the page fails to load or parse: video rows keep their
-      // stored card and the failure is in `docsFailures`.
+      // Null when the page fails to load or parse: image and video rows
+      // keep their stored card and the failure is in `docsFailures`.
       tryDocs(run, GROK_MODELS_PAGE_URL, (cached) =>
         cached(kv, GROK_MODELS_PAGE_URL, async () => {
-          const parsed = parseGrokVideoPrices(
-            await fetchText(GROK_MODELS_PAGE_URL),
-          )
-          assertParsed(parsed, 'xai models page video prices')
-          return Object.fromEntries(parsed)
+          const html = await fetchText(GROK_MODELS_PAGE_URL)
+          const parsedVideo = parseGrokVideoPrices(html)
+          const imageInput = parseGrokImageInputPrices(html)
+          assertParsed(parsedVideo, 'xai models page video prices')
+          assertParsed(imageInput, 'xai models page image input prices')
+          return {
+            video: Object.fromEntries(parsedVideo),
+            imageInput: Object.fromEntries(imageInput),
+          }
         }),
       ),
       grokMultiAgentTools(kv, run),
     ])
+  const videoRates = pagePrices === null ? null : pagePrices.video
+  const imageInput = pagePrices === null ? null : pagePrices.imageInput
   const byId = new Map<string, GrokExtrasModel>()
   const listedAt = new Map<string, string>()
   for (const [url, list] of [
@@ -738,7 +930,10 @@ async function grokModelFacts(
     for (const id of [m.id, ...(m.aliases ?? [])]) cards.set(id, card)
   }
   for (const m of image.models ?? []) {
-    const card = await grokImageCard(m)
+    // A missed models page keeps the stored card (input fee included)
+    // instead of writing an output-only one over it.
+    const card =
+      imageInput === null ? null : await grokImageCard(m, imageInput[m.id])
     for (const id of [m.id, ...(m.aliases ?? [])]) cards.set(id, card)
   }
   for (const m of video.models ?? []) {
@@ -872,7 +1067,12 @@ async function grokModelFacts(
     if (hosted === null || (multi === null && serverTools.length === 0)) {
       failed.push('serverTools')
     }
-    if (videoRates === null && video.models?.includes(m)) failed.push('pricing')
+    if (
+      pagePrices === null &&
+      (video.models?.includes(m) || image.models?.includes(m))
+    ) {
+      failed.push('pricing')
+    }
     return failed.length > 0 ? { ...facts, ...unavailable(...failed) } : facts
   }
 }

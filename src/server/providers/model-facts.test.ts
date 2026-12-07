@@ -21,9 +21,11 @@ import {
   grokRateCard,
   grokVideoCard,
   parseGrokContextWindows,
+  parseGrokImageInputPrices,
   parseGrokMaxOutput,
   grokReasons,
   parseGrokVideoPrices,
+  withGrokEditLimits,
   withGrokImageQuality,
 } from './grok.ts'
 import {
@@ -1459,6 +1461,10 @@ describe('grok model prices', () => {
     if (!matrix) throw new Error('did not compile')
     expect(price(matrix, {}, {})).toBeCloseTo(0.04, 9)
     expect(price(matrix, { quality: 'auto' }, {})).toBeCloseTo(0.04, 9)
+    // No input fee stated: an edit still bills the quality served (medium).
+    expect(
+      price(matrix, { image: { url: 'https://example.test/a.png' } }, {}),
+    ).toBeCloseTo(0.06, 9)
     expect(
       price(matrix, { quality: 'medium', resolution: '2k' }, {}),
     ).toBeCloseTo(0.08, 9)
@@ -1469,6 +1475,51 @@ describe('grok model prices', () => {
       bound: 'request',
       default: 'auto',
     })
+    // `auto` serves low for generation and medium for an edit. The models
+    // page's per-input-image price is on top (live 2026-12-07: $0.01).
+    const edits = await grokImageCard(
+      {
+        id: 'grok-imagine-image-2.0',
+        image_price: 600_000_000,
+        pricing: [
+          { quality: 'low', resolution: '1k', price_per_image: 4e8 },
+          { quality: 'low', resolution: '2k', price_per_image: 6e8 },
+          { quality: 'medium', resolution: '1k', price_per_image: 6e8 },
+          { quality: 'medium', resolution: '2k', price_per_image: 8e8 },
+        ],
+      },
+      0.01,
+    )
+    if (!edits) throw new Error('did not compile')
+    expect(price(edits, {}, {})).toBeCloseTo(0.04, 9)
+    expect(
+      price(edits, { image: { url: 'https://example.test/a.png' } }, {}),
+    ).toBeCloseTo(0.07, 9)
+    expect(
+      price(
+        edits,
+        {
+          quality: 'low',
+          images: [
+            { url: 'https://example.test/a.png' },
+            { url: 'https://example.test/b.png' },
+          ],
+        },
+        {},
+      ),
+    ).toBeCloseTo(0.06, 9)
+    const flatEdit = await grokImageCard(
+      { id: 'grok-imagine-image', image_price: 200_000_000 },
+      0.002,
+    )
+    if (!flatEdit) throw new Error('did not compile')
+    expect(
+      price(
+        flatEdit,
+        { image: { url: 'https://example.test/a.png' }, n: 2 },
+        {},
+      ),
+    ).toBeCloseTo(0.042, 9)
     // A dimension the request cannot state has no card, flat price or not.
     expect(
       await grokImageCard({
@@ -1498,6 +1549,41 @@ describe('grok model prices', () => {
     })
     expect(schemas.EditImageRequest?.properties.quality).toBeDefined()
     expect(schemas.GenerateVideoRequest?.properties.quality).toBeUndefined()
+    const limited = withGrokEditLimits({
+      components: {
+        schemas: {
+          EditImageRequest: {
+            properties: {
+              images: { type: 'array', description: 'List of input images.' },
+            },
+          },
+        },
+      },
+    })
+    const limitedSchema = limited.components?.schemas?.EditImageRequest
+    if (!limitedSchema) throw new Error('missing edit schema')
+    const images = (
+      limitedSchema as {
+        properties: { images: { maxItems?: number; description?: string } }
+      }
+    ).properties.images
+    expect(images.maxItems).toBe(5)
+    expect(images.description).toMatch(/At most 5/)
+    const kept = withGrokEditLimits({
+      components: {
+        schemas: {
+          EditImageRequest: {
+            properties: { images: { type: 'array', maxItems: 3 } },
+          },
+        },
+      },
+    })
+    const keptSchema = kept.components?.schemas?.EditImageRequest
+    if (!keptSchema) throw new Error('missing edit schema')
+    expect(
+      (keptSchema as { properties: { images: { maxItems?: number } } })
+        .properties.images.maxItems,
+    ).toBe(3)
   })
 
   it('reads a stated output cap and ignores "no limit" and price rows', () => {
@@ -1570,6 +1656,68 @@ describe('grok model prices', () => {
       default: '480p',
     })
     expect(await grokVideoCard(undefined)).toBeNull()
+    const input = parseGrokImageInputPrices(
+      page({
+        clusterConfigs: [
+          {
+            imageGenerationModels: [
+              {
+                name: 'grok-imagine-image',
+                aliases: ['grok-imagine-image-2026-03-02'],
+                pricePerInputImage: '20000000',
+              },
+              {
+                name: 'grok-imagine-image-2.0',
+                pricePerInputImage: '100000000',
+              },
+            ],
+          },
+          {
+            imageGenerationModels: [
+              {
+                name: 'grok-imagine-image',
+                aliases: ['grok-imagine-image-2026-03-02'],
+                pricePerInputImage: '20000000',
+              },
+              {
+                name: 'grok-imagine-image-2.0',
+                pricePerInputImage: '100000000',
+              },
+            ],
+          },
+        ],
+      }),
+    )
+    expect(input.get('grok-imagine-image')).toBeCloseTo(0.002, 9)
+    expect(input.get('grok-imagine-image-2026-03-02')).toBeCloseTo(0.002, 9)
+    expect(input.get('grok-imagine-image-2.0')).toBeCloseTo(0.01, 9)
+    expect(() =>
+      parseGrokImageInputPrices(
+        page({
+          clusterConfigs: [
+            {
+              imageGenerationModels: [
+                { name: 'grok-imagine-image', pricePerInputImage: '1' },
+              ],
+            },
+            {
+              imageGenerationModels: [
+                { name: 'grok-imagine-image', pricePerInputImage: '2' },
+              ],
+            },
+          ],
+        }),
+      ),
+    ).toThrow(/differently/)
+    expect(() =>
+      parseGrokImageInputPrices(
+        page({
+          clusterConfigs: [
+            { imageGenerationModels: [{ name: 'grok-imagine-image' }] },
+          ],
+        }),
+      ),
+    ).toThrow(/unreadable/)
     // No payload, an unread tier, or clusters that disagree: throw.
     expect(() => parseGrokVideoPrices('<html></html>')).toThrow(/payload/)
     expect(() =>

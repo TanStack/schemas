@@ -124,6 +124,12 @@ describe('binding', () => {
     })
   })
 
+  it('counts a list, one object, and null as how many items', () => {
+    expect(bindInputs(card, { image_urls: ['a', 'b'] }).refs).toBe(2)
+    expect(bindInputs(card, { image_urls: { url: 'https://x' } }).refs).toBe(1)
+    expect(bindInputs(card, { image_urls: null }).refs).toBe(0)
+  })
+
   it('reads a numeric string duration, a list length and explicit pixels', () => {
     expect(
       bindInputs(card, {

@@ -72,7 +72,11 @@ export type RateCardPlainInput =
   | (InputBase & { kind: 'number'; default?: number })
   | (InputBase & { kind: 'enum'; values: string[]; default?: string })
   | (InputBase & { kind: 'boolean'; default?: boolean })
-  /** Length of a list param (`image_urls`), 0 when absent. */
+  /**
+   * How many items `param` holds. A list's length, one for a single
+   * object (xAI's `image` is one image, `images` is a list), 0 when
+   * absent or null.
+   */
   | (InputBase & { kind: 'count' })
   /**
    * `{width, height}`, a `WxH` string or a preset name; binds

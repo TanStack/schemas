@@ -280,11 +280,12 @@ export function bindInputs(
       )
     switch (input.kind) {
       case 'count':
-        if (raw === undefined) {
+        if (raw == null) {
           vars[name] = 0
           defaulted.push(input.param)
         } else if (Array.isArray(raw)) vars[name] = raw.length
-        else throw bad('expected a list, got', raw)
+        else if (typeof raw === 'object') vars[name] = 1
+        else throw bad('expected a list or one object, got', raw)
         break
       case 'number': {
         const value = orDefault(input.default)

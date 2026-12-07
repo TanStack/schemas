@@ -322,7 +322,9 @@ export const DOCS_TTL_SECONDS = 6 * 60 * 60
 // (GPT-6 Cyber, #750) now prices; a v55 entry holds `pricing: null`.
 // v57: a Grok model page keeps its Aliases line (#707). A v56 entry has
 // none, so a multi-agent sample cannot bind through that alias.
-const DOCS_CACHE_VERSION = 'v57'
+// v58: the xAI models page cache also holds per-input-image prices
+// (#759). A v57 entry is the video map alone.
+const DOCS_CACHE_VERSION = 'v58'
 
 /** Fresh-window key for one parsed docs page. Shared with the stale copy. */
 export function docsCacheKey(url: string): string {
