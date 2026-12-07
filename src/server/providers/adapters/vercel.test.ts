@@ -2,6 +2,7 @@ import { price } from '@modelschemas/rate-card'
 import type { RateCard } from '@modelschemas/rate-card'
 import { afterEach, describe, expect, it } from 'vitest'
 
+import zeroPriceRow from '../fixtures/vercel-subq-savant-zero-price.json'
 import { OPENAI_SPEC_URL } from '../openai.ts'
 
 import {
@@ -488,5 +489,51 @@ describe('vercel', () => {
     }
     expect(plain?.pricing).not.toBeNull()
     expect(plain?.absent).toBeUndefined()
+  })
+
+  it('clears a row that publishes a zero price and throws on an unreadable one (vercel pricing_lost)', () => {
+    // The row as `GET /v1/models` served it on 2026-12-08 (#860): it
+    // logged pricing_lost parser_miss on every poll from 2026-12-07 16:19
+    // UTC, when its price became `input: "0", output: "0"`.
+    const [captured] = parseVercelModels(zeroPriceRow, SOURCE)
+    expect(captured?.rawId).toBe('subquadratic/subq-savant-1.4')
+    expect(captured?.pricing).toBeNull()
+    expect(captured?.absent).toEqual({ pricing: 'cleared' })
+    expect(captured?.factSources?.pricing).toBeUndefined()
+
+    const row = (pricing: unknown) => ({
+      data: [{ id: 'subquadratic/subq-savant-1.4', type: 'language', pricing }],
+    })
+    // Zero tokens beside a key this does not read is not stated free.
+    const [other] = parseVercelModels(
+      row({ input: '0', output: '0', web_search: '1' }),
+      SOURCE,
+    )
+    expect(other?.absent).toBeUndefined()
+
+    // One lever billed: not free, and not a full token card either, so the
+    // poller keeps the stored card and reports it.
+    const [partial] = parseVercelModels(
+      row({ input: '0', output: '0.000002' }),
+      SOURCE,
+    )
+    expect(partial?.pricing).toBeNull()
+    expect(partial?.absent).toBeUndefined()
+
+    // No pricing object: a bare omission, still reported.
+    const [omitted] = parseVercelModels(row(undefined), SOURCE)
+    expect(omitted?.absent).toBeUndefined()
+
+    expect(() =>
+      parseVercelModels(
+        row({ input: { usd: '0.000001' }, output: '0.000002' }),
+        SOURCE,
+      ),
+    ).toThrow(
+      'vercel: subquadratic/subq-savant-1.4 pricing.input is not a per-token price: {"usd":"0.000001"}',
+    )
+    expect(() =>
+      parseVercelModels(row({ input: '0.000001', output: 'n/a' }), SOURCE),
+    ).toThrow(/pricing\.output is not a per-token price: "n\/a"/)
   })
 })

@@ -13,6 +13,10 @@
  * the cheapest or a stated default (reflection/beam quotes its free route,
  * alibaba/qwen-3-235b its vertex route over a cheaper deepinfra one), so
  * those rows store no card and say why (`absent.pricing: cleared`).
+ *
+ * A row that publishes input and output as zero is free: no card, and
+ * `absent.pricing: cleared`, so a card stored while it was billed is not
+ * kept forever as a parser miss. A price value of another type throws.
  */
 import { compileTokenCard } from '@modelschemas/rate-card'
 import type { RateCard } from '@modelschemas/rate-card'
@@ -106,6 +110,52 @@ function stringList(value: unknown): Array<string> | null {
     out.push(item)
   }
   return out
+}
+
+/**
+ * A top-level token price as the listing states it: `undefined` when the
+ * key is absent, else USD per token (zero included). A value that is not
+ * a number or a numeric string is a changed shape and throws.
+ */
+function statedRate(
+  rawId: string,
+  key: string,
+  value: unknown,
+): number | undefined {
+  if (value === undefined || value === null) return undefined
+  const parsed =
+    typeof value === 'number'
+      ? value
+      : typeof value === 'string' && value.trim().length > 0
+        ? Number(value)
+        : Number.NaN
+  if (!Number.isFinite(parsed) || parsed < 0) {
+    throw new Error(
+      `vercel: ${rawId} pricing.${key} is not a per-token price: ${JSON.stringify(value)}`,
+    )
+  }
+  return parsed
+}
+
+/**
+ * The row states it is free: input and output are both published as zero
+ * and no token lever carries a billed rate. Zero is free, not a card, so
+ * the stored card is cleared rather than kept as a parser miss.
+ */
+function statedFree(rawId: string, pricing: Record<string, unknown>): boolean {
+  const rates = TOKEN_LEVERS.map(([key]) =>
+    statedRate(rawId, key, pricing[key]),
+  )
+  // A key this does not read (`web_search`, a duration cost) may bill.
+  const onlyTokenKeys = Object.keys(pricing).every((key) =>
+    TOKEN_LEVERS.some(([lever]) => lever === key),
+  )
+  return (
+    onlyTokenKeys &&
+    rates[0] === 0 &&
+    rates[1] === 0 &&
+    rates.every((rate) => rate === undefined || rate === 0)
+  )
 }
 
 /** USD per token. Zero is free, not a billed rate. */
@@ -257,7 +307,8 @@ function tokenCard(
   const base: Record<string, number> = {}
   const tiersByLever = new Map<string, Array<PriceTier>>()
   for (const [key, lever] of TOKEN_LEVERS) {
-    const rate = perToken(pricing[key])
+    const stated = statedRate(rawId, key, pricing[key])
+    const rate = stated !== undefined && stated > 0 ? stated : null
     if (rate !== null) base[lever] = rate
     const tiers = readTiers(rawId, key, pricing[`${key}_tiers`])
     if (!tiers || tiers.length === 0) continue
@@ -432,6 +483,10 @@ export function parseVercelModels(
     const variesByRoute = pricing?.varies_by_provider === true
     const card =
       pricing && !variesByRoute ? tokenCard(row.id, pricing, source) : null
+    const free =
+      pricing !== null && !variesByRoute && card === null
+        ? statedFree(row.id, pricing)
+        : false
     const activity =
       typeof row.type === 'string' ? (TYPE_ACTIVITY[row.type] ?? null) : null
     const reasoning = vercelReasoning(row)
@@ -470,7 +525,9 @@ export function parseVercelModels(
       reasoning,
       ...(requestMap ? { requestMap } : {}),
       releasedAt: positive(row.released),
-      ...(variesByRoute ? { absent: { pricing: 'cleared' as const } } : {}),
+      ...(variesByRoute || free
+        ? { absent: { pricing: 'cleared' as const } }
+        : {}),
       ...(Object.keys(factSources).length > 0 ? { factSources } : {}),
     })
   }
