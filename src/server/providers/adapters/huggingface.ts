@@ -30,6 +30,7 @@
 import { z } from 'zod'
 
 import {
+  HF_REASONING_CACHE_SUFFIX,
   HF_REASONING_GUIDES,
   nativeReasoningCapability,
   parseHfHostedReasoning,
@@ -349,11 +350,12 @@ async function listModels(
     signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
   })
   const catalog = await parseHuggingFaceModels(payload)
-  // The listing above is never wrapped. The two task pages are the native
-  // statement of which hosted models reason. A missing section throws
-  // inside the parser; `tryDocs` keeps that throw off the poll. A page
-  // that fails marks reasoning unavailable on rows the pages that did
-  // load did not name, so a stored value stays until both pages parse.
+  // The listing above is never wrapped. The two task pages used to name
+  // which hosted models reason. They now publish Available models and name
+  // none (#869); a page in any other shape still throws inside the parser
+  // and `tryDocs` keeps that throw off the poll. A page that fails marks
+  // reasoning unavailable on rows the pages that did load did not name, so
+  // a stored value stays until both pages parse.
   const guide = docsRun()
   const named = new Map<string, { url: string; hash: string }>()
   let unread = false
@@ -361,7 +363,7 @@ async function listModels(
     const doc = await tryDocs(guide, url, (cached) =>
       cached(
         kv,
-        url,
+        url + HF_REASONING_CACHE_SUFFIX,
         async () => {
           const html = await fetchText(url, {
             signal: AbortSignal.timeout(30_000),

@@ -1,3 +1,4 @@
+import available from '../fixtures/hf-available-models.json'
 import hostDocs from '../fixtures/host-native-reasoning.json'
 import { HF_REASONING_GUIDES } from '../native-host-reasoning.ts'
 import { readFileSync } from 'node:fs'
@@ -868,5 +869,29 @@ describe('huggingface spec', () => {
     const priced = listed.models.find((row) => row.rawId === 'agree/all')
     expect(priced?.pricing).toBeTruthy()
     expect(priced?.absent?.pricing).toBeUndefined()
+  })
+
+  it('lists models when both task pages publish Available models and name none', async () => {
+    globalThis.fetch = ((url: string) => {
+      const body: Record<string, string> = {
+        [HUGGINGFACE_MODELS_URL]: JSON.stringify(FIXTURE),
+        [HF_REASONING_GUIDES[0]]: available.text,
+        [HF_REASONING_GUIDES[1]]: available.vision,
+      }
+      const page = body[String(url)]
+      return page === undefined
+        ? Promise.reject(new Error(`unexpected fetch: ${String(url)}`))
+        : Promise.resolve(new Response(page))
+    }) as typeof fetch
+
+    const listed = await provider.listModels({})
+
+    expect(listed.docsFailures).toEqual({ failed: 0, skipped: 0, first: [] })
+    for (const row of listed.models) {
+      expect(row.absent?.reasoning).toBeUndefined()
+      const caps = row.capabilities
+      const flags = Array.isArray(caps) ? caps : []
+      expect(flags).not.toContain('reasoning')
+    }
   })
 })
