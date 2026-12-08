@@ -82,8 +82,8 @@ describe('parseDashscopeCompat', () => {
     expect(dashscopeCompatCovers('qwen2-audio-instruct', scope)).toBe(false)
   })
 
-  it('reads the live page, whose cells carry MDX style attributes', async () => {
-    // compatibility-of-openai-with-dashscope.md, fetched 2026-10-13.
+  it('reads the live page, whose request heading is Input Parameter Configuration', async () => {
+    // compatibility-of-openai-with-dashscope.md, fetched 2026-12-08.
     const live = readFileSync(
       new URL(
         './fixtures/dashscope/compatibility-of-openai-with-dashscope.md.txt',
@@ -91,6 +91,7 @@ describe('parseDashscopeCompat', () => {
       ),
       'utf8',
     )
+    expect(live).toContain('### Input Parameter Configuration')
     expect(live).toContain('<td style={{ verticalAlign: "top" }}>')
     const facts = await parseDashscopeCompat(live)
     expect(facts.flags).toEqual([
@@ -102,6 +103,13 @@ describe('parseDashscopeCompat', () => {
     ])
     expect(facts.requestMap.maxTokensField).toBe('max_tokens')
     expect(facts.requestMap.developerRole).toBe(false)
+    expect(facts.scope).toEqual({
+      qwenLlm: true,
+      qwenKinds: ['vl', 'coder', 'omni'],
+      families: ['deepseek', 'kimi', 'glm', 'minimax'],
+      deny: [],
+    })
+    expect(dashscopeCompatCovers('qwen-audio-turbo', facts.scope)).toBe(true)
   })
 
   it('throws when the request table is missing', async () => {
