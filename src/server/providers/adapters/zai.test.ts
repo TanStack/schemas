@@ -747,6 +747,25 @@ Prices per 1M tokens.
     ).toThrow(/states no output cap/)
   })
 
+  it('names the variant and the text when max_tokens states no cap', () => {
+    // Production, 2026-12-08: the poll threw only
+    // "zai: max_tokens description states no output cap", with no way to
+    // tell a reworded sentence from a dropped description or which request
+    // variant held it.
+    const reworded = 'Up to 128K for every model.'
+    expect(() => zaiSpecFacts(spec({ textMaxTokens: reworded }))).toThrow(
+      'zai: max_tokens description states no output cap at paas/v4/chat/completions (model glm-5.3, glm-5.2, glm-5, glm-4.7-flash, glm-4.5-air, glm-4-32b-0414-128k): "Up to 128K for every model."',
+    )
+    const dropped = spec()
+    delete (
+      dropped.components.schemas.ChatCompletionVisionRequest.properties
+        .max_tokens as { description?: string }
+    ).description
+    expect(() => zaiSpecFacts(dropped)).toThrow(
+      'zai: max_tokens description states no output cap at paas/v4/chat/completions (model glm-5.3-flashx, glm-5.3-flash, glm-4.6v, glm-4.5v): no description',
+    )
+  })
+
   it('drops a flag whose "supported by" clause it cannot read', () => {
     expect(zaiSupportedBy('A list of tools. A max of 128.', 'glm-5')).toBeNull()
     expect(
