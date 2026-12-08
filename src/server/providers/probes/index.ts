@@ -2,6 +2,7 @@ import { blankRequestMap } from '../request-map.ts'
 import type { ChatRequestMap } from '../request-map.ts'
 import { reasoningViolation } from '../types.ts'
 import type { FactSource, ModelInfo } from '../types.ts'
+import { AZURE_CHAT_PATH } from './azure.ts'
 import type { ChatCompletionsProbe } from './chat-completions.ts'
 import type { ServedProbeFact } from './types.ts'
 
@@ -28,6 +29,16 @@ export const LLMGATEWAY_KEY_SECRET = 'LLMGATEWAY_API_KEY'
  * `fixtures/probe-responses.json`, then list only the checks that decide.
  * Never list a check its provider answers with a 2xx: that is a billed
  * completion no rule can read.
+ *
+ * Azure (#877) has no fixed host. `endpointEnv` is the resource base
+ * and the request URL is that origin plus `chatPath` (the v1 route,
+ * no `api-version`). The wire `model` is a deployment name, never the
+ * catalog id. `deploymentsEnv` (`deployment=rawId` pairs) is the map
+ * when set; otherwise the data-plane deployments list's `model` field.
+ * An item that states no `model` is not probed. A missing key or
+ * endpoint is a logged skip. `checks` stays empty until a captured 400
+ * is in `fixtures/probe-responses.json`: the dry run tries `limits`,
+ * `replay` and `off` while the list is empty, and the cron sends none.
  *
  * Not here: providers whose captured responses no rule reads yet (the
  * fixtures show Fireworks, Together and xAI answer `limits` with a 200),
@@ -75,6 +86,20 @@ export const chatProbes: Array<ChatCompletionsProbe> = [
     // No captured response shows a 400 in LLM Gateway's own wording rather
     // than one forwarded from the upstream; until one does, it stays off.
     gateway: true,
+    checks: [],
+  },
+  {
+    provider: 'azure',
+    // Public template. The resource name is not part of a served fact.
+    url: `https://{resource}.openai.azure.com${AZURE_CHAT_PATH}`,
+    endpointEnv: 'AZURE_OPENAI_ENDPOINT',
+    chatPath: AZURE_CHAT_PATH,
+    route: 'chat/completions',
+    keyEnv: 'AZURE_OPENAI_API_KEY',
+    deploymentsEnv: 'AZURE_OPENAI_DEPLOYMENTS',
+    deploymentList: true,
+    // The v1 document caps output with this field, as OpenAI does.
+    tokensParam: 'max_completion_tokens',
     checks: [],
   },
 ]

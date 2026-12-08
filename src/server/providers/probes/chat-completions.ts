@@ -11,14 +11,49 @@ import type { ProbedFact, ProbeValue } from './types.ts'
  * refuses. A 2xx states nothing, nor does a timeout, a 5xx, a rate limit,
  * an auth or billing error, or any message no rule below reads.
  */
+export type ProbeKeyHeader = 'bearer' | 'api-key'
+
 export interface ChatCompletionsProbe {
   provider: string
-  /** Full URL of the chat completions endpoint. No secrets. */
+  /**
+   * Full URL of the chat completions endpoint, or the public template
+   * when `endpointEnv` builds the real one. No secrets. Served facts
+   * cite this string.
+   */
   url: string
+  /**
+   * Env var of the resource base (`https://<name>.openai.azure.com`).
+   * The request URL is that origin plus `chatPath`. A missing or
+   * non-https value skips the provider.
+   */
+  endpointEnv?: string
+  /** Path appended to the endpoint origin. Required with `endpointEnv`. */
+  chatPath?: string
   /** The endpoint id a catalog row binds (`schemaEndpointId`). */
   route: string
-  /** Secret name of the bearer key. The key itself is never in a file. */
+  /** Secret name of the key. The key itself is never in a file. */
   keyEnv: string
+  /**
+   * Where the key goes. `bearer` (default) is `Authorization: Bearer`.
+   * `api-key` is Azure's resource-key header of that name.
+   */
+  keyHeader?: ProbeKeyHeader
+  /**
+   * Env var of stated `deployment=rawId` pairs. When the value is
+   * non-empty it is the whole deployment map. A bare name is refused.
+   */
+  deploymentsEnv?: string
+  /**
+   * When `deploymentsEnv` is empty, GET the data-plane deployments
+   * list and read `model` as the catalog rawId. An item with no
+   * `model` is not probed.
+   */
+  deploymentList?: true
+  /**
+   * Resolved for one run: catalog rawId → deployment name sent as
+   * `model`. Absent on the static list. A set map probes only its keys.
+   */
+  deployments?: ReadonlyMap<string, string>
   /**
    * A gateway or reseller. An error it forwards from an upstream states
    * nothing about its own row, so the cron never probes one. Clear it only
@@ -51,6 +86,55 @@ export interface ChatCompletionsProbe {
 
 export type MandatoryRule = 'groq' | 'openai'
 export type ProbeCheck = 'limits' | 'replay' | 'off'
+
+/**
+ * The URL a run requests. `endpointEnv` replaces the template in `url`
+ * for the request only; served facts still cite `url`.
+ */
+export function chatProbeUrl(
+  probe: ChatCompletionsProbe,
+  secrets: object,
+): { url: string } | { skip: string } {
+  if (!probe.endpointEnv) return { url: probe.url }
+  const raw = (secrets as Record<string, unknown>)[probe.endpointEnv]
+  const value = typeof raw === 'string' ? raw.trim() : ''
+  if (!value) return { skip: `${probe.endpointEnv} is not set` }
+  let parsed: URL
+  try {
+    parsed = new URL(value)
+  } catch {
+    return { skip: `${probe.endpointEnv} is not a URL` }
+  }
+  if (parsed.protocol !== 'https:') {
+    return { skip: `${probe.endpointEnv} must be https` }
+  }
+  const path = probe.chatPath
+  if (!path?.startsWith('/')) {
+    return { skip: `${probe.provider} has endpointEnv and no chatPath` }
+  }
+  const origin = parsed.origin
+  const prefix = `${origin}${parsed.pathname}`.replace(/\/+$/, '')
+  if (prefix.endsWith(path)) return { url: prefix }
+  const v1 = '/openai/v1'
+  if (prefix.endsWith(v1) && path.startsWith(`${v1}/`)) {
+    return { url: `${prefix}${path.slice(v1.length)}` }
+  }
+  return { url: `${origin}${path}` }
+}
+
+/** Headers for one probe request. The key is not logged from here. */
+export function probeAuthHeaders(
+  key: string,
+  keyHeader: ProbeKeyHeader = 'bearer',
+): Record<string, string> {
+  return {
+    ...(keyHeader === 'api-key'
+      ? { 'api-key': key }
+      : { authorization: `Bearer ${key}` }),
+    'content-type': 'application/json',
+    'user-agent': 'modelschemas-probe/1',
+  }
+}
 
 /** The checks one provider's run sends per model. `off` needs the opt-in. */
 export function probeChecks(probe: ChatCompletionsProbe): Array<ProbeCheck> {
@@ -307,15 +391,12 @@ export async function sendProbe(
   body: Record<string, unknown>,
   key: string,
   fetcher: typeof fetch = fetch,
+  keyHeader: ProbeKeyHeader = 'bearer',
 ): Promise<{ status: number; text: string }> {
   try {
     const response = await fetcher(url, {
       method: 'POST',
-      headers: {
-        authorization: `Bearer ${key}`,
-        'content-type': 'application/json',
-        'user-agent': 'modelschemas-probe/1',
-      },
+      headers: probeAuthHeaders(key, keyHeader),
       body: JSON.stringify(body),
       signal: AbortSignal.timeout(PROBE_TIMEOUT_MS),
     })
@@ -326,6 +407,25 @@ export async function sendProbe(
     return { status: response.status, text: await response.text() }
   } catch {
     // The error can quote the request; report only that it failed.
+    return { status: 0, text: '' }
+  }
+}
+
+/** GET for a mapping list. A 200 body is kept; a chat 2xx is not. */
+export async function probeGet(
+  url: string,
+  key: string,
+  keyHeader: ProbeKeyHeader = 'bearer',
+  fetcher: typeof fetch = fetch,
+): Promise<{ status: number; text: string }> {
+  try {
+    const response = await fetcher(url, {
+      method: 'GET',
+      headers: probeAuthHeaders(key, keyHeader),
+      signal: AbortSignal.timeout(PROBE_TIMEOUT_MS),
+    })
+    return { status: response.status, text: await response.text() }
+  } catch {
     return { status: 0, text: '' }
   }
 }

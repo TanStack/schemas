@@ -21,6 +21,7 @@ import {
   staleProbeCounts,
 } from '#/server/ingest/probe-facts.ts'
 import type { SyncDeps } from '#/server/ingest/sync.ts'
+import { provider as azure } from '#/server/providers/adapters/azure.ts'
 import { provider as groq } from '#/server/providers/adapters/groq.ts'
 import type { ChatCompletionsProbe } from '#/server/providers/probes/chat-completions.ts'
 import { chatProbeFor } from '#/server/providers/probes/index.ts'
@@ -488,5 +489,206 @@ describe('reasoning efforts from the off check (#850)', () => {
       efforts: { derivation: 'probe-verified', sourceUrl: groqProbe.url },
     })
     expect(mine(sent)).toHaveLength(3)
+  })
+})
+
+function requestUrl(url: RequestInfo | URL): string {
+  if (typeof url === 'string') return url
+  if (url instanceof URL) return url.href
+  return url.url
+}
+
+describe('azure probe (#877)', () => {
+  const ENDPOINT = 'https://contoso.openai.azure.com/'
+  const CHAT = 'https://contoso.openai.azure.com/openai/v1/chat/completions'
+  const probe = { ...chatProbeFor('azure')!, checks: ['limits' as const] }
+
+  function limitsBody() {
+    return JSON.stringify({
+      error: {
+        message: 'This model supports at most 16384 completion tokens',
+      },
+    })
+  }
+
+  it('skips a missing endpoint and sends nothing', async () => {
+    const sent: Array<string> = []
+    const outcome = await runProbes({
+      db: getDb(env),
+      secrets: {
+        AZURE_OPENAI_API_KEY: KEY,
+        AZURE_OPENAI_DEPLOYMENTS: 'my-deploy=gpt-4o-mini',
+      },
+      fetch: (url) => {
+        sent.push(requestUrl(url))
+        return Promise.resolve(new Response(''))
+      },
+      probes: [probe],
+    })
+    expect(outcome.skipped).toEqual([
+      { provider: 'azure', reason: 'AZURE_OPENAI_ENDPOINT is not set' },
+    ])
+    expect(sent).toEqual([])
+    expect(outcome.sent).toBe(0)
+  })
+
+  it('retries a bearer 401 on the v1 route with api-key', async () => {
+    await pollProviderModels(
+      { db: getDb(env), kv: env.SCHEMA_CACHE, secrets: {}, now: () => T0 },
+      {
+        ...azure,
+        listModels: async () => ({
+          models: [
+            {
+              rawId: 'gpt-4o',
+              activity: 'chat',
+              schemaEndpointId: 'chat/completions',
+              maxOutput: null,
+            },
+          ],
+        }),
+      },
+    )
+    const headers: Array<string> = []
+    const outcome = await runProbes({
+      db: getDb(env),
+      secrets: {
+        AZURE_OPENAI_API_KEY: KEY,
+        AZURE_OPENAI_ENDPOINT: ENDPOINT,
+        AZURE_OPENAI_DEPLOYMENTS: 'deploy-4o=gpt-4o',
+      },
+      now: () => T0,
+      fetch: (_url, init) => {
+        const header = new Headers(init?.headers)
+        const authorization = header.get('authorization')
+        headers.push(authorization ?? `api-key`)
+        if (authorization) {
+          return Promise.resolve(new Response('no', { status: 401 }))
+        }
+        return Promise.resolve(
+          new Response(limitsBody(), {
+            status: 400,
+            headers: { 'content-type': 'application/json' },
+          }),
+        )
+      },
+      probes: [probe],
+    })
+    expect(headers).toEqual([`Bearer ${KEY}`, 'api-key'])
+    expect(outcome).toMatchObject({ sent: 2, decided: 1, failed: 0 })
+  })
+
+  it('sends the deployment name and serves the catalog rawId', async () => {
+    await pollProviderModels(
+      { db: getDb(env), kv: env.SCHEMA_CACHE, secrets: {}, now: () => T0 },
+      {
+        ...azure,
+        listModels: async () => ({
+          models: [
+            {
+              rawId: 'gpt-4o-mini',
+              activity: 'chat',
+              schemaEndpointId: 'chat/completions',
+              maxOutput: null,
+            },
+          ],
+        }),
+      },
+    )
+    const sent: Array<{ url: string; model: unknown }> = []
+    const probeAt = (now: number) =>
+      runProbes({
+        db: getDb(env),
+        secrets: {
+          AZURE_OPENAI_API_KEY: KEY,
+          AZURE_OPENAI_ENDPOINT: ENDPOINT,
+          AZURE_OPENAI_DEPLOYMENTS: 'my-deploy=gpt-4o-mini',
+        },
+        now: () => now,
+        fetch: (url, init) => {
+          const body = JSON.parse(init?.body as string) as Record<
+            string,
+            unknown
+          >
+          sent.push({ url: requestUrl(url), model: body.model })
+          return Promise.resolve(
+            new Response(limitsBody(), {
+              status: 400,
+              headers: { 'content-type': 'application/json' },
+            }),
+          )
+        },
+        probes: [probe],
+      })
+    const first = await probeAt(T0)
+    expect(first.decided).toBe(1)
+    expect(sent).toEqual([{ url: CHAT, model: 'my-deploy' }])
+    expect(
+      (await readProbeObservations(getDb(env), 'azure', 'gpt-4o-mini')).map(
+        (row) => row.rawId,
+      ),
+    ).toContain('gpt-4o-mini')
+    await probeAt(T0 + PROBE_RUN_GAP_SECONDS)
+    const served = await loadServedProbeFacts(getDb(env), 'azure')
+    expect(served).toContainEqual({
+      provider: 'azure',
+      model: 'gpt-4o-mini',
+      route: 'chat/completions',
+      fact: 'maxOutput',
+      value: 16384,
+      verifiedAt: new Date((T0 + PROBE_RUN_GAP_SECONDS) * 1000)
+        .toISOString()
+        .slice(0, 10),
+      sourceUrl: chatProbeFor('azure')!.url,
+    })
+    await pollProviderModels(
+      {
+        db: getDb(env),
+        kv: env.SCHEMA_CACHE,
+        secrets: {},
+        now: () => T0 + PROBE_RUN_GAP_SECONDS + 60,
+      },
+      {
+        ...azure,
+        listModels: async () => ({
+          models: [
+            {
+              rawId: 'gpt-4o-mini',
+              activity: 'chat',
+              schemaEndpointId: 'chat/completions',
+              maxOutput: null,
+            },
+          ],
+        }),
+      },
+    )
+    const [row] = await getDb(env)
+      .select({ maxOutput: models.maxOutput, factSources: models.factSources })
+      .from(models)
+      .where(
+        and(eq(models.providerId, 'azure'), eq(models.rawId, 'gpt-4o-mini')),
+      )
+    expect(row?.maxOutput).toBe(16384)
+    expect(row?.factSources).toMatchObject({
+      maxOutput: { derivation: 'probe-verified' },
+    })
+  })
+
+  it('does not treat a deployment id as the model when the list states none', async () => {
+    const sent: Array<string> = []
+    const outcome = await runProbes({
+      db: getDb(env),
+      secrets: { AZURE_OPENAI_API_KEY: KEY, AZURE_OPENAI_ENDPOINT: ENDPOINT },
+      fetch: (url, init) => {
+        sent.push(`${init?.method ?? 'GET'} ${requestUrl(url)}`)
+        return Promise.resolve(Response.json({ data: [{ id: 'gpt-4o-mini' }] }))
+      },
+      probes: [probe],
+    })
+    expect(outcome.skipped).toEqual([
+      { provider: 'azure', reason: 'deployments list states no model id' },
+    ])
+    expect(sent.some((line) => line.startsWith('POST'))).toBe(false)
+    expect(outcome.sent).toBe(0)
   })
 })

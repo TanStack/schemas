@@ -347,7 +347,7 @@ ones).
   as `ingest_failed` (job `probe`), and so is a failed request
   (`probeFailure`: 401/402/403/429 stop that provider for the run; a
   timeout or 5xx does not). Its row is appended and the check is retried
-  on a later firing, last in the plan, never parked for the week. A missing key is a logged skip; a
+  on a later firing, last in the plan, never parked for the week. A missing key is a logged skip. Azure (#877) builds its URL from `AZURE_OPENAI_ENDPOINT` (`<endpoint>/openai/v1/chat/completions`, no `api-version`). The wire `model` is a deployment name: `AZURE_OPENAI_DEPLOYMENTS` (`deployment=rawId`) when that value is set, otherwise the data-plane deployments list's `model` field. An item with no `model` is not probed. A missing endpoint skips the same way. A bearer 401 is retried once with the `api-key` header. Azure's `checks` stay empty until a captured 400 is in the probe fixtures. A
   `gateway` entry is never probed. Each provider lists its `checks`: only
   checks a rule reads in its own wording (openai `limits`+`off`, groq
   `limits`+`replay`+`off`, mistral `replay`), so every request is an
