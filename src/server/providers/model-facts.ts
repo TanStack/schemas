@@ -345,7 +345,9 @@ export const DOCS_TTL_SECONDS = 6 * 60 * 60
 // `Input Parameter Configuration` and drops Qwen-Math and the Qwen-Audio
 // denial (#867). A v62 entry kept the section miss, or the old scope,
 // for six hours.
-const DOCS_CACHE_VERSION = 'v63'
+// v64: the xAI models page cache also holds per-input-image prices
+// (#759). A v63 entry is the video map alone.
+const DOCS_CACHE_VERSION = 'v64'
 
 /** Fresh-window key for one parsed docs page. Shared with the stale copy. */
 export function docsCacheKey(url: string): string {

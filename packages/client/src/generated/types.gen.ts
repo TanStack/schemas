@@ -351,7 +351,7 @@ export type RateCardBooleanInput = {
 }
 
 /**
- * Length of a list param (`image_urls`), 0 when absent.
+ * How many items `param` holds: a list's length, one for a single object, 0 when absent or null.
  */
 export type RateCardCountInput = {
   param: RateCardParam

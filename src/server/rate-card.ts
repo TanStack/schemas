@@ -52,6 +52,10 @@ const CARD_LEVEL_LEVERS = new Set([
   // Text cards price standard / priority / flex. The field is not on every
   // bound schema (embeddings, image routes); it is still a real lever.
   'service_tier',
+  // Grok image edits. The model row binds v1/images/generations, which
+  // has neither field. Refusing them nulled the stored generation card.
+  'image',
+  'images',
 ])
 
 export type { CompactPricing }
