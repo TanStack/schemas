@@ -281,9 +281,10 @@ export function bindInputs(
       )
     switch (input.kind) {
       case 'count':
-        if (raw === undefined) {
+        if (raw == null) {
           vars[name] = 0
-          defaulted.push(input.param)
+          // `defaulted` names omitted inputs. An explicit null is supplied.
+          if (raw === undefined) defaulted.push(input.param)
         } else if (Array.isArray(raw)) {
           vars[name] =
             input.itemType === undefined
@@ -291,7 +292,10 @@ export function bindInputs(
               : raw.filter(
                   (item) => isRecord(item) && item.type === input.itemType,
                 ).length
-        } else throw bad('expected a list, got', raw)
+        } else if (isRecord(raw)) {
+          vars[name] =
+            input.itemType === undefined || raw.type === input.itemType ? 1 : 0
+        } else throw bad('expected a list or one object, got', raw)
         break
       case 'number': {
         const value = orDefault(input.default)

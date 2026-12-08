@@ -55,6 +55,18 @@ describe('rate card form', () => {
     ).toBeCloseTo(0.09)
   })
 
+  it('seeds an unset count at 0 so a generation is not quoted as an edit', () => {
+    expect(
+      seedValues({
+        inputs: {
+          image: { param: 'image', kind: 'count' },
+          images: { param: 'images', kind: 'count' },
+        },
+        examples: [],
+      }),
+    ).toEqual({ image: '0', images: '0' })
+  })
+
   it('turns a count field into a list of that length', () => {
     const inputs = {
       image_urls: { param: 'image_urls', kind: 'count' as const },

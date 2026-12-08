@@ -355,7 +355,11 @@ export const DOCS_TTL_SECONDS = 6 * 60 * 60
 // for six hours.
 // v64: invalidate v63 entries from either branch, which may lack the
 // Gemini video-output rates or the updated DashScope compatibility scope.
-const DOCS_CACHE_VERSION = 'v64'
+// v64: the xAI models page cache also holds per-input-image prices
+// (#759). A v63 entry is the video map alone.
+// v65: invalidate v64 entries from either branch, which may lack Gemini
+// video-output rates or xAI per-input-image prices.
+const DOCS_CACHE_VERSION = 'v65'
 
 /** Fresh-window key for one parsed docs page. Shared with the stale copy. */
 export function docsCacheKey(url: string): string {
