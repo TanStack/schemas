@@ -336,10 +336,18 @@ export const DOCS_TTL_SECONDS = 6 * 60 * 60
 // v60: Gemini model pages read a Documents link and a format list in
 // parentheses (`Documents (PDF, Office, OpenDocument)`, #839). A v59
 // entry stored `modalities: null` for the Gemini 4 rows.
-// v61: the xAI models page cache also holds per-input-image prices
-// (#759). A v60 entry may contain the video map alone. A head-branch v60
-// entry may also contain Gemini pages parsed before the Documents change.
-const DOCS_CACHE_VERSION = 'v61'
+// v61: a Gemini decision page reads "Calibrated probabilities" as
+// `output: []` (#854). A v60 entry stored `modalities: null`.
+// v62: Vertex location cards moved to `/gemini/platform/models/` (#857).
+// A v61 entry stored `cardPath: null`, so a stored price was kept and
+// `pricing_lost` was logged for six hours.
+// v63: DashScope's OpenAI compat page names the request table
+// `Input Parameter Configuration` and drops Qwen-Math and the Qwen-Audio
+// denial (#867). A v62 entry kept the section miss, or the old scope,
+// for six hours.
+// v64: the xAI models page cache also holds per-input-image prices
+// (#759). A v63 entry is the video map alone.
+const DOCS_CACHE_VERSION = 'v64'
 
 /** Fresh-window key for one parsed docs page. Shared with the stale copy. */
 export function docsCacheKey(url: string): string {
