@@ -334,6 +334,35 @@ describe('planProbes', () => {
     expect(plan(T0 - 60)).toEqual([['fresh', 'new']])
   })
 
+  it('plans the off check for an effort row with no level list (#850)', () => {
+    const off: Array<ChatCompletionsProbe> = [
+      { ...probes[0]!, mandatoryRule: 'openai', checks: ['off'] },
+    ]
+    const effort = (rawId: string, reasoning: Record<string, unknown>) => ({
+      ...row('a', rawId),
+      maxOutput: 1,
+      reasoning: { mode: 'effort', ...reasoning },
+    })
+    const { planned } = planProbes(
+      [
+        // `mandatory` is stated by the docs; the list alone is missing.
+        effort('no-list', { mandatory: true }),
+        effort('unstated', { mandatory: null, efforts: ['low'] }),
+        effort('complete', { mandatory: true, efforts: ['low'] }),
+        // Takes an off value: `none` would be a billed 2xx.
+        effort('takes-none', { mandatory: false }),
+      ],
+      [],
+      off,
+      T0,
+    )
+    // One request per row, though the check states two facts.
+    expect(planned.map((p) => [p.rawId, p.check, p.reason])).toEqual([
+      ['no-list', 'off', 'new'],
+      ['unstated', 'off', 'new'],
+    ])
+  })
+
   const decided = (
     providerId: string,
     rawId: string,
@@ -384,5 +413,80 @@ describe('planProbes', () => {
     ])
     expect(apart.served).toHaveLength(1)
     expect(apart.servingIds).toEqual(new Set([1, 2]))
+  })
+})
+
+describe('reasoning efforts from the off check (#850)', () => {
+  it('records both facts of one refusal and fills the level list', async () => {
+    const rawId = 'lab/effort-no-list'
+    const listed: Array<ModelInfo> = [
+      {
+        rawId,
+        activity: 'chat',
+        maxOutput: 8192,
+        reasoning: { mode: 'effort', mandatory: true },
+      },
+    ]
+    const sent: Array<Record<string, unknown>> = []
+    const send = (now: number, list: string) =>
+      runProbes({
+        db: getDb(env),
+        secrets: { GROQ_API_KEY: KEY },
+        now: () => now,
+        fetch: async (_url, init) => {
+          sent.push(JSON.parse(init?.body as string) as Record<string, unknown>)
+          return Response.json(
+            {
+              error: { message: `\`reasoning_effort\` must be one of ${list}` },
+            },
+            { status: 400 },
+          )
+        },
+        probes: [{ ...groqProbe, checks: ['off'] }],
+      })
+    const reasoning = async () => {
+      const [stored] = await getDb(env)
+        .select({ reasoning: models.reasoning, sources: models.factSources })
+        .from(models)
+        .where(and(eq(models.providerId, 'groq'), eq(models.rawId, rawId)))
+      return stored!
+    }
+    const mine = (bodies: Array<Record<string, unknown>>) =>
+      bodies.filter((body) => body.model === rawId)
+    const t = T0 + 400 * DAY
+    await poll(t, listed)
+
+    expect((await send(t, '`low`, `medium`, or `high`')).disagreed).toBe(0)
+    expect(mine(sent)).toHaveLength(1)
+    const rows = await readProbeObservations(getDb(env), 'groq', rawId)
+    expect(
+      Object.fromEntries(rows.map((row) => [row.fact, row.value])),
+    ).toEqual({
+      'reasoning.efforts': ['low', 'medium', 'high'],
+      'reasoning.mandatory': true,
+    })
+    expect(rows).toHaveLength(2)
+
+    // A second run that lists other levels disagrees: nothing is served.
+    const other = await send(t + 3_600, '`low` or `high`')
+    expect(other.disagreed).toBe(1)
+    const unserved = await loadServedProbeFacts(getDb(env), 'groq')
+    expect(
+      unserved.filter((fact) => fact.model === rawId).map((fact) => fact.fact),
+    ).toEqual(['reasoning.mandatory'])
+
+    // Two agreeing lists serve it, and the poll fills the empty list.
+    await send(t + 7_200, '`low` or `high`')
+    await poll(t + 7_300, listed)
+    const filled = await reasoning()
+    expect(filled.reasoning).toEqual({
+      mode: 'effort',
+      mandatory: true,
+      efforts: ['low', 'high'],
+    })
+    expect(filled.sources).toMatchObject({
+      efforts: { derivation: 'probe-verified', sourceUrl: groqProbe.url },
+    })
+    expect(mine(sent)).toHaveLength(3)
   })
 })

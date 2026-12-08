@@ -59,7 +59,7 @@ async function dryRunChat(
     for (const check of checks) {
       const { status, text } = await sendProbe(
         probe.url,
-        probeBody(check, model),
+        probeBody(check, model, probe.tokensParam),
         key,
       )
       const outcome = classifyProbeResponse(
@@ -71,7 +71,7 @@ async function dryRunChat(
       const said =
         'undecided' in outcome
           ? `undecided (${outcome.undecided})`
-          : `${outcome.fact} = ${String(outcome.value)} (${outcome.message})`
+          : `${outcome.facts.map(({ fact, value }) => `${fact} = ${JSON.stringify(value)}`).join(', ')} (${outcome.message})`
       console.log(`${model} ${check}: ${redactKey(said, key)}`)
     }
   }

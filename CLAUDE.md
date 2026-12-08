@@ -149,6 +149,12 @@ ones).
   models like chat models: the poll calls a row `video` only when its docs
   page states that limit, and keeps the stored activity when the page is
   unread. Veo is shut down on this API (2026-10-22).
+- **Gemini decision** (#854): the Models API lists `gemini-decision-1`
+  with `createDecision` only, so the row is `decision`. Its page's Output
+  cell is `Calibrated probabilities (…)`, read as `output: []`: scores,
+  no medium. Only that wording matches; any other unread cell is still
+  reported. The Decisions API (`POST /v1beta/decisions`) is not in the
+  Discovery document, so the row binds no schema.
 - **ElevenLabs routes** (#758): a row names one canonical route
   (`schemaEndpointId`); `models.other_schema_endpoint_ids` holds further
   routes the source states, served together as `schemaEndpointIds`.
@@ -310,8 +316,8 @@ ones).
   `verifiedAt`, bound only to the exact model and route observed. Probed
   facts live in D1, never in source (#717): the Worker's own probe cron
   (`PROBE_CRON`, hourly at :07, `src/server/ingest/probe-facts.ts`)
-  appends one `probe_observations` row per request it sent (value null
-  when the response stated nothing). Per invocation, under
+  appends one `probe_observations` row per fact of each request it sent
+  (`CHECK_FACTS`; value null when the response stated nothing). Per invocation, under
   `PROBE_REQUEST_BUDGET` (12) and `PROBE_PROVIDER_BUDGET` (4), it first
   confirms a decided but unserved value, then probes a chat row of an
   enabled provider (`chatProbes` in `probes/index.ts`) whose probeable
@@ -340,7 +346,10 @@ ones).
   whose message a rule reads (fixtures of real bodies); a 2xx, auth, 429,
   5xx or unread message records nothing. `reasoning.mandatory` needs the
   provider's `mandatoryRule` opt-in (per-model level list, no other
-  reasoning control). No rule writes `contextWindow` yet. No probe
+  reasoning control). The same `off` refusal states `reasoning.efforts`
+  (#850): the level list as given, filled on an `effort` row with no
+  list (`factSources.efforts`), and planned for such a row unless it
+  states `mandatory: false` (it would take `none`, a billed 2xx). No rule writes `contextWindow` yet. No probe
   data is kept as source (#748): an OpenCode Go Gemini row binds
   `models/<id>:generateContent` because the live Go models list states
   `api.generate-content` for that id (`openCodeRouteSpec` drops a
@@ -399,7 +408,8 @@ ones).
   Errors are always `{ error: { code, message } }` with remediation hints.
 - **Spec components from zod**: the RateCard family (`packages/rate-card`)
   and `CompactPricing`, `PricingRange`, `ModelReasoning`, `ChatRequestMap`
-  (`src/server/api-schemas.ts`) are zod schemas with a `.meta` id; the TS
+  (`src/server/api-schemas.ts`) and `CredentialMethod`, `CredentialRecord`,
+  `CredentialUnrecorded` (`src/server/credentials/schema.ts`) are zod schemas with a `.meta` id; the TS
   types are inferred from them and `openapi.ts` writes every id'd schema
   into `components.schemas`. Change the zod schema, not a hand-written
   component (the rest of `openapi.ts` is still hand-written). A spec change
@@ -452,7 +462,14 @@ ones).
   `DOPPLER_*` is stripped). Prod: `pnpm run secrets:push` or
   `wrangler secret put`. README has the full production-setup + runbook.
 
-API map: `GET /v1` (index) · `/v1/status` · `/v1/providers[/{p}/models]` ·
+Credential records (#837) live in `src/server/credentials/records/<id>.ts`,
+one file per provider, and are served at
+`GET /v1/providers/{p}/credentials` (MCP `get_provider_credentials`).
+A known provider with no file is `{ recorded: false }`. `staleCredentials`
+on `/v1/status` counts methods whose `verifiedAt` is older than 90 days
+and does not change `status`. Human-only gates are handed back to the person.
+
+API map: `GET /v1` (index) · `/v1/status` · `/v1/providers[/{p}[/models|/credentials]]` ·
 `/v1/models[?activity,provider,capability,q,pricing]` · `/v1/models/{p}/{id}` ·
 `/v1/schemas/{p}[/{activity}[/{endpointId}?kind,version]]` ·
 `POST /v1/validate` · `POST /v1/estimate` · `/v1/changes` · `POST /v1/agents/register-key` ·

@@ -177,6 +177,53 @@
         }
       }
     },
+    "/v1/providers/{provider}/credentials": {
+      "get": {
+        "operationId": "getProviderCredentials",
+        "summary": "How an agent obtains this provider's API key",
+        "description": "The record of how to obtain a key. modelschemas does not mint, store, or proxy the key. recorded false means this provider has no record yet, and the body is that object rather than an empty method list. Methods are ordered api, cli, oauth, browser. A method older than 90 days stays served; GET /v1/status counts it on staleCredentials. A gate, a CAPTCHA, or any step the provider reserves for a person is handed back to that person.",
+        "parameters": [
+          {
+            "name": "provider",
+            "in": "path",
+            "required": true,
+            "description": "Provider slug (see GET /v1/providers).",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Credential record, or an explicit unrecorded object.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/CredentialRecord"
+                    },
+                    {
+                      "$ref": "#/components/schemas/CredentialUnrecorded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/models": {
       "get": {
         "operationId": "listModels",
@@ -1332,6 +1379,10 @@
                 "staleProbes": {
                   "type": "integer",
                   "description": "Present only when this provider has probed facts last verified more than 90 days ago. The probed facts stay served. Does not change status. The Worker re-verifies probed facts weekly."
+                },
+                "staleCredentials": {
+                  "type": "integer",
+                  "description": "Present only when a credential method on this provider was verified more than 90 days ago. The method stays served. Does not change status. Update the provider file under src/server/credentials/records/."
                 },
                 "priceClearsRefused": {
                   "type": "object",
@@ -2598,6 +2649,392 @@
         "additionalProperties": false,
         "description": "Verified chat request wire map. A null field is unverified, not a guess. thinking.levels null means the level subset is unverified; a null level value means omit that field."
       },
+      "CredentialMethod": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "api",
+              "cli",
+              "oauth",
+              "browser"
+            ],
+            "description": "api, then cli, then oauth, then browser. The methods array is already in that order. The same kind may repeat."
+          },
+          "summary": {
+            "type": "string",
+            "description": "One line on what this method mints."
+          },
+          "runbook": {
+            "type": "string",
+            "description": "A few sentences of markdown. Starts from a person who already owns the account. No click-path. A human-only step is named so the agent stops and hands it back."
+          },
+          "loginMethods": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "email",
+                    "google",
+                    "github",
+                    "apple",
+                    "microsoft",
+                    "phone",
+                    "sso"
+                  ]
+                }
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How the source says a person signs in. null when the source does not say. An empty array is not used."
+          },
+          "gates": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "card",
+                    "phone",
+                    "kyc",
+                    "waitlist",
+                    "region",
+                    "captcha"
+                  ],
+                  "description": "A human-only step the source states. The agent stops and hands it back."
+                },
+                "detail": {
+                  "type": "string",
+                  "description": "What the source says about this gate, including the handoff."
+                }
+              },
+              "required": [
+                "kind",
+                "detail"
+              ],
+              "additionalProperties": false
+            },
+            "description": "Gates the source states for this method. Empty means the source names none of card, phone, KYC, waitlist, region, or CAPTCHA. It does not mean the console cannot ask."
+          },
+          "scopes": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The least scope or preset the source names for the catalogued generation endpoints. null when the source names none, or when one value would not cover every catalogued route."
+          },
+          "sourceUrl": {
+            "type": "string",
+            "description": "The provider page this method was read from."
+          },
+          "derivation": {
+            "type": "string",
+            "enum": [
+              "docs",
+              "performed"
+            ],
+            "description": "docs: read from the provider documentation on verifiedAt. performed: an agent ran this method on verifiedAt. A docs record is not a performed one."
+          },
+          "verifiedAt": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "description": "YYYY-MM-DD. For derivation docs, the day the source was read. For derivation performed, the day an agent ran the flow. A date older than 90 days is still served and counted on GET /v1/status staleCredentials."
+          },
+          "stale": {
+            "type": "boolean",
+            "description": "True when verifiedAt is more than 90 days before the response. The method is still served."
+          }
+        },
+        "required": [
+          "kind",
+          "summary",
+          "runbook",
+          "loginMethods",
+          "gates",
+          "scopes",
+          "sourceUrl",
+          "derivation",
+          "verifiedAt",
+          "stale"
+        ],
+        "additionalProperties": false
+      },
+      "CredentialRecord": {
+        "type": "object",
+        "properties": {
+          "provider": {
+            "type": "string",
+            "description": "Provider id. See GET /v1/providers."
+          },
+          "obtains": {
+            "type": "string",
+            "enum": [
+              "key",
+              "none",
+              "delegated"
+            ],
+            "description": "key: the caller sets envVar. none: the provider needs no caller key. delegated: the key belongs to another provider account, named by delegatedTo."
+          },
+          "delegatedTo": {
+            "description": "Provider id whose account holds the key, when obtains is delegated. Otherwise null.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "envVar": {
+            "description": "Environment variable the caller sets to the minted key. null when obtains is none, or when the source names no variable. Matches providers.auth_env_var when that column is set.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "keyFormat": {
+            "description": "The shape of the secret the source publishes, such as a prefix. null when the source does not publish one. Never a real key.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "consoleUrl": {
+            "description": "Page where a signed-in person mints or views a key. null when the source names none.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "signupUrl": {
+            "description": "Where a person creates an account. null when the source names no separate signup URL. Runbooks do not perform signup.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "freeCredit": {
+            "description": "What the source says about free credit or a free tier, including that it states no amount. null when the source says nothing about credit.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "handoff": {
+            "type": "string",
+            "const": "A gate, a CAPTCHA, or any step the provider reserves for a person is handed back to that person. Nothing in this record describes a way around it. modelschemas never receives or stores the key.",
+            "description": "Shown on every record. Human-only steps are not bypassed."
+          },
+          "recorded": {
+            "type": "boolean",
+            "const": true,
+            "description": "This provider has a credential record."
+          },
+          "methods": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CredentialMethod"
+            },
+            "description": "Ordered cheapest and least fragile first: api, cli, oauth, browser."
+          },
+          "stale": {
+            "type": "boolean",
+            "description": "True when any method is stale. Stale methods are still served."
+          },
+          "_links": {
+            "type": "object",
+            "properties": {
+              "self": {
+                "type": "object",
+                "properties": {
+                  "href": {
+                    "type": "string",
+                    "description": "Path of this read."
+                  },
+                  "method": {
+                    "type": "string",
+                    "const": "GET",
+                    "description": "HTTP method."
+                  },
+                  "contentType": {
+                    "type": "string",
+                    "description": "Response content type."
+                  },
+                  "example": {
+                    "description": "A concrete URL when href is a template.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "href",
+                  "method",
+                  "contentType"
+                ],
+                "additionalProperties": false,
+                "description": "HAL link."
+              },
+              "provider": {
+                "type": "object",
+                "properties": {
+                  "href": {
+                    "type": "string",
+                    "description": "Path of this read."
+                  },
+                  "method": {
+                    "type": "string",
+                    "const": "GET",
+                    "description": "HTTP method."
+                  },
+                  "contentType": {
+                    "type": "string",
+                    "description": "Response content type."
+                  },
+                  "example": {
+                    "description": "A concrete URL when href is a template.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "href",
+                  "method",
+                  "contentType"
+                ],
+                "additionalProperties": false,
+                "description": "HAL link."
+              }
+            },
+            "required": [
+              "self",
+              "provider"
+            ],
+            "additionalProperties": false,
+            "description": "Links for this credential read."
+          }
+        },
+        "required": [
+          "provider",
+          "obtains",
+          "delegatedTo",
+          "envVar",
+          "keyFormat",
+          "consoleUrl",
+          "signupUrl",
+          "freeCredit",
+          "handoff",
+          "recorded",
+          "methods",
+          "stale",
+          "_links"
+        ],
+        "additionalProperties": false,
+        "description": "How an agent obtains this provider's API key. The agent does the obtaining. modelschemas only records the method."
+      },
+      "CredentialUnrecorded": {
+        "type": "object",
+        "properties": {
+          "provider": {
+            "type": "string",
+            "description": "Provider id."
+          },
+          "recorded": {
+            "type": "boolean",
+            "const": false,
+            "description": "This provider has no credential record. The body is this object, not an empty method list."
+          },
+          "handoff": {
+            "type": "string",
+            "const": "A gate, a CAPTCHA, or any step the provider reserves for a person is handed back to that person. Nothing in this record describes a way around it. modelschemas never receives or stores the key.",
+            "description": "Shown on every response. Human-only steps are not bypassed."
+          },
+          "_links": {
+            "type": "object",
+            "properties": {
+              "self": {
+                "type": "object",
+                "properties": {
+                  "href": {
+                    "type": "string",
+                    "description": "Path of this read."
+                  },
+                  "method": {
+                    "type": "string",
+                    "const": "GET",
+                    "description": "HTTP method."
+                  },
+                  "contentType": {
+                    "type": "string",
+                    "description": "Response content type."
+                  },
+                  "example": {
+                    "description": "A concrete URL when href is a template.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "href",
+                  "method",
+                  "contentType"
+                ],
+                "additionalProperties": false,
+                "description": "HAL link."
+              },
+              "provider": {
+                "type": "object",
+                "properties": {
+                  "href": {
+                    "type": "string",
+                    "description": "Path of this read."
+                  },
+                  "method": {
+                    "type": "string",
+                    "const": "GET",
+                    "description": "HTTP method."
+                  },
+                  "contentType": {
+                    "type": "string",
+                    "description": "Response content type."
+                  },
+                  "example": {
+                    "description": "A concrete URL when href is a template.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "href",
+                  "method",
+                  "contentType"
+                ],
+                "additionalProperties": false,
+                "description": "HAL link."
+              }
+            },
+            "required": [
+              "self",
+              "provider"
+            ],
+            "additionalProperties": false,
+            "description": "Links for this credential read."
+          }
+        },
+        "required": [
+          "provider",
+          "recorded",
+          "handoff",
+          "_links"
+        ],
+        "additionalProperties": false
+      },
       "HalLink": {
         "type": "object",
         "required": [
@@ -2725,6 +3162,7 @@
             "required": [
               "self",
               "models",
+              "credentials",
               "schemas"
             ],
             "properties": {
@@ -2732,6 +3170,9 @@
                 "$ref": "#/components/schemas/HalLink"
               },
               "models": {
+                "$ref": "#/components/schemas/HalLink"
+              },
+              "credentials": {
                 "$ref": "#/components/schemas/HalLink"
               },
               "schemas": {

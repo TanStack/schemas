@@ -44,6 +44,13 @@ availability and schema questions.
      \`{endpointId}\` on grain=provider catalogs.
    - \`GET /v1/providers/{provider}\` — one provider's status, counts, and
      live models per activity (the \`?activity=\` values).
+   - \`GET /v1/providers/{provider}/credentials\` — how to obtain that
+     provider's API key: methods in order api, cli, oauth, then browser,
+     plus gates and the env var. \`recorded: false\` means there is no
+     record yet. modelschemas does not mint or store the key. A gate, a
+     CAPTCHA, or any step the provider reserves for a person is handed
+     back to that person. A method older than 90 days is still served;
+     \`GET /v1/status\` counts those on \`staleCredentials\`.
    - \`GET /v1/openapi/{provider}\` — connectable generation OpenAPI.
      FAL is one queue document: the model id is the \`endpoint_id\` path
      parameter (\`x-modelschemas-encode: raw\`, so do not percent-encode
@@ -101,8 +108,9 @@ Every command prints JSON (pretty in a TTY, compact when piped).
 ## MCP
 
 The service is also an MCP server: streamable HTTP at \`{base}/mcp\` with
-tools \`list_models\`, \`get_model\`, \`get_schema\`, \`validate_payload\`,
-\`estimate_cost\`, \`recent_changes\`. OpenAPI assembly is HTTP-only
+tools \`list_models\`, \`get_provider_credentials\`, \`get_model\`,
+\`get_schema\`, \`validate_payload\`, \`estimate_cost\`, \`recent_changes\`.
+OpenAPI assembly is HTTP-only
 (\`GET /v1/openapi/{provider}\`); MCP has no equivalent tool.
 
 ## Service reference (llms.txt, verbatim)

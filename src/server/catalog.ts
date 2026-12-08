@@ -314,6 +314,7 @@ function providerLinks(providerId: string) {
   return {
     self: halGet(`/v1/providers/${providerId}`),
     models: halGet(`/v1/providers/${providerId}/models`),
+    credentials: halGet(`/v1/providers/${providerId}/credentials`),
     schemas: halGet(`/v1/schemas/${providerId}`),
     ...(openapi ? { openapi } : {}),
   }

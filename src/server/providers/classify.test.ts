@@ -126,6 +126,10 @@ describe('gemini model activity', () => {
         'countTokens',
       ]),
     ).toBe('embeddings')
+    // The live Models API entry, 2026-12-08 (#854).
+    expect(geminiModelActivity('gemini-decision-1', ['createDecision'])).toBe(
+      'decision',
+    )
   })
 
   it('splits the generateContent surface by id segment', () => {

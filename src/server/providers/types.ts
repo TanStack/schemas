@@ -259,6 +259,8 @@ export interface ModelFactSources {
    * `reasoning` covers the whole object.
    */
   reasoningMandatory?: FactSource
+  /** `reasoning.efforts` when a probe filled it (issue #850). */
+  efforts?: FactSource
   /** Chat wire map read from this model's own request schema. */
   requestMap?: FactSource
   /** Required request headers that are not constant values. */

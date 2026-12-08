@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+
 import { describe, expect, it } from 'vitest'
 
 import { price } from '@modelschemas/rate-card'
@@ -9,24 +11,17 @@ import {
 
 const SOURCE = { url: 'https://x', hash: 'h', extractedAt: '2026-12-04' }
 
-function section(extra = ''): string {
-  return [
-    '## Audio generation models',
-    '',
-    'Billed on usage.duration_ms.',
-    'Audio track separation is billed separately for each output track.',
-    'A composite track counts as one output track.',
-    '',
-    '| Model name | Task | Online inference |',
-    '| --- | --- | --- |',
-    '| dola-seed-audio-1-5 | Text-to-audio | $0.15 |',
-    '| ^^ | Multimodal reference-to-audio (input without video) | $0.15 |',
-    '| ^^ | Multimodal reference-to-audio (input with video) | $0.90 |',
-    '| ^^ | Video translation and dubbing | $0.60 |',
-    '| ^^ | Audio track separation | $0.05 |',
-    extra,
-    '',
-  ].join('\n')
+// The "Audio generation models" section of the live page, 2026-12-07.
+const SECTION = readFileSync(
+  new URL(
+    './fixtures/byteplus-audio-generation-pricing.md.txt',
+    import.meta.url,
+  ),
+  'utf8',
+)
+
+function section(): string {
+  return SECTION
 }
 
 describe('Seed Audio 1.5 card', () => {
@@ -64,5 +59,11 @@ describe('Seed Audio 1.5 card', () => {
         section().replace('| ^^ | Audio track separation | $0.05 |\n', ''),
       ),
     ).toThrow(/missing audio-track-separation/)
+    expect(() =>
+      parseSeedAudio15Rates(section().replace('(per minute)', '(per second)')),
+    ).toThrow(/per minute/)
+    expect(() =>
+      parseSeedAudio15Rates(section().replace('$0.90', 'TBD')),
+    ).toThrow(/unreadable row/)
   })
 })

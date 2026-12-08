@@ -1,5 +1,28 @@
 # @modelschemas/client
 
+## 0.2.5
+
+### Patch Changes
+
+- 751d289: `Model` gains `aliasOf`: the `rawId` of the row at the same provider an alias resolves to, as the provider states it. `ModelFactSources` gains `aliases` and `aliasOf`.
+- be10dfc: `Model.maker` docs: BytePlus also reads `vendor.displayName` on its public model-square page when the model list and the release announcements name no maker.
+- 254279b: `completeness` on `GET /v1/status` scores every live model, not only chat. `chat` is replaced by `rows`, and the entry gains `activities` (score per activity, plus `unclassified`) and `originLink` (`{ have, need }`). See docs/api-changes.md.
+- af32bd8: `Model` gains `sameAsRoot`, the row its `sameAs` chain ends at, and `firstParty`, whether the provider is the maker of the model. `ModelFactSources` gains `firstParty` (`FirstPartySource`). `FactSource` gains `derivation: 'name-inferred'` with `key` and `candidates` for a `sameAs` drawn from a matching id, and `variant` for a stated variant id (OpenRouter's `:batch`).
+- b950d9d: `Model.maker` docs: `factSources.maker.path` can be `third-party` (maker null, another company's model the host does not name; `firstParty` is false), and BytePlus makers also come from its release announcements.
+- 16ddb12: `Model` gains `maker`: who made the model, as its provider names it (Groq `owned_by`, the BytePlus model list's Provider column, Mistral's "third-party ... model from X", the Gemma 4 card's Authors line). `ModelFactSources` gains `maker`.
+- 48fd4eb: `Activity` gains `decision`: typed-question models served over `POST /v1/systemone`. The first provider with them is Ollaya (`GET /v1/openapi/ollaya`).
+- 69375ee: `trainsOnRequestData` and `provenance.derivation` descriptions no longer mention hand-written probe records: none is left (#748).
+- 044efb3: OpenCode Go `trainsOnRequestData` is the models list `go.training` boolean. The Go docs privacy table now states retention only, and a retention period is not a no.
+- d92f37c: `completeness` on `GET /v1/status` no longer scores origin links: `originLink` (`{ have, need }`) is replaced by `originLinks`, the number of live models with `sameAs` set, which is not part of `score`. See docs/api-changes.md.
+- 0b49e0a: `Activity` gains `search`: web search endpoints that take no model. The first is Perplexity's `POST /search` (`GET /v1/openapi/perplexity`).
+- a1a8a23: Install instructions use pnpm. The OpenAPI document tells maintainers to re-run probes with `pnpm run probe`.
+- c9a50a4: `ModelFactSources` gains `reasoningMandatory`: the source of `reasoning.mandatory` when a `probe-verified` record filled it. `maxOutput`, `contextWindow` and `requestMapFields.replayReasoningContent` can now carry a `probe-verified` source with `verifiedAt` too.
+- b0869a7: Adds `listProbeObservations` (`GET /v1/admin/probes/{provider}`, admin only, read-only): the Worker's live probe observations with their evidence and whether each is served. The `staleProbes` and schema `probe-verified` descriptions now say probed facts are re-verified by the Worker, not by a committed record.
+- 4a0301c: `Model` gains `schemaEndpointIds`: every route the model runs on, `schemaEndpointId` first. ElevenLabs `eleven_v3` names the text-to-dialogue routes after its text-to-speech route.
+- 13ddb28: Document that a null `serverTools` can carry a source-silent `factSources.serverTools` entry when the provider page that states tools for the model names none.
+- 3f2e6ad: `completeness` on `GET /v1/status` gains `unresolvedStatedUpstreams`: live models that state an upstream whose namespace names a catalogued provider and whose link is null. Not part of `score`. See docs/api-changes.md.
+- 80d7daf: Add `world` to the activity enum for World Labs Marble world generation.
+
 ## 0.2.4
 
 ### Patch Changes

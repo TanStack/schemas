@@ -14,6 +14,15 @@ const OMNI_PAGE = readFileSync(
   'utf8',
 )
 
+/** qwen3-omni-flash.md as served 2026-12-07, labels renamed (issue #828). */
+const OMNI_RENAMED = readFileSync(
+  new URL(
+    './fixtures/dashscope/qwen3-omni-flash-2026-12-07.md',
+    import.meta.url,
+  ),
+  'utf8',
+)
+
 /** Context limits from qwen3-omni-flash.md, checked 2026-10-08. */
 const OMNI_FIXTURE = `# qwen3-omni-flash
 
@@ -110,6 +119,12 @@ describe('dashscope model limits', () => {
     expect(models['qwen3-omni-flash-2025-09-15']).toEqual({
       contextWindow: 65536,
       maxOutput: 16384,
+    })
+  })
+
+  it('reads the Context Length and Maximum Output labels', () => {
+    expect(parseDashscopeModelLimits(OMNI_RENAMED)).toEqual({
+      'qwen3-omni-flash': { contextWindow: 65536, maxOutput: 16384 },
     })
   })
 

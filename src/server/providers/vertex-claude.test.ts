@@ -82,6 +82,35 @@ describe('Google native Claude sources', () => {
       'no linked model cards',
     )
   })
+  it('reads the live catalogue card links under /gemini/platform/ (#865)', () => {
+    // Captured 2026-12-08. The page 301s from the old catalog URL and
+    // links cards at `/gemini/platform/models/…`. The old-root-only
+    // filter kept none of these and threw "no linked model cards".
+    expect(claudeCardPaths(fixture('catalog'))).toEqual([
+      '/gemini/platform/models/partner-models/claude/fable-5-2',
+      '/gemini/platform/models/partner-models/claude/fable-5-1',
+      '/gemini/platform/models/partner-models/claude/fable-5',
+      '/gemini/platform/models/partner-models/claude/opus-5-5',
+      '/gemini/platform/models/partner-models/claude/opus-5',
+      '/gemini/platform/models/partner-models/claude/opus-4-8',
+      '/gemini/platform/models/partner-models/claude/opus-4-7',
+      '/gemini/platform/models/partner-models/claude/opus-4-6',
+      '/gemini/platform/models/partner-models/claude/opus-4-5',
+      '/gemini/platform/models/partner-models/claude/sonnet-5-5',
+      '/gemini/platform/models/partner-models/claude/sonnet-5',
+      '/gemini/platform/models/partner-models/claude/sonnet-4-6',
+      '/gemini/platform/models/partner-models/claude/sonnet-4-5',
+      '/gemini/platform/models/partner-models/claude/haiku-5-5',
+      '/gemini/platform/models/partner-models/claude/haiku-4-5',
+    ])
+    expect(
+      claudeCardPaths(
+        '<article><a href="/gemini-enterprise-agent-platform/models/partner-models/claude/opus-5-5">Opus</a></article>',
+      ),
+    ).toEqual([
+      '/gemini-enterprise-agent-platform/models/partner-models/claude/opus-5-5',
+    ])
+  })
   it('uses the explicitly Global rates with separately published prompt-length tiers', () => {
     const book = claudeGlobalPrices(prices, source)
     const sonnet = book.get('sonnet 4 6')

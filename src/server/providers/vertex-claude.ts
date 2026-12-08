@@ -15,11 +15,23 @@ import {
 import { MODEL_INFOS } from './model-info-shape.ts'
 import { fetchText, sha256Text } from './types.ts'
 import type { ModelInfo } from './types.ts'
-import { htmlText, normModelName } from './vertex-text.ts'
+import {
+  htmlText,
+  normModelName,
+  VERTEX_MODEL_CARD_ROOTS,
+} from './vertex-text.ts'
 
 const HOST = 'https://docs.cloud.google.com'
-const ROOT = '/gemini-enterprise-agent-platform/models/partner-models/claude'
-export const VERTEX_CLAUDE_URL = `${HOST}${ROOT}`
+/** Card links under either docs root ({@link VERTEX_MODEL_CARD_ROOTS}). */
+const CLAUDE_CARD_ROOTS = VERTEX_MODEL_CARD_ROOTS.map(
+  (root) => `${root}/partner-models/claude`,
+)
+/**
+ * Catalog page. It 301s to `/gemini/platform/models/…` and the page
+ * links that spelling. `fetch` follows the redirect, so the request
+ * URL stays the first root.
+ */
+export const VERTEX_CLAUDE_URL = `${HOST}${VERTEX_MODEL_CARD_ROOTS[0]}/partner-models/claude`
 export const VERTEX_CLAUDE_REQUEST_URL = `${VERTEX_CLAUDE_URL}/use-claude`
 /** Partner-model prices; the Gemini pricing page carries no Claude table. */
 export const VERTEX_CLAUDE_PRICING_URL =
@@ -30,7 +42,7 @@ export function claudeCardPaths(html: string): string[] {
   if (!article) throw new Error('vertex claude: missing catalog article')
   const paths = [...article.matchAll(/href="([^"]+)"/g)].flatMap((match) => {
     const path = match[1] ?? ''
-    return path.startsWith(`${ROOT}/`) &&
+    return CLAUDE_CARD_ROOTS.some((root) => path.startsWith(`${root}/`)) &&
       /\/(?:opus|sonnet|haiku|fable)-[\d-]+$/.test(path)
       ? [path]
       : []

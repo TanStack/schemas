@@ -9,29 +9,33 @@ import {
 import type { MandatoryRule, ProbeCheck } from './chat-completions.ts'
 import responses from './fixtures/probe-responses.json'
 import { chatProbes, withProbedFacts } from './index.ts'
+import type { ModelInfo } from '../types.ts'
 import type { ServedProbeFact } from './types.ts'
 
 /**
  * Real bodies from live probe calls on 2026-11-21 (account ids and a
- * masked key fragment replaced). Every one that is not listed in
- * `DECIDED` must record nothing.
+ * masked key fragment replaced); the `gpt-6.2` and `openai-off-gpt-4o-mini`
+ * ones on 2026-12-08, sent with `max_completion_tokens` (#846). Every one
+ * that is not listed in `DECIDED` must record nothing.
  */
+const one = (fact: string, value: unknown) => ({ facts: [{ fact, value }] })
+/** A refused `none`: the list has no off value, and is the model's own. */
+const levels = (...efforts: Array<string>) => ({
+  facts: [
+    { fact: 'reasoning.mandatory', value: true },
+    { fact: 'reasoning.efforts', value: efforts },
+  ],
+})
 const DECIDED: Record<string, unknown> = {
-  'openai-limits-gpt-4o-mini': { fact: 'maxOutput', value: 16384 },
-  'groq-limits-openai_gpt-oss-20b': { fact: 'maxOutput', value: 65536 },
-  'groq-replay-openai_gpt-oss-20b': {
-    fact: 'replayReasoningContent',
-    value: false,
-  },
-  'mistral-replay-codestral-2508': {
-    fact: 'replayReasoningContent',
-    value: false,
-  },
-  'groq-off-openai_gpt-oss-safeguard-20b': {
-    fact: 'reasoning.mandatory',
-    value: true,
-  },
-  'openai-off-gpt-5-mini': { fact: 'reasoning.mandatory', value: true },
+  'openai-limits-gpt-4o-mini': one('maxOutput', 16384),
+  'groq-limits-openai_gpt-oss-20b': one('maxOutput', 65536),
+  'groq-replay-openai_gpt-oss-20b': one('replayReasoningContent', false),
+  'mistral-replay-codestral-2508': one('replayReasoningContent', false),
+  'groq-off-openai_gpt-oss-safeguard-20b': levels('low', 'medium', 'high'),
+  'openai-off-gpt-5-mini': levels('minimal', 'low', 'medium', 'high'),
+  'openai-limits-gpt-6.2-astra': one('maxOutput', 128000),
+  'openai-off-gpt-6.2-astra': levels('low', 'medium', 'high', 'xhigh'),
+  'openai-off-gpt-6.2-sol': levels('low', 'medium', 'high', 'xhigh'),
 }
 
 /** The `mandatoryRule` each captured provider would opt in with. */
@@ -101,6 +105,19 @@ describe('classifyProbeResponse', () => {
     expect(probeBody('limits', 'm').stream).toBe(true)
   })
 
+  it('caps OpenAI output with max_completion_tokens, never max_tokens (#846)', () => {
+    // GPT-6.2 answers `max_tokens` with a 400 no rule reads (fixture
+    // openai-limits-max_tokens-gpt-6.2-astra).
+    const openai = chatProbes.find((probe) => probe.provider === 'openai')!
+    for (const check of probeChecks(openai)) {
+      const body = probeBody(check, 'm', openai.tokensParam)
+      expect(body).not.toHaveProperty('max_tokens')
+      expect(body.max_completion_tokens).toBe(
+        check === 'limits' ? 10_000_000 : 1,
+      )
+    }
+  })
+
   it('redacts the key and its leading and trailing fragments', () => {
     const key = 'sk-proj-abcdef0123456789xyzXYZ'
     expect(
@@ -111,7 +128,7 @@ describe('classifyProbeResponse', () => {
 
 function record(
   fact: ServedProbeFact['fact'],
-  value: number | boolean,
+  value: ServedProbeFact['value'],
 ): ServedProbeFact {
   return {
     provider: 'p',
@@ -215,5 +232,33 @@ describe('withProbedFacts', () => {
       [record('reasoning.mandatory', true)],
     )
     expect(withNone.reasoning?.mandatory).toBeNull()
+  })
+
+  it('fills an effort row that has no level list (#850)', () => {
+    const efforts = record('reasoning.efforts', ['low', 'medium', 'xhigh'])
+    const fill = (reasoning: ModelInfo['reasoning']) =>
+      withProbedFacts(
+        { rawId: 'm', reasoning },
+        'p',
+        'v1/chat/completions',
+        null,
+        [efforts],
+      )
+    // `mandatory` came from the docs; only the list was missing.
+    const filled = fill({ mode: 'effort', mandatory: true })
+    expect(filled.reasoning).toEqual({
+      mode: 'effort',
+      mandatory: true,
+      efforts: ['low', 'medium', 'xhigh'],
+    })
+    expect(filled.factSources).toEqual({ efforts: source('efforts') })
+    // A stated list, another mode, and no reasoning object are left alone.
+    const stated = fill({ mode: 'effort', mandatory: true, efforts: ['low'] })
+    expect(stated.reasoning?.efforts).toEqual(['low'])
+    expect(fill({ mode: 'adaptive', mandatory: null }).reasoning).toEqual({
+      mode: 'adaptive',
+      mandatory: null,
+    })
+    expect(fill(null).reasoning).toBeNull()
   })
 })

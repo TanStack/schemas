@@ -1,4 +1,4 @@
-import type { ProbedFact } from './types.ts'
+import type { ProbedFact, ProbeValue } from './types.ts'
 
 /**
  * The generic probe for the OpenAI-style `chat/completions` wire (issue
@@ -41,6 +41,12 @@ export interface ChatCompletionsProbe {
    * completion no rule can read.
    */
   checks: Array<ProbeCheck>
+  /**
+   * The body field that caps output tokens, when it is not `max_tokens`.
+   * OpenAI's newer models refuse `max_tokens` by name (#846), which is a
+   * 400 no rule reads.
+   */
+  tokensParam?: 'max_completion_tokens'
 }
 
 export type MandatoryRule = 'groq' | 'openai'
@@ -53,11 +59,14 @@ export function probeChecks(probe: ChatCompletionsProbe): Array<ProbeCheck> {
   )
 }
 
-/** The fact each check can state. */
-export const CHECK_FACT: Record<ProbeCheck, ProbedFact> = {
-  limits: 'maxOutput',
-  replay: 'replayReasoningContent',
-  off: 'reasoning.mandatory',
+/**
+ * The facts each check can state. One `off` refusal states two (#850):
+ * the level list is the model's own, and it has no off value.
+ */
+export const CHECK_FACTS: Record<ProbeCheck, Array<ProbedFact>> = {
+  limits: ['maxOutput'],
+  replay: ['replayReasoningContent'],
+  off: ['reasoning.mandatory', 'reasoning.efforts'],
 }
 
 /** Far over any model's output cap, so a provider that checks it says so. */
@@ -66,11 +75,13 @@ const OVERSIZED_MAX_TOKENS = 10_000_000
 /**
  * Every body streams and the prober cancels a 2xx unread. Cancelling does
  * not guarantee the provider stops billing; the real bound is the one-word
- * prompt (and `max_tokens: 1` on every check but `limits`).
+ * prompt (and a cap of one token on every check but `limits`). The cap is
+ * sent as the provider's `tokensParam`.
  */
 export function probeBody(
   check: ProbeCheck,
   model: string,
+  tokensParam: 'max_tokens' | 'max_completion_tokens' = 'max_tokens',
 ): Record<string, unknown> {
   const hi = [{ role: 'user', content: 'hi' }]
   if (check === 'limits') {
@@ -78,14 +89,14 @@ export function probeBody(
       model,
       stream: true,
       messages: hi,
-      max_tokens: OVERSIZED_MAX_TOKENS,
+      [tokensParam]: OVERSIZED_MAX_TOKENS,
     }
   }
   if (check === 'replay') {
     return {
       model,
       stream: true,
-      max_tokens: 1,
+      [tokensParam]: 1,
       messages: [
         ...hi,
         { role: 'assistant', content: 'ok', reasoning_content: 'x' },
@@ -96,14 +107,17 @@ export function probeBody(
   return {
     model,
     stream: true,
-    max_tokens: 1,
+    [tokensParam]: 1,
     messages: hi,
     reasoning_effort: 'none',
   }
 }
 
 export type ProbeOutcome =
-  | { fact: ProbedFact; value: number | boolean; message: string }
+  | {
+      facts: Array<{ fact: ProbedFact; value: ProbeValue }>
+      message: string
+    }
   | { undecided: string }
 
 /** The error text a provider put in the body, or null when it put none. */
@@ -229,7 +243,10 @@ export function classifyProbeResponse(
       )
     const output = openai?.[1] ?? groq?.[1]
     if (output) {
-      return { fact: 'maxOutput', value: Number(output), message }
+      return {
+        facts: [{ fact: 'maxOutput', value: Number(output) }],
+        message,
+      }
     }
     return { undecided: `${status} names no limit a rule reads: ${message}` }
   }
@@ -243,7 +260,10 @@ export function classifyProbeResponse(
       )
     const groq = /property 'reasoning_content' is unsupported/.test(message)
     if (pydantic || groq) {
-      return { fact: 'replayReasoningContent', value: false, message }
+      return {
+        facts: [{ fact: 'replayReasoningContent', value: false }],
+        message,
+      }
     }
     return {
       undecided: `${status} does not refuse reasoning_content by name: ${message}`,
@@ -260,7 +280,13 @@ export function classifyProbeResponse(
     return { undecided: `${status} lists an off level: ${message}` }
   }
   // The model's own exhaustive level list, with no off value.
-  return { fact: 'reasoning.mandatory', value: true, message }
+  return {
+    facts: [
+      { fact: 'reasoning.mandatory', value: true },
+      { fact: 'reasoning.efforts', value: levels },
+    ],
+    message,
+  }
 }
 
 const PROBE_TIMEOUT_MS = 20_000

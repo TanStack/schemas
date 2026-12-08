@@ -2,8 +2,9 @@
  * Live probes in the Worker (issue #717). The probe cron picks chat rows of
  * probe-enabled providers, sends one minimal request per check, reads the
  * response with the pure `classifyProbeResponse`, and appends what it saw
- * to `probe_observations`. Nothing else writes that table, and nothing
- * updates or deletes a row.
+ * to `probe_observations`: one row per fact the check can state
+ * (`CHECK_FACTS`), so one `off` request is two rows. Nothing else writes
+ * that table, and nothing updates or deletes a row.
  *
  * Serving: a value is served only once the two newest decided
  * observations, from separate runs, agree. The models poll reads the
@@ -19,7 +20,7 @@ import { and, eq, inArray, isNotNull, isNull } from 'drizzle-orm'
 import type { Db } from '#/db/index.ts'
 import { cacheMeta, models, probeObservations } from '#/db/schema.ts'
 import {
-  CHECK_FACT,
+  CHECK_FACTS,
   classifyProbeResponse,
   probeBody,
   probeChecks,
@@ -32,9 +33,13 @@ import type {
   ProbeCheck,
 } from '#/server/providers/probes/chat-completions.ts'
 import { chatProbeFor, chatProbes } from '#/server/providers/probes/index.ts'
-import { probeIsStale } from '#/server/providers/probes/types.ts'
+import {
+  probeIsStale,
+  sameProbeValue,
+} from '#/server/providers/probes/types.ts'
 import type {
   ProbedFact,
+  ProbeValue,
   ServedProbeFact,
 } from '#/server/providers/probes/types.ts'
 import { errorMessage } from '#/server/errors.ts'
@@ -127,9 +132,9 @@ export function servedProbeFacts(rows: Array<Observation>): {
     const probe = pair && chatProbeFor(pair[0].providerId)
     if (!pair || !probe || !pair[1]) continue
     const [newest, previous] = pair
-    if (newest.value !== previous.value) continue
+    if (!sameProbeValue(newest.value, previous.value)) continue
     const value = newest.value
-    if (typeof value !== 'number' && typeof value !== 'boolean') continue
+    if (value === null) continue
     served.push({
       provider: newest.providerId,
       model: newest.rawId,
@@ -262,6 +267,16 @@ function factIsEmpty(row: ProbeRow, fact: ProbedFact): boolean {
       row.reasoning.mandatory === null
     )
   }
+  if (fact === 'reasoning.efforts') {
+    // Not a row that states it takes an off value: `none` would be
+    // accepted there, a billed 2xx that lists nothing.
+    return (
+      isRecord(row.reasoning) &&
+      row.reasoning.mode === 'effort' &&
+      row.reasoning.mandatory !== false &&
+      !(Array.isArray(row.reasoning.efforts) && row.reasoning.efforts.length)
+    )
+  }
   return false
 }
 
@@ -272,8 +287,49 @@ export interface PlannedProbe {
   rawId: string
   check: ProbeCheck
   reason: ProbeReason
-  /** The newest decided value before this run, for the disagreement log. */
-  prior: number | boolean | null
+  /** Each fact's newest decided value before this run, for the disagreement log. */
+  priors: Partial<Record<ProbedFact, ProbeValue>>
+}
+
+// Confirm first: it is bounded by the decided, unserved values, and
+// behind a long `new` backlog nothing would ever be served.
+const REASON_TIER: Record<ProbeReason, number> = {
+  confirm: 0,
+  new: 1,
+  reverify: 2,
+  retry: 3,
+}
+
+/** Why one fact of a row is due now, or null. `at` is its newest attempt. */
+function dueReason(
+  row: ProbeRow,
+  fact: ProbedFact,
+  seen: Array<Observation> | undefined,
+  now: number,
+): { reason: ProbeReason; at: number } | null {
+  if (!seen) return factIsEmpty(row, fact) ? { reason: 'new', at: 0 } : null
+  const latest = [...seen].sort(newestFirst)[0]!
+  const at = latest.observedAt
+  const pair = decidingPair(seen)
+  const servedNow =
+    pair !== null &&
+    pair[1] !== undefined &&
+    sameProbeValue(pair[0].value, pair[1].value)
+  if (probeFailure(latest.status)) {
+    // The request failed: it says nothing about the model, so it does
+    // not wait the weekly cycle. Not on the same firing, though.
+    if (at > now - PROBE_RUN_GAP_SECONDS) return null
+    if (pair === null && !factIsEmpty(row, fact)) return null
+    return { reason: 'retry', at }
+  }
+  if (latest.value !== null && !servedNow) {
+    // Too soon to count as a second run: confirm on a later firing.
+    if (at > now - PROBE_RUN_GAP_SECONDS) return null
+    return { reason: 'confirm', at }
+  }
+  if (at > now - REVERIFY_AFTER_DAYS * DAY_SECONDS) return null
+  if (pair === null && !factIsEmpty(row, fact)) return null
+  return { reason: 'reverify', at }
 }
 
 /**
@@ -286,7 +342,8 @@ export interface PlannedProbe {
  * - `retry`: the newest attempt was a failed request (`probeFailure`), on
  *   an earlier firing. Last, so a request that keeps failing starves nothing.
  * New and confirm interleave providers so one provider cannot starve the
- * rest. The rest is the backlog for the next invocation.
+ * rest. The rest is the backlog for the next invocation. A check that
+ * states several facts is sent once, for the most urgent of them.
  */
 export function planProbes(
   rows: Array<ProbeRow>,
@@ -317,72 +374,40 @@ export function planProbes(
     // Exact route only: a fact observed on another route binds nothing.
     if (route !== probe.route) continue
     for (const check of probeChecks(probe)) {
-      const fact = CHECK_FACT[check]
-      const seen = history.get(
-        keyOf({ providerId: row.providerId, rawId: row.rawId, route, fact }),
-      )
-      const base = { probe, rawId: row.rawId, check }
-      if (!seen) {
-        if (!factIsEmpty(row, fact)) continue
-        candidates.push({
-          ...base,
-          reason: 'new',
-          prior: null,
-          order: nextRank('new', probe.provider),
-        })
-        continue
+      const priors: PlannedProbe['priors'] = {}
+      let due: { reason: ProbeReason; at: number } | null = null
+      for (const fact of CHECK_FACTS[check]) {
+        const seen = history.get(
+          keyOf({ providerId: row.providerId, rawId: row.rawId, route, fact }),
+        )
+        const prior = seen && decidingPair(seen)?.[0].value
+        if (prior != null) priors[fact] = prior
+        const reason = dueReason(row, fact, seen, now)
+        if (
+          reason &&
+          (!due || REASON_TIER[reason.reason] < REASON_TIER[due.reason])
+        ) {
+          due = reason
+        }
       }
-      const latest = [...seen].sort(newestFirst)[0]!
-      const pair = decidingPair(seen)
-      const prior = pair ? (pair[0].value as number | boolean) : null
-      const servedNow =
-        pair !== null &&
-        pair[1] !== undefined &&
-        pair[0].value === pair[1].value
-      if (probeFailure(latest.status)) {
-        // The request failed: it says nothing about the model, so it does
-        // not wait the weekly cycle. Not on the same firing, though.
-        if (latest.observedAt > now - PROBE_RUN_GAP_SECONDS) continue
-        if (pair === null && !factIsEmpty(row, fact)) continue
-        candidates.push({
-          ...base,
-          reason: 'retry',
-          prior,
-          order: latest.observedAt,
-        })
-        continue
-      }
-      if (latest.value !== null && !servedNow) {
-        // Too soon to count as a second run: confirm on a later firing.
-        if (latest.observedAt > now - PROBE_RUN_GAP_SECONDS) continue
-        candidates.push({
-          ...base,
-          reason: 'confirm',
-          prior,
-          order: nextRank('confirm', probe.provider),
-        })
-        continue
-      }
-      if (latest.observedAt > now - REVERIFY_AFTER_DAYS * DAY_SECONDS) continue
-      if (pair === null && !factIsEmpty(row, fact)) continue
+      if (!due) continue
+      const { reason } = due
       candidates.push({
-        ...base,
-        reason: 'reverify',
-        prior,
-        order: latest.observedAt,
+        probe,
+        rawId: row.rawId,
+        check,
+        reason,
+        priors,
+        order:
+          reason === 'new' || reason === 'confirm'
+            ? nextRank(reason, probe.provider)
+            : due.at,
       })
     }
   }
-  // Confirm first: it is bounded by the decided, unserved values, and
-  // behind a long `new` backlog nothing would ever be served.
-  const tier: Record<ProbeReason, number> = {
-    confirm: 0,
-    new: 1,
-    reverify: 2,
-    retry: 3,
-  }
   candidates.sort(
-    (a, b) => tier[a.reason] - tier[b.reason] || a.order - b.order,
+    (a, b) =>
+      REASON_TIER[a.reason] - REASON_TIER[b.reason] || a.order - b.order,
   )
   const planned: Array<PlannedProbe> = []
   const perProvider = new Map<string, number>()
@@ -491,13 +516,13 @@ export async function runProbes(deps: ProbeDeps): Promise<ProbeRunOutcome> {
 
   // Providers whose key, billing or quota failed: no more requests this run.
   const stopped = new Set<string>()
-  for (const { probe, rawId, check, reason, prior } of planned) {
+  for (const { probe, rawId, check, reason, priors } of planned) {
     if (stopped.has(probe.provider)) {
       outcome.backlog++
       continue
     }
     const key = keys.get(probe.provider)!
-    const body = probeBody(check, rawId)
+    const body = probeBody(check, rawId, probe.tokensParam)
     outcome.sent++
     const { status, text } = await sendProbe(probe.url, body, key, fetcher)
     const result = classifyProbeResponse(
@@ -506,22 +531,25 @@ export async function runProbes(deps: ProbeDeps): Promise<ProbeRunOutcome> {
       text,
       probe.mandatoryRule,
     )
-    const decided = 'fact' in result
+    const decided = 'facts' in result
+    const facts = decided ? result.facts : []
     const message = redactKey(
       decided ? result.message : result.undecided,
       key,
     ).slice(0, MESSAGE_MAX)
-    await deps.db.insert(probeObservations).values({
-      runId: outcome.runId,
-      providerId: probe.provider,
-      rawId,
-      route: probe.route,
-      fact: CHECK_FACT[check],
-      value: decided ? result.value : null,
-      status,
-      message,
-      observedAt: now,
-    })
+    await deps.db.insert(probeObservations).values(
+      CHECK_FACTS[check].map((fact) => ({
+        runId: outcome.runId,
+        providerId: probe.provider,
+        rawId,
+        route: probe.route,
+        fact,
+        value: facts.find((stated) => stated.fact === fact)?.value ?? null,
+        status,
+        message,
+        observedAt: now,
+      })),
+    )
     const entry = {
       provider: probe.provider,
       model: rawId,
@@ -550,18 +578,25 @@ export async function runProbes(deps: ProbeDeps): Promise<ProbeRunOutcome> {
       continue
     }
     outcome.decided++
-    if (prior !== null && prior !== result.value) {
+    const changed = facts.filter(
+      ({ fact, value }) =>
+        priors[fact] !== undefined && !sameProbeValue(priors[fact], value),
+    )
+    if (changed.length > 0) {
       outcome.disagreed++
-      console.warn(
-        JSON.stringify({
-          job: 'probe',
-          ...entry,
-          disagreement: `observed ${String(result.value)}, previous ${String(prior)}; not served until two newer observations agree`,
-        }),
-      )
+      for (const { fact, value } of changed) {
+        console.warn(
+          JSON.stringify({
+            job: 'probe',
+            ...entry,
+            fact,
+            disagreement: `observed ${JSON.stringify(value)}, previous ${JSON.stringify(priors[fact])}; not served until two newer observations agree`,
+          }),
+        )
+      }
       continue
     }
-    log({ ...entry, fact: result.fact, value: result.value })
+    log({ ...entry, facts })
   }
   return outcome
 }

@@ -70,6 +70,9 @@ export const OPENAI_MODELS_INDEX_URL =
   'https://developers.openai.com/api/docs/models/all.md'
 export const OPENAI_PRICING_URL =
   'https://developers.openai.com/api/docs/pricing.md'
+/** Chat Completions search models have no model page. This guide names them. */
+export const OPENAI_WEB_SEARCH_GUIDE_URL =
+  'https://developers.openai.com/api/docs/guides/tools-web-search.md'
 export const OPENAI_MODEL_PAGE = (slug: string) =>
   `https://developers.openai.com/api/docs/models/${slug}.md`
 
@@ -405,6 +408,48 @@ export function parseOpenAiSearchPricing(
   return out
 }
 
+/**
+ * Context windows from the web search guide's Chat Completions limitations
+ * table. The Responses section's 128k limit is the `web_search` tool, not
+ * these models. Exact ids only: a dated snapshot the table does not name
+ * is not this window. Throws when the heading is gone, a window cell is
+ * unreadable, or `gpt-5-search-api` is missing, so a reshape keeps the
+ * stored window (#839).
+ */
+export function parseOpenAiSearchContext(
+  markdown: string,
+): Map<string, number> {
+  const heading = '\n#### Chat Completions API'
+  const start = markdown.indexOf(heading)
+  if (start < 0) {
+    throw new Error('openai web search guide: no Chat Completions API heading')
+  }
+  const rest = markdown.slice(start + heading.length)
+  const next = rest.search(/\n#### /)
+  const section = next < 0 ? rest : rest.slice(0, next)
+  const out = new Map<string, number>()
+  for (const [model = '', window = ''] of markdownTableRows(section)) {
+    const id = model.replace(/`/g, '').trim()
+    if (id === '' || id.toLowerCase() === 'model') continue
+    const cell = window.trim()
+    const tokens = /^[\d,]+(?:\.\d+)?\s*[kKmM]?$/.test(cell)
+      ? tokenCount(cell)
+      : null
+    if (tokens === null || tokens <= 0) {
+      throw new Error(
+        `openai web search guide: unreadable context window "${cell}" for ${id}`,
+      )
+    }
+    out.set(id, tokens)
+  }
+  if (!out.has('gpt-5-search-api')) {
+    throw new Error(
+      'openai web search guide: Chat Completions table does not name gpt-5-search-api',
+    )
+  }
+  return out
+}
+
 const PRICING_TIER_NAMES = [
   'Standard',
   'Batch',
@@ -442,6 +487,10 @@ export interface OpenAiServiceTierDoc {
  * and still bills `service_tier: "priority"` at these rates. Batch and
  * Ultrafast are not service-tier values. A heading with no priced row
  * throws, and so does a cell that is neither a dollar amount nor a dash.
+ * A dash is a price the tier does not offer. A long-context dash on a
+ * lever the short row also leaves blank stays unpriced. A long-context
+ * dash on a lever the short row prices, while another long-context cell
+ * is priced, drops that model from the tier. The other rows still load.
  */
 export function parseOpenAiServiceTiers(
   markdown: string,
@@ -498,7 +547,8 @@ function tierRows(
     if (id in out) {
       throw new Error(`openai pricing page: duplicate ${name} row "${id}"`)
     }
-    out[id] = tierSheet(header, row, threshold, `${name} ${id}`)
+    const sheet = tierSheet(header, row, threshold, `${name} ${id}`)
+    if (sheet) out[id] = sheet
   }
   return out
 }
@@ -508,11 +558,15 @@ function tierSheet(
   row: Array<string>,
   threshold: number,
   label: string,
-): TokenServiceTier {
+): TokenServiceTier | null {
   const rates: Record<string, number> = {}
   const long: Record<string, number> = {}
-  let longPriced = false
-  let longDash = false
+  const cells: Array<{
+    lever: string | undefined
+    longLever: string | undefined
+    dash: boolean
+    perToken: number
+  }> = []
   for (let index = 1; index < header.length; index += 1) {
     const column = header[index] ?? ''
     if (column.includes('12h') || column === '') continue
@@ -524,28 +578,45 @@ function tierSheet(
     const cell = row[index]?.trim() ?? ''
     const dash = cell === '-' || cell === '—' || cell === '–' || cell === ''
     if (dash) {
-      if (longLever) longDash = true
+      cells.push({ lever, longLever, dash: true, perToken: 0 })
       continue
     }
     const amount = usd(cell)
     if (amount === null) {
       throw new Error(`openai pricing page: unreadable ${label} cell "${cell}"`)
     }
-    const perToken = amount / 1e6
-    if (lever) rates[lever] = perToken
-    if (longLever) {
-      long[longLever] = perToken
-      longPriced = true
+    cells.push({
+      lever,
+      longLever,
+      dash: false,
+      perToken: amount / 1e6,
+    })
+  }
+  const offered = new Set<string>()
+  for (const cell of cells) {
+    if (cell.dash || !cell.lever) continue
+    rates[cell.lever] = cell.perToken
+    offered.add(cell.lever)
+  }
+  let longPriced = false
+  let partial = false
+  for (const cell of cells) {
+    if (!cell.longLever) continue
+    if (cell.dash) {
+      // The long band copies the short rate. A dash there would bill a
+      // lever the long row refused.
+      if (offered.has(cell.longLever)) partial = true
+      continue
     }
+    long[cell.longLever] = cell.perToken
+    longPriced = true
   }
   if (rates.input_tokens === undefined && rates.output_tokens === undefined) {
     throw new Error(
       `openai pricing page: ${label} prices neither input nor output`,
     )
   }
-  if (longPriced && longDash) {
-    throw new Error(`openai pricing page: ${label} long-context row is partial`)
-  }
+  if (partial && longPriced) return null
   return {
     rates,
     ...(longPriced
@@ -1392,6 +1463,11 @@ const SEARCH_PRICING = z.object({
   extractedAt: z.string(),
 })
 
+const SEARCH_CONTEXT = z.object({
+  windows: z.record(z.string(), z.number()),
+  hash: z.string(),
+})
+
 const SERVICE_TIER = z.object({
   rates: RATES,
   tiers: z
@@ -1782,7 +1858,69 @@ export async function openaiModelFacts(
       ? { ...facts, absent }
       : facts
   }
-  return (rawId) => mcpFacts(rawId, familyFacts(rawId))
+  // Only the undated search id. A dated snapshot is a different row, and a
+  // poll that does not list this id does not fetch the guide.
+  const searchListed = rawIds.includes('gpt-5-search-api')
+  const searchContext = searchListed
+    ? await tryDocs(run, OPENAI_WEB_SEARCH_GUIDE_URL, (cached) =>
+        cached(
+          kv,
+          OPENAI_WEB_SEARCH_GUIDE_URL,
+          async () => {
+            const markdown = await fetchText(
+              OPENAI_WEB_SEARCH_GUIDE_URL,
+              undefined,
+              fetcher,
+            )
+            return {
+              windows: Object.fromEntries(parseOpenAiSearchContext(markdown)),
+              hash: await sha256Text(markdown),
+            }
+          },
+          SEARCH_CONTEXT,
+        ),
+      )
+    : null
+  return (rawId) =>
+    searchContextFacts(rawId, mcpFacts(rawId, familyFacts(rawId)))
+  /**
+   * The web search guide's Chat Completions table is the context window
+   * for `gpt-5-search-api`. A page that already stated one wins. A failed
+   * guide keeps the stored window (#839).
+   */
+  function searchContextFacts(
+    rawId: string,
+    facts: OpenAiDocsFacts,
+  ): OpenAiDocsFacts {
+    if (!searchListed || rawId !== 'gpt-5-search-api') return facts
+    const window = searchContext?.windows[rawId]
+    if (searchContext && window !== undefined && facts.contextWindow == null) {
+      const absent = { ...facts.absent }
+      delete absent.contextWindow
+      const { absent: _prior, ...rest } = facts
+      return {
+        ...rest,
+        ...(Object.keys(absent).length > 0 ? { absent } : {}),
+        contextWindow: window,
+        factSources: {
+          ...facts.factSources,
+          contextWindow: {
+            derivation: 'docs-derived',
+            sourceUrl: OPENAI_WEB_SEARCH_GUIDE_URL,
+            sourceHash: searchContext.hash,
+            path: 'Limitations; Chat Completions API',
+          },
+        },
+      }
+    }
+    if (!searchContext && facts.contextWindow == null) {
+      return {
+        ...facts,
+        absent: { ...facts.absent, contextWindow: 'unavailable' },
+      }
+    }
+    return facts
+  }
   /** A realtime id the MCP guide's samples name takes hosted `mcp` (#707). */
   function mcpFacts(rawId: string, facts: OpenAiDocsFacts): OpenAiDocsFacts {
     if (

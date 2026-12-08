@@ -642,7 +642,7 @@ describe('mistral model page price and max output', () => {
 
   it('matches one index slug and no more', () => {
     const slugs = parseMistralModelIndex(
-      '<a href="/models/overview">o</a><a href="/models/voxtral-small-25-07">v</a><a href="/models/leanstral-1-5">l</a><a href="/models/zai-glm-5-2">g</a> /models/page-abc',
+      '<a href="/models/overview">o</a><a href="/models/voxtral-small-25-07">v</a><a href="/models/leanstral-1-5">l</a><a href="/models/zai-glm-5-2">g</a> /models/page-abc "url":"https://legal.mistral.ai/ai-governance/models/mistral-medium-3" https://docs.mistral.ai/models/zai-glm-5-2',
     )
     const set = new Set(slugs)
     expect(slugs).toEqual([
@@ -1363,6 +1363,7 @@ function catalogModel(
     slug: 'mistral-large-4-0',
     status: 'ga',
     modelIds: ['mistral-large-4', 'mistral-large-4-0'],
+    family: false,
     shortDescription: 'Flagship.',
     deprecatedAt: null,
     retiredAt: null,
@@ -1777,6 +1778,84 @@ describe('mistral catalog records', () => {
       expect(
         calls.some((href) => href.endsWith('mistral-medium-3-5-26-04.md')),
       ).toBe(false)
+    } finally {
+      globalThis.fetch = original
+    }
+  })
+
+  it('reads a priced family page as naming no API id (#820)', async () => {
+    const version = catalogModel({
+      slug: 'magistral-small-1-2-25-09',
+      modelIds: ['magistral-small-2509', 'magistral-small-latest'],
+      pricing: [
+        { direction: 'input', label: 'Input', unit: '/M Tokens', priceUsd: 2 },
+      ],
+    })
+    // The live family record, 2026-12-07: no summary, no ids, a price.
+    const family = {
+      slug: 'magistral-small',
+      modelIds: [],
+      shortDescription: null,
+      inputs: [],
+      outputs: [],
+      features: [],
+      maxOutputTokens: null,
+      releasedAt: null,
+      pricing: [
+        {
+          direction: 'input',
+          label: 'Input (/M tokens)',
+          unit: null,
+          priceUsd: 0.5,
+        },
+      ],
+    }
+    const original = globalThis.fetch
+    const docs: Record<string, string> = {
+      'https://docs.mistral.ai/inference/pricing': `<h2>Flagship models</h2>
+<p>Prices /M Tokens</p>
+<table>
+<tr><td><a href="/models/magistral-small">Magistral Small</a></td><td>$0.5</td><td>-</td><td>$1.5</td></tr>
+<tr><td><a href="/models/mistral-large-4-0">Large</a></td><td>$0.7</td><td>-</td><td>$2.1</td></tr>
+</table>`,
+      'https://docs.mistral.ai/resources/changelogs': '',
+      'https://docs.mistral.ai/models': catalogHtml([version]),
+      'https://docs.mistral.ai/models/mistral-large-4-0': catalogHtml([
+        catalogModel(),
+      ]),
+      'https://docs.mistral.ai/models/magistral-small': catalogHtml([
+        catalogModel(family),
+      ]),
+      'https://docs.mistral.ai/models/magistral-small-1-2-25-09': catalogHtml([
+        version,
+      ]),
+      [MISTRAL_WEBSEARCH_URL]: MISTRAL_WEBSEARCH_GUIDE,
+    }
+    globalThis.fetch = ((url: string) => {
+      const body = docs[String(url)]
+      return Promise.resolve(
+        body === undefined
+          ? new Response('missing', { status: 404 })
+          : new Response(body),
+      )
+    }) as typeof fetch
+    try {
+      const lookup = await mistralModelPricing(undefined, [
+        'magistral-small-latest',
+      ])
+      // The version's own page prices it, not the family's table row.
+      const card = lookup('magistral-small-latest').pricing
+      if (!card) throw new Error('expected a version card')
+      expect(
+        price(card as RateCard, {}, { input_tokens: 1_000_000 }),
+      ).toBeCloseTo(2, 6)
+      // A model record (it states a summary) with no ids is still refused.
+      docs['https://docs.mistral.ai/models/magistral-small'] = catalogHtml([
+        catalogModel({ ...family, shortDescription: 'A model.' }),
+      ])
+      await expect(
+        mistralModelPricing(undefined, ['magistral-small-latest']),
+      ).rejects.toThrow('mistral model page magistral-small: parsed 0 API ids')
     } finally {
       globalThis.fetch = original
     }

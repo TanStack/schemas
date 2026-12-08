@@ -37,8 +37,10 @@ export interface DashscopeLimitsDoc {
   models: Record<string, DashscopeModelLimits>
 }
 
-const CONTEXT = /^context window$/i
-const MAX_OUTPUT = /^max(?:imum)? output (?:length|tokens)$/i
+// Since 2026-12-07 the pages say `Context Length` and `Maximum Output`
+// where they said `Context Window` and `Max Output Length` (issue #828).
+const CONTEXT = /^context (?:window|length)$/i
+const MAX_OUTPUT = /^max(?:imum)? output(?: (?:length|tokens))?$/i
 const NOT_RESPONSE = /thinking|chain-of-thought|chain of thought/i
 
 /** Dated snapshots are sections of the stable id's page. */
@@ -126,8 +128,7 @@ function limitsFrom(rows: Array<Array<string>>): DashscopeModelLimits | null {
 
 const LIMITS_HEADING = /^context limits$/i
 const CAPABILITIES_HEADING = /^model capabilities$/i
-const LIMIT_ROW =
-  /context window|max(?:imum)? input length|max(?:imum)? output length/i
+const LIMIT_ROW = /context (?:window|length)|max(?:imum)? (?:input|output)\b/i
 
 function headings(markdown: string): Array<string> {
   return markdown.split('\n').flatMap((line) => headingText(line) ?? [])

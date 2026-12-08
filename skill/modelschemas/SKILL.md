@@ -36,6 +36,13 @@ availability and schema questions.
      `{endpointId}` on grain=provider catalogs.
    - `GET /v1/providers/{provider}` — one provider's status, counts, and
      live models per activity (the `?activity=` values).
+   - `GET /v1/providers/{provider}/credentials` — how to obtain that
+     provider's API key: methods in order api, cli, oauth, then browser,
+     plus gates and the env var. `recorded: false` means there is no
+     record yet. modelschemas does not mint or store the key. A gate, a
+     CAPTCHA, or any step the provider reserves for a person is handed
+     back to that person. A method older than 90 days is still served;
+     `GET /v1/status` counts those on `staleCredentials`.
    - `GET /v1/openapi/{provider}` — connectable generation OpenAPI.
      FAL is one queue document: the model id is the `endpoint_id` path
      parameter (`x-modelschemas-encode: raw`, so do not percent-encode
@@ -93,8 +100,9 @@ Every command prints JSON (pretty in a TTY, compact when piped).
 ## MCP
 
 The service is also an MCP server: streamable HTTP at `{base}/mcp` with
-tools `list_models`, `get_model`, `get_schema`, `validate_payload`,
-`estimate_cost`, `recent_changes`. OpenAPI assembly is HTTP-only
+tools `list_models`, `get_provider_credentials`, `get_model`,
+`get_schema`, `validate_payload`, `estimate_cost`, `recent_changes`.
+OpenAPI assembly is HTTP-only
 (`GET /v1/openapi/{provider}`); MCP has no equivalent tool.
 
 ## Service reference (llms.txt, verbatim)
@@ -128,9 +136,10 @@ spec syncs daily. Responses are JSON unless noted (`text/typescript`,
   and an origin-link count, not scored; `unresolvedStatedUpstreams` counts
   stated upstreams that named a catalogued provider and did not resolve;
   `score` is null when nothing is scored). A provider there carries `docsFailing`,
-  `priceClearsRefused`, `updateStorm`, or `staleProbes` while its
-  stored docs facts or prices may be stale, one poll rewrote most of its
-  live rows, or a probed fact is older than 90 days. A model row's
+  `priceClearsRefused`, `updateStorm`, `staleProbes`, or
+  `staleCredentials` while its stored docs facts or prices may be stale,
+  one poll rewrote most of its live rows, a probed fact is older than 90
+  days, or a credential method was verified more than 90 days ago. A model row's
   `requiredRequestHeaders` lists client-supplied connect headers.
   `trainsOnRequestData: true` means that id's own source says it trains
   on request data.
@@ -152,6 +161,10 @@ spec syncs daily. Responses are JSON unless noted (`text/typescript`,
 2. GET /v1/models?activity=chat — cross-provider catalog of chat models.
    GET /v1/providers/{provider} — one provider's status, counts, and live
    models per activity.
+   GET /v1/providers/{provider}/credentials — how an agent obtains that
+   provider's API key. `recorded: false` means there is no record yet.
+   modelschemas does not mint or store the key. A gate, a CAPTCHA, or any
+   step the provider reserves for a person is handed back to that person.
 3. GET /v1/schemas — system-wide index: every provider's activities and
    endpoint ids in one response (all schemas on the system).
 4. GET /v1/schemas/anthropic — activities + endpoint ids for one provider.

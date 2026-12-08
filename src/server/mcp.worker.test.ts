@@ -97,12 +97,41 @@ describe('MCP endpoint', () => {
     expect(listBody.result.tools.map((t) => t.name).sort()).toEqual([
       'estimate_cost',
       'get_model',
+      'get_provider_credentials',
       'get_schema',
       'list_models',
       'list_schemas',
       'recent_changes',
       'validate_payload',
     ])
+  })
+
+  it('serves a credential record and an explicit miss', async () => {
+    const openai = await callTool('get_provider_credentials', {
+      provider: 'openai',
+    })
+    expect(openai.isError).toBe(false)
+    expect(openai.data).toMatchObject({
+      provider: 'openai',
+      recorded: true,
+      obtains: 'key',
+      envVar: 'OPENAI_API_KEY',
+    })
+
+    const unrecorded = await callTool('get_provider_credentials', {
+      provider: 'mcp-prov',
+    })
+    expect(unrecorded.isError).toBe(false)
+    expect(unrecorded.data).toMatchObject({
+      provider: 'mcp-prov',
+      recorded: false,
+    })
+
+    const unknown = await callTool('get_provider_credentials', {
+      provider: 'not-a-provider',
+    })
+    expect(unknown.isError).toBe(true)
+    expect(unknown.data).toMatchObject({ error: 'unknown_provider' })
   })
 
   it('round-trips get_schema', async () => {

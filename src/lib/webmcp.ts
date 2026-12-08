@@ -41,6 +41,18 @@ export const WEBMCP_TOOLS: Array<WebMcpToolDefinition> = [
     },
   },
   {
+    name: 'get_provider_credentials',
+    description:
+      "How an agent obtains this provider's API key: console URL, methods in order api then cli then oauth then browser, gates, and key format. recorded false means there is no record yet. modelschemas does not mint or store the key. A gate or CAPTCHA is handed back to the person. A method older than 90 days is still served and counted on GET /v1/status staleCredentials.",
+    inputSchema: {
+      type: 'object',
+      properties: {
+        provider: { type: 'string' },
+      },
+      required: ['provider'],
+    },
+  },
+  {
     name: 'list_schemas',
     description:
       'Index of every schema on the system: provider → activity → endpoint ids. Pass provider to narrow to one provider. Use it to discover valid get_schema arguments.',
