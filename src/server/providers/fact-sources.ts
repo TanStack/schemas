@@ -210,9 +210,23 @@ function propertiesOf(
   return out
 }
 
-/** Top-level request-body property names, including allOf/anyOf/oneOf. */
+/**
+ * Top-level request-body property names, including allOf/anyOf/oneOf.
+ * `duration` and `resolution` are also included when they sit under
+ * `response_format` (Gemini video, #765): the estimate binds those names
+ * flat, which is how the request names them. No other nested name is
+ * promoted, so a field buried elsewhere is still an invented param.
+ */
 export function requestSchemaPropertyNames(schema: unknown): Set<string> {
-  return new Set(Object.keys(requestSchemaProperties(schema)))
+  const properties = requestSchemaProperties(schema)
+  const names = new Set(Object.keys(properties))
+  if (!isRecord(schema)) return names
+  const format = properties.response_format
+  if (format === undefined) return names
+  const nested = propertiesOf(schema, format)
+  if ('duration' in nested) names.add('duration')
+  if ('resolution' in nested) names.add('resolution')
+  return names
 }
 
 /** Top-level request-body properties, including allOf/anyOf/oneOf. */

@@ -336,18 +336,30 @@ export const DOCS_TTL_SECONDS = 6 * 60 * 60
 // v60: Gemini model pages read a Documents link and a format list in
 // parentheses (`Documents (PDF, Office, OpenDocument)`, #839). A v59
 // entry stored `modalities: null` for the Gemini 4 rows.
+// v61: a Gemini token section may carry video-output tokens per second
+// (#765). A v60 entry has none, so Omni would stay usage-only until the
+// pricing page expired from cache. A v60 entry from the other branch may
+// also lack the updated Gemini model-page modalities.
+// v62: invalidate v61 entries from either branch, which may lack the
+// Gemini video-output rates or the updated model-page modalities.
 // v61: a Gemini decision page reads "Calibrated probabilities" as
 // `output: []` (#854). A v60 entry stored `modalities: null`.
 // v62: Vertex location cards moved to `/gemini/platform/models/` (#857).
 // A v61 entry stored `cardPath: null`, so a stored price was kept and
 // `pricing_lost` was logged for six hours.
+// v63: invalidate v62 entries from either branch, which may lack the
+// Gemini video-output rates or the updated Vertex location card paths.
 // v63: DashScope's OpenAI compat page names the request table
 // `Input Parameter Configuration` and drops Qwen-Math and the Qwen-Audio
 // denial (#867). A v62 entry kept the section miss, or the old scope,
 // for six hours.
+// v64: invalidate v63 entries from either branch, which may lack the
+// Gemini video-output rates or the updated DashScope compatibility scope.
 // v64: the xAI models page cache also holds per-input-image prices
 // (#759). A v63 entry is the video map alone.
-const DOCS_CACHE_VERSION = 'v64'
+// v65: invalidate v64 entries from either branch, which may lack Gemini
+// video-output rates or xAI per-input-image prices.
+const DOCS_CACHE_VERSION = 'v65'
 
 /** Fresh-window key for one parsed docs page. Shared with the stale copy. */
 export function docsCacheKey(url: string): string {
