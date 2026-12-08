@@ -109,7 +109,28 @@ describe('parseDashscopeCompat', () => {
       families: ['deepseek', 'kimi', 'glm', 'minimax'],
       deny: [],
     })
-    expect(dashscopeCompatCovers('qwen-audio-turbo', facts.scope)).toBe(true)
+    expect(dashscopeCompatCovers('qwen-audio-turbo', facts.scope)).toBe(false)
+    expect(dashscopeCompatCovers('qwen2-audio-instruct', facts.scope)).toBe(
+      false,
+    )
+    expect(dashscopeCompatCovers('qwen-plus', facts.scope)).toBe(true)
+  })
+
+  it('covers qwen-audio only when the supported list names Qwen-Audio', () => {
+    const unnamed = parseDashscopeCompatScope(
+      'Supported models: Qwen large language models (commercial and open-source versions), Qwen-VL.',
+    )
+    expect(unnamed.qwenKinds).not.toContain('audio')
+    expect(unnamed.deny).toEqual([])
+    expect(dashscopeCompatCovers('qwen-audio-turbo', unnamed)).toBe(false)
+    expect(dashscopeCompatCovers('qwen2-audio-instruct', unnamed)).toBe(false)
+    expect(dashscopeCompatCovers('qwen-plus', unnamed)).toBe(true)
+    const named = parseDashscopeCompatScope(
+      'Supported models: Qwen large language models, Qwen-Audio, Qwen-VL.',
+    )
+    expect(named.qwenKinds).toContain('audio')
+    expect(dashscopeCompatCovers('qwen-audio-turbo', named)).toBe(true)
+    expect(dashscopeCompatCovers('qwen2-audio-instruct', named)).toBe(true)
   })
 
   it('throws when the request table is missing', async () => {

@@ -56,8 +56,10 @@ export interface DashscopeCompatScope {
 
 /**
  * Supported-models line from the compat page, checked 2026-12-08.
- * Qwen-Math and the Qwen-Audio denial sentence are gone (#867). A page
- * that still says Qwen-Audio does not support the protocol denies it.
+ * Qwen-Math and the Qwen-Audio denial sentence are gone (#867). Dropping
+ * the denial does not name Qwen-Audio as supported, so a qwen-audio id
+ * stays out. A page that still says it does not support the protocol
+ * denies it the same way.
  */
 export const DASHSCOPE_COMPAT_SCOPE = `Supported models: Qwen large language models (commercial and open-source versions), Qwen-VL, Qwen-Coder, Qwen-Omni, DeepSeek, Kimi, GLM, MiniMax.`
 
@@ -103,11 +105,14 @@ export function dashscopeCompatCovers(
 ): boolean {
   const id = rawId.toLowerCase()
   const parts = id.split(/[^a-z0-9]+/).filter((part) => part !== '')
+  const qwen = /^qwen[\d.]*$/.test(parts[0] ?? '')
   // `qwen2-audio-instruct` is Qwen-Audio too: the family has version digits.
-  if (
-    /^qwen[\d.]*$/.test(parts[0] ?? '') &&
-    scope.deny.some((kind) => parts.includes(kind))
-  ) {
+  // The generic Qwen line does not name it. Cover it only when the
+  // supported list says Qwen-Audio; a dropped denial is not support (#867).
+  if (qwen && parts.includes('audio') && !scope.qwenKinds.includes('audio')) {
+    return false
+  }
+  if (qwen && scope.deny.some((kind) => parts.includes(kind))) {
     return false
   }
   if (scope.qwenLlm && id.startsWith('qwen')) return true
