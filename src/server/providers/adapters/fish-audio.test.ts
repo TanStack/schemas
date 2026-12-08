@@ -117,29 +117,50 @@ describe('parseFishAudioPricing', () => {
       parseFishAudioPricing(PRICING_PAGE.replace('`s2.1-pro`', 's2.1-pro')),
     ).toThrow(/row "s2.1-pro" names no model id/)
   })
+})
 
-  it('names the promotion paragraph it could not read', () => {
-    // The production failure of 2026-12-07 reported only "a promotion
-    // sentence did not parse", with no text: the page could not be fetched
-    // from the fix job. This rewording stands in for it; the error must now
-    // carry the paragraph so the next report states the upstream wording.
-    const changed = PRICING_PAGE.replace(
-      'is\nbilled at a launch promotion price',
-      'was\nbilled at a launch promotion price',
-    )
-    expect(() => parseFishAudioPricing(changed)).toThrow(
-      'fish-audio pricing: a promotion sentence did not parse: "Through November 30, 2026 (until December 1, 00:00 PT / 08:00 UTC), `drama-3` was billed at a launch promotion price of \\$10.00 / M UTF-8 bytes, 80% off the list price above."',
+describe('parseFishAudioPricing promotion mentions', () => {
+  // The 2026-12-08 failure (25 polls) said only "a promotion sentence did
+  // not parse". The live page was not reachable from the fix job, so these
+  // pages are edits of the 2026-11-10 excerpt, not upstream text: they pin
+  // that the throw now quotes the paragraph that failed.
+  const SENTENCE = PRICING_PAGE.slice(
+    PRICING_PAGE.indexOf('Through November 30, 2026'),
+    PRICING_PAGE.indexOf('price above.') + 'price above.'.length,
+  )
+
+  it('the excerpt still holds the promotion sentence', () => {
+    expect(SENTENCE).toMatch(/^Through .* launch promotion price .*above\.$/s)
+  })
+
+  it('quotes the paragraph that mentions a promotion it could not read', () => {
+    const ended =
+      'The `drama-3` launch promotion price ended on November 30, 2026.'
+    expect(() =>
+      parseFishAudioPricing(PRICING_PAGE.replace(SENTENCE, ended)),
+    ).toThrow(
+      'fish-audio pricing: a promotion sentence did not parse: "The `drama-3` launch promotion price ended on November 30, 2026."',
     )
   })
 
-  it('quotes the unread promotion when another one parses', () => {
-    const page = PRICING_PAGE.replace(
-      '### Automatic Speech',
-      'From December 1, 2026, `s2.1-pro` is billed at a launch promotion price of \\\\$5.00 / M UTF-8 bytes.\n\n### Automatic Speech',
+  it('counts a mention that wraps across lines or is capitalised', () => {
+    const extra = '\n\nLaunch promotion\nprice details are on the blog.\n'
+    expect(() =>
+      parseFishAudioPricing(
+        PRICING_PAGE.replace('### Voice Design', `${extra}\n### Voice Design`),
+      ),
+    ).toThrow(
+      'a promotion sentence did not parse: "Launch promotion price details are on the blog."',
     )
-    expect(() => parseFishAudioPricing(page)).toThrow(
-      'did not parse: "From December 1, 2026, `s2.1-pro` is billed at a launch promotion price of \\\\$5.00 / M UTF-8 bytes."',
-    )
+  })
+
+  it('accepts the parsed sentence and a page with no promotion', () => {
+    expect(parseFishAudioPricing(PRICING_PAGE).get('drama-3')?.promo).toEqual({
+      usd: 10,
+      endsAt: PROMO_END,
+    })
+    const none = parseFishAudioPricing(PRICING_PAGE.replace(SENTENCE, ''))
+    expect(none.get('drama-3')?.promo).toBeUndefined()
   })
 })
 

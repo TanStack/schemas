@@ -81,6 +81,17 @@ function section(page: string, heading: string): string {
   return end < 0 ? rest : rest.slice(0, end)
 }
 
+/** The blank-line-delimited paragraph around `at`, on one line. */
+function paragraphAt(page: string, at: number): string {
+  const start = page.lastIndexOf('\n\n', at)
+  const end = page.indexOf('\n\n', at)
+  const text = page
+    .slice(start < 0 ? 0 : start, end < 0 ? page.length : end)
+    .replace(/\s+/g, ' ')
+    .trim()
+  return text.length > 400 ? `${text.slice(0, 400)}…` : text
+}
+
 /** Every model row on the pricing page. Unreadable rows throw. */
 export function parseFishAudioPricing(page: string): Map<string, FishAudioRow> {
   const rows = new Map<string, FishAudioRow>()
@@ -123,27 +134,17 @@ export function parseFishAudioPricing(page: string): Map<string, FishAudioRow> {
     }
     parsed.push([match.index, match.index + match[0].length])
   }
-  // A promotion the regex missed would quote the list price as billed.
-  // Name the paragraph that holds it so the changed wording is in the error.
-  for (const stated of page.matchAll(/launch\s+promotion\s+price/g)) {
-    const at = stated.index
+  // A promotion the regex missed would quote the list price as billed, so
+  // every mention of one, however the line wraps, must sit inside a parsed
+  // sentence. The throw quotes the paragraph that did not parse.
+  for (const mention of page.matchAll(/launch\s+promotion\s+price/gi)) {
+    const at = mention.index
     if (parsed.some(([start, end]) => at >= start && at < end)) continue
     throw new Error(
       `fish-audio pricing: a promotion sentence did not parse: "${paragraphAt(page, at)}"`,
     )
   }
   return rows
-}
-
-/** The blank-line-delimited paragraph around `at`, on one line, capped. */
-function paragraphAt(page: string, at: number): string {
-  const start = page.lastIndexOf('\n\n', at)
-  const end = page.indexOf('\n\n', at)
-  const text = page
-    .slice(start < 0 ? 0 : start + 2, end < 0 ? page.length : end)
-    .replace(/\s+/g, ' ')
-    .trim()
-  return text.length > 300 ? `${text.slice(0, 297)}...` : text
 }
 
 /** The card billed at `now`: the promotion while it runs, else list. */

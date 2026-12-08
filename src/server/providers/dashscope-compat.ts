@@ -54,9 +54,14 @@ export interface DashscopeCompatScope {
   thirdParty?: Array<string>
 }
 
-/** Supported-models sentences from the compat page, checked 2026-10-08. */
-export const DASHSCOPE_COMPAT_SCOPE = `Supported models: Qwen large language models (commercial and open-source editions), Qwen-VL, Qwen-Coder, Qwen-Omni, Qwen-Math, DeepSeek, Kimi, GLM, MiniMax.
-Qwen-Audio does not support the OpenAI compatible protocol.`
+/**
+ * Supported-models line from the compat page, checked 2026-12-08.
+ * Qwen-Math and the Qwen-Audio denial sentence are gone (#867). Dropping
+ * the denial does not name Qwen-Audio as supported, so a qwen-audio id
+ * stays out. A page that still says it does not support the protocol
+ * denies it the same way.
+ */
+export const DASHSCOPE_COMPAT_SCOPE = `Supported models: Qwen large language models (commercial and open-source versions), Qwen-VL, Qwen-Coder, Qwen-Omni, DeepSeek, Kimi, GLM, MiniMax.`
 
 /** The Supported models line, plus a family the page says is not compatible. */
 export function parseDashscopeCompatScope(
@@ -100,11 +105,14 @@ export function dashscopeCompatCovers(
 ): boolean {
   const id = rawId.toLowerCase()
   const parts = id.split(/[^a-z0-9]+/).filter((part) => part !== '')
+  const qwen = /^qwen[\d.]*$/.test(parts[0] ?? '')
   // `qwen2-audio-instruct` is Qwen-Audio too: the family has version digits.
-  if (
-    /^qwen[\d.]*$/.test(parts[0] ?? '') &&
-    scope.deny.some((kind) => parts.includes(kind))
-  ) {
+  // The generic Qwen line does not name it. Cover it only when the
+  // supported list says Qwen-Audio; a dropped denial is not support (#867).
+  if (qwen && parts.includes('audio') && !scope.qwenKinds.includes('audio')) {
+    return false
+  }
+  if (qwen && scope.deny.some((kind) => parts.includes(kind))) {
     return false
   }
   if (scope.qwenLlm && id.startsWith('qwen')) return true
@@ -139,9 +147,19 @@ function cellText(html: string): string {
     .trim()
 }
 
+/**
+ * The request table's own heading. Since 2026-12-08 that heading is
+ * `Input Parameter Configuration`. A later link still says
+ * `Request parameters` and sits after the response table, so a prose
+ * search misses the table and throws (#867).
+ */
+const REQUEST_HEADING =
+  /^#{1,6}[ \t]+(?:request parameters|input parameter configuration)\b/im
+const RESPONSE_HEADING = /^#{1,6}[ \t]+response parameters\b/im
+
 function requestSection(markdown: string): string {
-  const start = markdown.search(/request parameters/i)
-  const end = markdown.search(/response parameters/i)
+  const start = markdown.search(REQUEST_HEADING)
+  const end = markdown.search(RESPONSE_HEADING)
   if (start < 0 || end < start) {
     throw new Error(`${DASHSCOPE_COMPAT_URL}: no request-parameter section`)
   }
@@ -184,9 +202,15 @@ function maxTokensField(names: Set<string>): ChatRequestMap['maxTokensField'] {
   return null
 }
 
-/** `Valid roles: system, user, assistant` → developer is not one of them. */
+/**
+ * `Valid roles: system, user, assistant`, or since 2026-12-08
+ * `the role can be set to system, user, or assistant`. Developer is
+ * off only when a list is stated and omits it.
+ */
 function developerRole(messages: string | undefined): boolean | null {
-  const listed = messages?.match(/valid roles:\s*([^.]+)/i)?.[1]
+  const listed =
+    messages?.match(/valid roles:\s*([^.]+)/i)?.[1] ??
+    messages?.match(/role can be set to\s*([^.]+)/i)?.[1]
   if (!listed) return null
   const roles = listed
     .split(/,| and /)

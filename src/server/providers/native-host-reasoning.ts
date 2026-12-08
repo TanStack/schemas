@@ -8,12 +8,18 @@ import type { ModelInfo, FactSource } from './types.ts'
 /**
  * Chat completion is a subtask of these two task pages. Hugging Face moved
  * the Recommended models lists off the chat guide and onto them (checked
- * 2026-12-04). Each list is a native statement of which hosted models reason.
+ * 2026-12-04, #749), then replaced those lists with Available models, a hub
+ * search that names no hosted model (checked 2026-12-08, #869).
  */
 export const HF_REASONING_GUIDES = [
   'https://huggingface.co/docs/inference-providers/tasks/text-generation',
   'https://huggingface.co/docs/inference-providers/tasks/image-text-to-text',
 ] as const
+/**
+ * Cache key suffix for {@link HF_REASONING_GUIDES}. A bare-URL entry stored
+ * the Recommended models id list. The pages no longer have that section.
+ */
+export const HF_REASONING_CACHE_SUFFIX = '#available-models'
 function reasoningStatement(text: string): boolean {
   // A negation elsewhere in a description can qualify a later positive
   // phrase or describe a different model. Ambiguous prose remains unknown.
@@ -32,12 +38,38 @@ function reasoningStatement(text: string): boolean {
       ),
   )
 }
+/** A clean `owner/name` repo href. A search query or a hashed docs path is not one. */
+function hostedRepoHref(section: string): boolean {
+  for (const match of section.matchAll(
+    /href="https:\/\/huggingface\.co\/([^"?#]+)"/g,
+  )) {
+    const parts = match[1]!.split('/')
+    if (parts.length === 2 && parts.every((part) => part.length > 0)) {
+      return true
+    }
+  }
+  return false
+}
 export function parseHfHostedReasoning(html: string): Array<string> {
   const section = html.match(
     /id="recommended-models"[\s\S]*?<\/h3>([\s\S]*?)(?:<h2|$)/i,
   )?.[1]
-  if (!section)
-    throw new Error('huggingface: native recommendation section missing')
+  if (!section) {
+    // The published replacement names no model. A repo link in that section
+    // is a list this parser does not read, so it stays a failure.
+    const available = html.match(
+      /id="available-models"[\s\S]*?<\/h3>([\s\S]*?)(?:<h2|$)/i,
+    )?.[1]
+    if (available == null) {
+      throw new Error('huggingface: native recommendation section missing')
+    }
+    if (hostedRepoHref(available)) {
+      throw new Error(
+        'huggingface: available models section names a hosted model',
+      )
+    }
+    return []
+  }
   const ids: Array<string> = []
   for (const row of section.matchAll(/<li>([\s\S]*?)<\/li>/g)) {
     const text = row[1]!.replace(/<[^>]*>/g, '')

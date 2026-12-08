@@ -1,4 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
+import available from './fixtures/hf-available-models.json'
 import docs from './fixtures/host-native-reasoning.json'
 import native from './fixtures/fireworks-native-models.json'
 import { docsRun } from './model-facts.ts'
@@ -23,12 +24,25 @@ it('extracts exact hosted model links only from native explicit reasoning recomm
   ])
   expect(() =>
     parseHfHostedReasoning('<li>reasoning capabilities</li>'),
-  ).toThrow()
+  ).toThrow('huggingface: native recommendation section missing')
   expect(() =>
     parseHfHostedReasoning(
       docs.hf.replaceAll('https://huggingface.co/', 'https://example.com/'),
     ),
-  ).toThrow()
+  ).toThrow(
+    'huggingface: reasoning recommendation has no exact native model link',
+  )
+})
+it('reads the task pages after Recommended models became Available models', () => {
+  expect(parseHfHostedReasoning(available.text)).toEqual([])
+  expect(parseHfHostedReasoning(available.vision)).toEqual([])
+  const named = available.text.replace(
+    'Hugging Face Hub',
+    '<a href="https://huggingface.co/Qwen/Qwen3-4B-Thinking-2507">Qwen/Qwen3-4B-Thinking-2507</a>',
+  )
+  expect(() => parseHfHostedReasoning(named)).toThrow(
+    'huggingface: available models section names a hosted model',
+  )
 })
 it('reads positive native Fireworks metadata without inferring undocumented controls', () => {
   for (const [id, body] of Object.entries(docs.fireworks)) {
