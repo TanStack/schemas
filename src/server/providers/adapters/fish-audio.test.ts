@@ -131,6 +131,16 @@ describe('parseFishAudioPricing', () => {
       'fish-audio pricing: a promotion sentence did not parse: "Through November 30, 2026 (until December 1, 00:00 PT / 08:00 UTC), `drama-3` was billed at a launch promotion price of \\$10.00 / M UTF-8 bytes, 80% off the list price above."',
     )
   })
+
+  it('quotes the unread promotion when another one parses', () => {
+    const page = PRICING_PAGE.replace(
+      '### Automatic Speech',
+      'From December 1, 2026, `s2.1-pro` is billed at a launch promotion price of \\\\$5.00 / M UTF-8 bytes.\n\n### Automatic Speech',
+    )
+    expect(() => parseFishAudioPricing(page)).toThrow(
+      'did not parse: "From December 1, 2026, `s2.1-pro` is billed at a launch promotion price of \\\\$5.00 / M UTF-8 bytes."',
+    )
+  })
 })
 
 describe('fish-audio provider', () => {
