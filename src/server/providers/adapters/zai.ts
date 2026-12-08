@@ -317,11 +317,19 @@ function onlyNames(text: string, filler: string): boolean {
 export function parseZaiOutputCaps(
   description: string,
   wording: GlmWording = ZAI_WORDING,
+  where?: string,
 ): Array<OutputCap> {
   const [first = '', ...rest] = description.split(wording.supports)
   if (rest.length === 0) {
+    // Name the request variant and quote what it says, so the reworded
+    // text is in the report rather than only in the upstream document.
+    const location = where ? ` at ${where}` : ''
+    const said =
+      description.trim() === ''
+        ? '(no description)'
+        : JSON.stringify(description.slice(0, 500))
     throw new Error(
-      `${wording.label}: max_tokens description states no output cap`,
+      `${wording.label}: max_tokens description states no output cap${location}: ${said}`,
     )
   }
   const caps: Array<OutputCap> = []
@@ -607,6 +615,7 @@ export function zaiSpecFacts(
                 caps: parseZaiOutputCaps(
                   asText(at(spec, props.max_tokens, 'description')),
                   wording,
+                  `${path} (model ${ids.join(', ')})`,
                 ),
                 input: userInputs(spec, props.messages, wording.label),
               }
