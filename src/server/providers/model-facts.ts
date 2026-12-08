@@ -345,9 +345,15 @@ export const DOCS_TTL_SECONDS = 6 * 60 * 60
 // v62 on main: Vertex location cards moved to `/gemini/platform/models/`
 // (#857). A v61 entry stored `cardPath: null`, so a stored price was kept
 // and `pricing_lost` was logged for six hours.
-// v63: combine the xAI image prices and Vertex location card changes. A v62
-// entry from either branch can lack the other branch's parsed data.
-const DOCS_CACHE_VERSION = 'v63'
+// v63 on the head: combine the xAI image prices and Vertex location card
+// changes. A v62 entry from either branch can lack the other branch's data.
+// v63 on main: DashScope's OpenAI compat page names the request table
+// `Input Parameter Configuration` and drops Qwen-Math and the Qwen-Audio
+// denial (#867). A v62 entry kept the section miss, or the old scope,
+// for six hours.
+// v64: combine the xAI, Gemini and DashScope changes. A v63 entry from
+// either branch can lack the other branch's parsed data.
+const DOCS_CACHE_VERSION = 'v64'
 
 /** Fresh-window key for one parsed docs page. Shared with the stale copy. */
 export function docsCacheKey(url: string): string {

@@ -21,7 +21,7 @@ import {
 } from './model-facts.ts'
 import { fetchText } from './types.ts'
 import type { ModelInfo, ModelReasoning } from './types.ts'
-import { normModelName } from './vertex-text.ts'
+import { normModelName, VERTEX_MODEL_CARD_ROOTS } from './vertex-text.ts'
 import { vertexModelPricing } from './vertex-pricing.ts'
 
 export const VERTEX_LOCATIONS_URL =
@@ -102,9 +102,8 @@ function codeIds(raw: string): Array<string> {
 
 /**
  * Google model ids in `#google-models`, each tied to the card linked above it.
- * Cards moved from `/gemini-enterprise-agent-platform/models/` to
- * `/gemini/platform/models/` (2026-12-07, #857). A `#fragment` href is a
- * section of another card, not its own page, so it is not a card link.
+ * Both docs roots ({@link VERTEX_MODEL_CARD_ROOTS}). A `#fragment` href
+ * is a section of another card, not its own page, so it is not a card link.
  */
 export function parseLocationModels(html: string): Array<LocationModel> {
   const start = html.indexOf('<h2 id="google-models"')
@@ -113,8 +112,11 @@ export function parseLocationModels(html: string): Array<LocationModel> {
   const section = html.slice(start, end)
   const found = new Map<string, string | null>()
   let card: string | null = null
-  const re =
-    /href="(\/(?:gemini-enterprise-agent-platform|gemini\/platform)\/models\/(?:gemini|veo|vto)\/[^"#?]+)"|<code[^>]*>([\s\S]*?)<\/code>/g
+  const roots = VERTEX_MODEL_CARD_ROOTS.join('|')
+  const re = new RegExp(
+    `href="((?:${roots})/(?:gemini|veo|vto)/[^"#?]+)"|<code[^>]*>([\\s\\S]*?)</code>`,
+    'g',
+  )
   for (const match of section.matchAll(re)) {
     if (match[1]) {
       card = match[1]
