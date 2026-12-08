@@ -132,6 +132,37 @@ describe('Xiaomi native documentation', () => {
     expect(listed.docsFailures).toEqual({ failed: 0, skipped: 0, first: [] })
   })
 
+  it('asks a 404ing page again at the same URL, five times at most (#880)', async () => {
+    const chatUrl = XIAOMI_SCHEMA_URLS[0]
+    if (!chatUrl) throw new Error('missing chat schema source URL')
+    const gone = mockDocs(chatUrl, catalog, 404)
+    await provider.listModels({})
+    expect(gone.filter((url) => url === chatUrl)).toHaveLength(5)
+
+    // MiMo's edge: 404, 404, then the page.
+    let misses = 2
+    const requested: Array<string> = []
+    vi.stubGlobal('fetch', (input: string | URL | Request) => {
+      const url = requestUrl(input)
+      requested.push(url)
+      if (url === chatUrl && misses-- > 0)
+        return Promise.resolve(
+          new Response('', { status: 404, statusText: 'Not Found' }),
+        )
+      return Promise.resolve(
+        new Response(
+          url === XIAOMI_MODELS
+            ? catalog
+            : fixture(url.split('/').at(-1) ?? ''),
+        ),
+      )
+    })
+    const listed = await provider.listModels({})
+    expect(listed.docsFailures?.failed).toBe(0)
+    expect(requested.filter((url) => url === chatUrl)).toHaveLength(3)
+    expect(new Set(requested).size).toBe(4)
+  })
+
   it('keeps every model when the chat docs page 404s', async () => {
     const chatUrl = XIAOMI_SCHEMA_URLS[0]
     if (!chatUrl) throw new Error('missing chat schema source URL')
