@@ -759,6 +759,7 @@ updatedAt: test
         store.set(key, value)
         return Promise.resolve()
       },
+      delete: (key: string) => Promise.resolve(void store.delete(key)),
     } as KVNamespace
     const first = await provider.listModels({}, kv)
     const embed = first.models.find(
@@ -801,6 +802,22 @@ updatedAt: test
         ?.schemaEndpointId,
     ).toBe('unavailable')
     expect(urls.filter((url) => url === `${infer}.md`)).toHaveLength(1)
+
+    // #878: the marker is a docs TTL old. The page is fetched again, is
+    // still gone, and is not reported a second time.
+    const markerKey = [...store.keys()].find((key) =>
+      key.startsWith('nvidia-missing-spec:'),
+    )!
+    store.set(markerKey, JSON.stringify({ missing: true, checkedAt: 0 }))
+    const third = await provider.listModels({}, kv)
+    expect(third.docsFailures).toEqual({ failed: 0, skipped: 0, first: [] })
+    expect(
+      third.models.find((model) => model.rawId === 'nvidia/embed-qa-4')?.absent
+        ?.schemaEndpointId,
+    ).toBe('unavailable')
+    expect(urls.filter((url) => url === `${infer}.md`)).toHaveLength(2)
+    await provider.listModels({}, kv)
+    expect(urls.filter((url) => url === `${infer}.md`)).toHaveLength(2)
 
     const spec = await provider.fetchSpec({})
     expect(spec.bundledEndpoints?.map((endpoint) => endpoint.publicId)).toEqual(
