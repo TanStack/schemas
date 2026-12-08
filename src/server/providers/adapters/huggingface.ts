@@ -403,16 +403,11 @@ export function parseHfRouterReasoning(value: unknown): HfRouterReasoning {
         'huggingface: reasoning is mandatory but efforts include an off value',
       )
     }
-    // The list is this model's only control when it names no budget: no
-    // off value means thinking cannot be turned off. A stated mandatory
-    // wins, including `false` on a list that has no off value.
+    // A stated mandatory wins. An off value in this list states that
+    // thinking can be turned off. A list with no off value states nothing.
     const stated =
       mandatory ??
-      (efforts.some((effort) => OFF_EFFORTS.has(effort))
-        ? false
-        : maxTokens === true
-          ? null
-          : true)
+      (efforts.some((effort) => OFF_EFFORTS.has(effort)) ? false : null)
     reasoning = { mode: 'effort', mandatory: stated, efforts }
   } else if (efforts === 'all') {
     // Null accepts every effort and publishes no names. The shared schema

@@ -1012,8 +1012,15 @@ describe('parseHfRouterReasoning', () => {
       parseHfRouterReasoning({ supported_efforts: ['high', 'low'] }).reasoning,
     ).toEqual({
       mode: 'effort',
-      mandatory: true,
+      mandatory: null,
       efforts: ['high', 'low'],
+    })
+    expect(
+      parseHfRouterReasoning({ supported_efforts: ['high', 'none'] }).reasoning,
+    ).toEqual({
+      mode: 'effort',
+      mandatory: false,
+      efforts: ['high', 'none'],
     })
   })
 
