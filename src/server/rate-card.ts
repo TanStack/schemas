@@ -256,6 +256,22 @@ function linear(unitRate: number, count: number, total: number): boolean {
 }
 
 /**
+ * The standard sheet states `lever` at a zero rate at every prompt
+ * length (a Vercel row that bills input and publishes output "0", #862).
+ * A probe of that lever alone prices to 0, which the evaluator refuses.
+ */
+function zeroRated(card: RateCard, lever: string): boolean {
+  const rate = card.tables.rate
+  const standard = typeof rate === 'object' ? rate.standard : undefined
+  if (typeof standard !== 'object') return false
+  const sheets = Object.values(standard)
+  return (
+    sheets.length > 0 &&
+    sheets.every((sheet) => typeof sheet === 'object' && sheet[lever] === 0)
+  )
+}
+
+/**
  * Per-million rate of one lever, probed below any prompt-size tier
  * (1 and 1,000 tokens), plus whether a million tokens still price
  * linearly. Null when a per-request fee or the like breaks linearity.
@@ -265,6 +281,7 @@ function perMillion(
   lever: string,
   zeros: Record<string, number>,
 ): { rate: number; tiered: boolean } | null {
+  if (zeroRated(card, lever)) return { rate: 0, tiered: false }
   const at1 = tryPrice(card, { ...zeros, [lever]: 1 })
   const at1k = tryPrice(card, { ...zeros, [lever]: 1_000 })
   const at1m = tryPrice(card, { ...zeros, [lever]: 1_000_000 })

@@ -1,0 +1,28 @@
+{
+  "data": [
+    {
+      "id": "subquadratic/subq-snap-1.2",
+      "object": "model",
+      "created": 1755815280,
+      "released": 1796169600,
+      "owned_by": "subquadratic",
+      "name": "SubQ Snap 1.2",
+      "description": "SubQ Snap 1.2 is Subquadratic's decision model for classification, routing, and scoring across text and images. It answers typed yes/no, multiple-choice, and scale questions about shared state and returns calibrated probabilities without generating output tokens, with a 393,216-token context window.",
+      "context_window": 393216,
+      "max_tokens": 0,
+      "type": "evaluation",
+      "zdr": "none",
+      "no_training": "none",
+      "tags": ["vision"],
+      "supported_specifications": ["v4"],
+      "modalities": {
+        "input": ["text", "image"],
+        "output": ["text"]
+      },
+      "pricing": {
+        "input": "0.00000004",
+        "output": "0"
+      }
+    }
+  ]
+}

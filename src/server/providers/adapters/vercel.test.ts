@@ -2,6 +2,9 @@ import { price } from '@modelschemas/rate-card'
 import type { RateCard } from '@modelschemas/rate-card'
 import { afterEach, describe, expect, it } from 'vitest'
 
+import zeroPriceRow from '../fixtures/vercel-subq-savant-zero-price.json'
+import outputZeroRow from '../fixtures/vercel-subq-snap-output-zero.json'
+import { projectTokenPricing } from '../../rate-card.ts'
 import { OPENAI_SPEC_URL } from '../openai.ts'
 
 import {
@@ -488,5 +491,78 @@ describe('vercel', () => {
     }
     expect(plain?.pricing).not.toBeNull()
     expect(plain?.absent).toBeUndefined()
+  })
+
+  it('clears a row that publishes a zero price and throws on an unreadable one (vercel pricing_lost)', () => {
+    // The row as `GET /v1/models` served it on 2026-12-08 (#860): it
+    // logged pricing_lost parser_miss on every poll from 2026-12-07 16:19
+    // UTC, when its price became `input: "0", output: "0"`.
+    const [captured] = parseVercelModels(zeroPriceRow, SOURCE)
+    expect(captured?.rawId).toBe('subquadratic/subq-savant-1.4')
+    expect(captured?.pricing).toBeNull()
+    expect(captured?.absent).toEqual({ pricing: 'cleared' })
+    expect(captured?.factSources?.pricing).toBeUndefined()
+
+    const row = (pricing: unknown) => ({
+      data: [{ id: 'subquadratic/subq-savant-1.4', type: 'language', pricing }],
+    })
+    // Zero tokens beside a key this does not read is not stated free.
+    const [other] = parseVercelModels(
+      row({ input: '0', output: '0', web_search: '1' }),
+      SOURCE,
+    )
+    expect(other?.absent).toBeUndefined()
+
+    // One lever billed: not free, and not a full token card either, so the
+    // poller keeps the stored card and reports it.
+    const [partial] = parseVercelModels(
+      row({ input: '0', output: '0.000002' }),
+      SOURCE,
+    )
+    expect(partial?.pricing).toBeNull()
+    expect(partial?.absent).toBeUndefined()
+
+    // No pricing object: a bare omission, still reported.
+    const [omitted] = parseVercelModels(row(undefined), SOURCE)
+    expect(omitted?.absent).toBeUndefined()
+
+    expect(() =>
+      parseVercelModels(
+        row({ input: { usd: '0.000001' }, output: '0.000002' }),
+        SOURCE,
+      ),
+    ).toThrow(
+      'vercel: subquadratic/subq-savant-1.4 pricing.input is not a per-token price: {"usd":"0.000001"}',
+    )
+    expect(() =>
+      parseVercelModels(row({ input: '0.000001', output: 'n/a' }), SOURCE),
+    ).toThrow(/pricing\.output is not a per-token price: "n\/a"/)
+  })
+
+  it('prices a row that bills input and publishes output as zero (#862)', () => {
+    // The row as `GET /v1/models` served it on 2026-12-08: one of 29
+    // (26 `evaluation`, 2 `language`, 1 `extraction`) with a billed input
+    // and `output: "0"`, all stored with no card.
+    const [captured] = parseVercelModels(outputZeroRow, SOURCE)
+    expect(captured?.rawId).toBe('subquadratic/subq-snap-1.2')
+    expect(captured?.absent).toBeUndefined()
+    expect(captured?.factSources?.pricing).toMatchObject({ path: 'pricing' })
+    const card = captured?.pricing as RateCard
+    expect(card.tables.rate).toEqual({
+      standard: { base: { input_tokens: 0.00000004, output_tokens: 0 } },
+    })
+    expect(projectTokenPricing(card)).toEqual({
+      currency: 'USD',
+      per: 'token',
+      inputPerMillion: 0.04,
+      outputPerMillion: 0,
+    })
+    // Input is billed, output is free, and the row is not free.
+    expect(price(card, {}, { input_tokens: 1_000_000, output_tokens: 0 })).toBe(
+      0.04,
+    )
+    expect(
+      price(card, {}, { input_tokens: 1_000_000, output_tokens: 500 }),
+    ).toBe(0.04)
   })
 })

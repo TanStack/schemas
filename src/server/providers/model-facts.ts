@@ -349,7 +349,13 @@ export const DOCS_TTL_SECONDS = 6 * 60 * 60
 // `pricing_lost` was logged for six hours.
 // v63: invalidate v62 entries from either branch, which may lack the
 // Gemini video-output rates or the updated Vertex location card paths.
-const DOCS_CACHE_VERSION = 'v63'
+// v63: DashScope's OpenAI compat page names the request table
+// `Input Parameter Configuration` and drops Qwen-Math and the Qwen-Audio
+// denial (#867). A v62 entry kept the section miss, or the old scope,
+// for six hours.
+// v64: invalidate v63 entries from either branch, which may lack the
+// Gemini video-output rates or the updated DashScope compatibility scope.
+const DOCS_CACHE_VERSION = 'v64'
 
 /** Fresh-window key for one parsed docs page. Shared with the stale copy. */
 export function docsCacheKey(url: string): string {
