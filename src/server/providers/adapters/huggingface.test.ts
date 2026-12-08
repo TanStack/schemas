@@ -12,6 +12,7 @@ import {
   buildHuggingFaceSpec,
   HUGGINGFACE_MODELS_URL,
   HUGGINGFACE_SPEC_RAW_URL,
+  parseHfRouterReasoning,
   parseHuggingFaceModels,
   provider,
 } from './huggingface.ts'
@@ -893,5 +894,164 @@ describe('huggingface spec', () => {
       const flags = Array.isArray(caps) ? caps : []
       expect(flags).not.toContain('reasoning')
     }
+  })
+
+  it('reads a per-model reasoning object and keeps it when a task page fails', async () => {
+    const priced = [
+      host('novita', {
+        pricing: { input: 0.1, output: 0.2 },
+        supports_tools: true,
+        supports_structured_output: false,
+        throughput: 10,
+      }),
+    ]
+    const payload = {
+      data: [
+        {
+          ...model('openai/gpt-oss-20b', priced),
+          reasoning: {
+            mandatory: true,
+            supported_efforts: ['high', 'medium', 'low'],
+            default_effort: 'medium',
+          },
+        },
+        {
+          ...model('google/gemma-4-31B-it', priced),
+          reasoning: { mandatory: false, default_enabled: false },
+        },
+        {
+          ...model('Qwen/Qwen3.5-9B', priced),
+          reasoning: { mandatory: false },
+        },
+        {
+          ...model('meta-llama/Llama-3.1-8B-Instruct', priced),
+          reasoning: { mandatory: false, supported_efforts: 'high' },
+        },
+        model('google/gemma-2-2b-it', priced),
+      ],
+    }
+    globalThis.fetch = ((url: string) => {
+      const body: Record<string, string> = {
+        [HUGGINGFACE_MODELS_URL]: JSON.stringify(payload),
+        [HF_REASONING_GUIDES[0]]: '<h1>no section</h1>',
+        [HF_REASONING_GUIDES[1]]: '<h1>no section</h1>',
+      }
+      const page = body[String(url)]
+      return page === undefined
+        ? Promise.reject(new Error(`unexpected fetch: ${String(url)}`))
+        : Promise.resolve(new Response(page))
+    }) as typeof fetch
+
+    const listed = await provider.listModels({})
+    const byId = Object.fromEntries(
+      listed.models.map((row) => [row.rawId, row]),
+    )
+
+    expect(listed.docsFailures?.failed).toBe(3)
+    expect(byId['openai/gpt-oss-20b']?.reasoning).toEqual({
+      mode: 'effort',
+      mandatory: true,
+      efforts: ['high', 'medium', 'low'],
+    })
+    expect(byId['openai/gpt-oss-20b']?.absent?.reasoning).toBeUndefined()
+    expect(byId['openai/gpt-oss-20b']?.factSources?.reasoning).toMatchObject({
+      derivation: 'listing',
+      sourceUrl: HUGGINGFACE_MODELS_URL,
+      path: 'reasoning',
+    })
+    expect(byId['openai/gpt-oss-20b']?.capabilities).toEqual([
+      'tools',
+      'reasoning',
+    ])
+    expect(byId['google/gemma-4-31B-it']?.reasoning).toEqual({
+      mode: 'toggle',
+      mandatory: false,
+    })
+    expect(byId['Qwen/Qwen3.5-9B']?.reasoning).toBeUndefined()
+    expect(byId['Qwen/Qwen3.5-9B']?.factSources?.reasoning?.path).toBe('silent')
+    expect(byId['Qwen/Qwen3.5-9B']?.absent?.reasoning).toBeUndefined()
+    expect(byId['Qwen/Qwen3.5-9B']?.capabilities).toEqual([
+      'tools',
+      'reasoning',
+    ])
+    expect(byId['meta-llama/Llama-3.1-8B-Instruct']?.reasoning).toBeUndefined()
+    expect(byId['meta-llama/Llama-3.1-8B-Instruct']?.absent?.reasoning).toBe(
+      'unavailable',
+    )
+    expect(byId['google/gemma-2-2b-it']?.absent?.reasoning).toBe('unavailable')
+    expect(byId['google/gemma-2-2b-it']?.capabilities).toEqual(['tools'])
+    expect(byId['openai/gpt-oss-20b']?.pricing).toBeTruthy()
+  })
+})
+
+describe('parseHfRouterReasoning', () => {
+  it('keeps a published effort list and does not copy a shared enum', () => {
+    expect(
+      parseHfRouterReasoning({
+        mandatory: false,
+        default_enabled: true,
+        supported_efforts: ['max', 'high', 'low', 'none'],
+        default_effort: 'high',
+        supports_max_tokens: true,
+      }),
+    ).toEqual({
+      reasons: true,
+      reasoning: {
+        mode: 'effort',
+        mandatory: false,
+        efforts: ['max', 'high', 'low', 'none'],
+      },
+    })
+    expect(
+      parseHfRouterReasoning({
+        mandatory: false,
+        supported_efforts: null,
+      }).reasoning,
+    ).toEqual({ mode: 'effort', mandatory: false })
+    expect(
+      parseHfRouterReasoning({ supported_efforts: ['high', 'low'] }).reasoning,
+    ).toEqual({
+      mode: 'effort',
+      mandatory: true,
+      efforts: ['high', 'low'],
+    })
+  })
+
+  it('reads a budget and a defaulted switch, and leaves a bare mandatory unstored', () => {
+    expect(
+      parseHfRouterReasoning({ mandatory: false, supports_max_tokens: true }),
+    ).toEqual({
+      reasons: true,
+      reasoning: { mode: 'budget', mandatory: false },
+    })
+    expect(
+      parseHfRouterReasoning({ mandatory: true, default_enabled: true }),
+    ).toEqual({
+      reasons: true,
+      reasoning: { mode: 'toggle', mandatory: true },
+    })
+    expect(parseHfRouterReasoning({ mandatory: true })).toEqual({
+      reasons: true,
+      reasoning: null,
+    })
+    expect(parseHfRouterReasoning(null)).toEqual({
+      reasons: false,
+      reasoning: null,
+    })
+  })
+
+  it('rejects an unreadable object', () => {
+    expect(() =>
+      parseHfRouterReasoning({ mandatory: false, supported_efforts: [''] }),
+    ).toThrow('supported_efforts')
+    expect(() =>
+      parseHfRouterReasoning({
+        mandatory: true,
+        supported_efforts: ['none', 'low'],
+      }),
+    ).toThrow('off value')
+    expect(() =>
+      parseHfRouterReasoning({ mandatory: false, extra: true }),
+    ).toThrow('reasoning.extra')
   })
 })
