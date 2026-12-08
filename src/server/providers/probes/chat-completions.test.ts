@@ -2,12 +2,9 @@ import { describe, expect, it } from 'vitest'
 
 import {
   classifyProbeResponse,
-  PROBE_BODY_BUDGET,
   probeBody,
-  probeBodyBytes,
   probeChecks,
   redactKey,
-  withinProbeBodyBudget,
 } from './chat-completions.ts'
 import type { MandatoryRule, ProbeCheck } from './chat-completions.ts'
 import responses from './fixtures/probe-responses.json'
@@ -37,7 +34,6 @@ const DECIDED: Record<string, unknown> = {
   'groq-off-openai_gpt-oss-safeguard-20b': levels('low', 'medium', 'high'),
   'openai-off-gpt-5-mini': levels('minimal', 'low', 'medium', 'high'),
   'openai-limits-gpt-6.2-astra': one('maxOutput', 128000),
-  'openai-window-gpt-4o-mini': one('contextWindow', 128000),
   'openai-off-gpt-6.2-astra': levels('low', 'medium', 'high', 'xhigh'),
   'openai-off-gpt-6.2-sol': levels('low', 'medium', 'high', 'xhigh'),
 }
@@ -62,15 +58,6 @@ describe('classifyProbeResponse', () => {
   it('covers every decided fixture', () => {
     const names = new Set(responses.map((item) => item.name))
     for (const name of Object.keys(DECIDED)) expect(names).toContain(name)
-  })
-
-  it('does not read a max_tokens cap as the context window', () => {
-    const groq = responses.find(
-      (item) => item.name === 'groq-limits-openai_gpt-oss-20b',
-    )!
-    expect(
-      classifyProbeResponse('window', groq.status, groq.body),
-    ).toHaveProperty('undecided')
   })
 
   it('does not read a cap that equals the context window as maxOutput', () => {
@@ -115,20 +102,7 @@ describe('classifyProbeResponse', () => {
   it('keeps every request to one output token but the limits check', () => {
     expect(probeBody('replay', 'm').max_tokens).toBe(1)
     expect(probeBody('off', 'm').max_tokens).toBe(1)
-    expect(probeBody('window', 'm').max_tokens).toBe(1)
     expect(probeBody('limits', 'm').stream).toBe(true)
-  })
-
-  it('sends window only while the prompt fits the body budget (#875)', () => {
-    const openai = chatProbes.find((probe) => probe.provider === 'openai')!
-    // A shorter prompt is a 200 on a row with no stored window.
-    expect(openai.checks).not.toContain('window')
-    const bytes = probeBodyBytes('window', 'm', 'max_completion_tokens')
-    expect(withinProbeBodyBudget(bytes)).toBe(true)
-    expect(withinProbeBodyBudget(PROBE_BODY_BUDGET + 1)).toBe(false)
-    // Past the largest published window the same words exceed the budget.
-    expect(withinProbeBodyBudget(1_050_001 * 6)).toBe(false)
-    expect(probeChecks({ ...openai, checks: ['window'] })).toEqual(['window'])
   })
 
   it('caps OpenAI output with max_completion_tokens, never max_tokens (#846)', () => {

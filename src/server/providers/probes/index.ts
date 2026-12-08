@@ -27,13 +27,7 @@ export const LLMGATEWAY_KEY_SECRET = 'LLMGATEWAY_API_KEY'
  * checks to try), add a rule to `classifyProbeResponse` and the body to
  * `fixtures/probe-responses.json`, then list only the checks that decide.
  * Never list a check its provider answers with a 2xx: that is a billed
- * completion no rule can read. `window` (#875) reads OpenAI's
- * "maximum context length is N tokens" sentence. It is not listed: the
- * captured prompt is 128_009 tokens, under the largest published OpenAI
- * window (1_050_000), and `gpt-6-astra-healthcare` (no stored window)
- * answers a chat completion with 200. A prompt past every published
- * window is larger than `PROBE_BODY_BUDGET`, so `probeChecks` would drop
- * it anyway.
+ * completion no rule can read.
  *
  * Not here: providers whose captured responses no rule reads yet (the
  * fixtures show Fireworks, Together and xAI answer `limits` with a 200),
@@ -51,7 +45,6 @@ export const chatProbes: Array<ChatCompletionsProbe> = [
     // Supported values are: …" is OpenAI's own per-model list.
     mandatoryRule: 'openai',
     // `replay` is a 200 on OpenAI (fixture openai-replay-gpt-4o-mini).
-    // `window` is not listed: see the note above (#875).
     checks: ['limits', 'off'],
     tokensParam: 'max_completion_tokens',
   },
