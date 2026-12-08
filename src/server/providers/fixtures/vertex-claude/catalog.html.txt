@@ -1,0 +1,528 @@
+<article class="devsite-article">
+  
+  
+  
+  
+  
+
+  <div class="devsite-article-meta nocontent" role="navigation" data-nosnippet>
+    
+    
+    <ul class="devsite-breadcrumb-list"
+  
+    aria-label="Breadcrumb">
+  
+  <li class="devsite-breadcrumb-item
+             ">
+    
+    
+    
+      
+        
+  <a href="https://docs.cloud.google.com/"
+      
+        class="devsite-breadcrumb-link gc-analytics-event"
+      
+        data-category="Site-Wide Custom Events"
+      
+        data-label="Breadcrumbs"
+      
+        data-value="1"
+      
+        track-type="globalNav"
+      
+        track-name="breadcrumb"
+      
+        track-metadata-position="1"
+      
+        track-metadata-eventdetail="Google Cloud Documentation"
+      
+    >
+    
+          Home
+        
+  </a>
+  
+      
+    
+  </li>
+  
+  <li class="devsite-breadcrumb-item
+             ">
+    
+      
+      <div class="devsite-breadcrumb-guillemet material-icons" aria-hidden="true"></div>
+    
+    
+    
+      
+        
+  <a href="https://docs.cloud.google.com/docs"
+      
+        class="devsite-breadcrumb-link gc-analytics-event"
+      
+        data-category="Site-Wide Custom Events"
+      
+        data-label="Breadcrumbs"
+      
+        data-value="2"
+      
+        track-type="globalNav"
+      
+        track-name="breadcrumb"
+      
+        track-metadata-position="2"
+      
+        track-metadata-eventdetail="Documentation"
+      
+    >
+    
+          Documentation
+        
+  </a>
+  
+      
+    
+  </li>
+  
+  <li class="devsite-breadcrumb-item
+             ">
+    
+      
+      <div class="devsite-breadcrumb-guillemet material-icons" aria-hidden="true"></div>
+    
+    
+    
+      
+        
+  <a href="https://docs.cloud.google.com/docs/ai-ml"
+      
+        class="devsite-breadcrumb-link gc-analytics-event"
+      
+        data-category="Site-Wide Custom Events"
+      
+        data-label="Breadcrumbs"
+      
+        data-value="3"
+      
+        track-type="globalNav"
+      
+        track-name="breadcrumb"
+      
+        track-metadata-position="3"
+      
+        track-metadata-eventdetail="AI and ML"
+      
+    >
+    
+          AI and ML
+        
+  </a>
+  
+      
+    
+  </li>
+  
+  <li class="devsite-breadcrumb-item
+             ">
+    
+      
+      <div class="devsite-breadcrumb-guillemet material-icons" aria-hidden="true"></div>
+    
+    
+    
+      
+        
+  <a href="https://docs.cloud.google.com/gemini/platform"
+      
+        class="devsite-breadcrumb-link gc-analytics-event"
+      
+        data-category="Site-Wide Custom Events"
+      
+        data-label="Breadcrumbs"
+      
+        data-value="4"
+      
+        track-type="globalNav"
+      
+        track-name="breadcrumb"
+      
+        track-metadata-position="4"
+      
+        track-metadata-eventdetail="Gemini platform"
+      
+    >
+    
+          Gemini platform
+        
+  </a>
+  
+      
+    
+  </li>
+  
+  <li class="devsite-breadcrumb-item
+             ">
+    
+      
+      <div class="devsite-breadcrumb-guillemet material-icons" aria-hidden="true"></div>
+    
+    
+    
+      
+        
+  <a href="https://docs.cloud.google.com/gemini/platform/models"
+      
+        class="devsite-breadcrumb-link gc-analytics-event"
+      
+        data-category="Site-Wide Custom Events"
+      
+        data-label="Breadcrumbs"
+      
+        data-value="5"
+      
+        track-type="globalNav"
+      
+        track-name="breadcrumb"
+      
+        track-metadata-position="5"
+      
+        track-metadata-eventdetail=""
+      
+    >
+    
+          Models
+        
+  </a>
+  
+      
+    
+  </li>
+  
+</ul>
+    
+      
+    <devsite-thumb-rating position="header">
+    </devsite-thumb-rating>
+  
+    
+  </div>
+  
+    <devsite-feedback
+  position="header"
+  project-name="Gemini platform"
+  product-id="5041938"
+  bucket="Documentation"
+  context=""
+  version="t-devsite-webserver-20261201-r00-rc00.482211089748690284"
+  data-label="Send Feedback Button"
+  track-type="feedback"
+  track-name="sendFeedbackLink"
+  track-metadata-position="header"
+  class="nocontent"
+  
+  
+  
+    
+      project-icon="https://www.gstatic.com/images/branding/productlogos/gemini_2025/v1/192px.svg"
+    
+  
+  
+  
+  >
+
+  <button>
+    <span data-nosnippet>
+    
+      
+      Send feedback
+    
+    </span>
+  </button>
+</devsite-feedback>
+  
+    <h1 class="devsite-page-title" tabindex="-1">
+      Anthropic's Claude on Google Cloud models<span data-nosnippet>
+    <devsite-actions hidden><devsite-feature-tooltip
+      ack-key="AckCollectionsBookmarkTooltipDismiss"
+      analytics-category="Site-Wide Custom Events"
+      analytics-action-show="Callout Profile displayed"
+      analytics-action-close="Callout Profile dismissed"
+      analytics-label="Create Collection Callout"
+      class="devsite-page-bookmark-tooltip nocontent"
+      dismiss-button="true"
+      id="devsite-collections-dropdown"
+      
+      dismiss-button-text="Dismiss"
+
+      
+      close-button-text="Got it">
+
+    
+    
+      <devsite-bookmark></devsite-bookmark>
+    
+
+    <span slot="popout-heading" data-nosnippet>
+      
+      Stay organized with collections
+    </span>
+    <span slot="popout-contents" data-nosnippet>
+      
+      Save and categorize content based on your preferences.
+    </span>
+  </devsite-feature-tooltip>
+      <devsite-llm-tools></devsite-llm-tools></devsite-actions>
+  </span>
+  
+      
+    </h1>
+  
+
+  <devsite-toc class="devsite-nav"
+    depth="2"
+    devsite-toc-embedded
+    >
+  </devsite-toc>
+  
+    
+  <div class="devsite-article-body clearfix
+  ">
+
+  
+    
+    
+    
+    
+<aside class="note"><strong>Note:</strong><span> Anthropic models are not a Google product, and their
+availability in the Gemini platform is subject to the terms for &quot;Separate
+Offerings&quot; in the AI/ML Services section of the <a href="https://cloud.google.com/terms/service-terms">Service Specific
+Terms</a>, and separate terms found
+in the relevant model card.</span></aside>
+
+
+<p>The Anthropic Claude models on Google Cloud offer fully managed and
+serverless models as APIs. To use a Claude model on the Gemini platform, send
+a request directly to the Gemini platform API endpoint. Because the Anthropic
+Claude models use a managed API, there&#39;s no need to provision or manage
+infrastructure. To use Anthropic&#39;s Claude developer platform on
+Anthropic-managed infrastructure instead, see
+<a href="/gemini/platform/models/partner-models/claude/anthropic-managed">Use Claude models on Google Cloud (Anthropic managed)</a>.</p>
+
+<p>You can stream your Claude responses to reduce the end-user latency perception.
+A streamed response uses server-sent events (SSE) to incrementally stream the
+response.</p>
+
+<p>You pay for Claude models as you use them (pay as you go), or you pay a fixed
+fee when using <a href="/gemini/platform/models/provisioned-throughput">provisioned throughput</a>. For pay-as-you-go pricing,
+see <a href="https://cloud.google.com/model-garden/partner-models/pricing#anthropics-claude-models">Anthropic Claude models on the Google Cloud pricing page</a>.</p>
+
+<h2 id="available-claude-models" data-text="Available Claude on Google Cloud models" tabindex="-1">Available Claude on Google Cloud models</h2>
+<aside class="special"><strong>Important:</strong><span> Accessing Claude on Google Cloud models through
+the Gemini platform meets the FedRAMP High requirements, and operates within
+the Google Cloud FedRAMP High authorization boundary.</span></aside>
+<p>The following models are available from Anthropic to use in the Gemini platform. To
+access a Claude on Google Cloud model, go to its Model Garden
+model card.</p>
+
+<p>Anthropic&#39;s Claude models support Gemini platform request-response
+logging. Enable 30-day request-response logging of your prompt and completion
+activity to track any model misuse by your users. For more information, see <a href="/gemini/platform/models/capabilities/request-response-logging">Log
+requests and responses</a>.</p>
+
+<p>To log token counts, latency and errors for every Claude request without storing
+prompts or responses, see <a href="/gemini/platform/models/capabilities/inference-metadata-logging">Log inference request metadata</a>. For Claude
+field names, see <a href="/gemini/platform/models/capabilities/inference-metadata-logging#claude-models">Token counts for Claude models</a>.</p>
+
+<h3 id="verify-model-enablement" data-text="Verify model enablement status" tabindex="-1">Verify model enablement status</h3>
+
+<p>Partner model enablement is project-specific and managed through
+Google Cloud Marketplace entitlements rather than a project-wide Gemini platform API
+setting. For required roles and organization policies, see
+<a href="/gemini/platform/models/partner-models/use-partner-models#grant-permissions">Grant user access to partner models</a>.</p>
+
+<p>To verify whether a Claude model is enabled, select your project in the
+Google Cloud console and open the model card in Model Garden:</p>
+
+<ul>
+<li><p>If the model is enabled for the project, the model card displays usage
+actions such as <strong>View code</strong> or <strong>Open notebook</strong>.</p></li>
+<li><p>If the model isn&#39;t enabled for the project, the model card displays
+<strong>Enable</strong> or <strong>Request access</strong>.</p></li>
+</ul>
+
+<p>Listing enabled partner models for a project by using the Google Cloud CLI or
+the Gemini platform API isn&#39;t supported. The
+<code translate="no" dir="ltr">gcloud ai model-garden models list</code> command lists the public
+Model Garden catalog rather than filtering by
+Cloud Marketplace entitlements for your project.</p>
+
+<h2 id="claude-fable-models" data-text="Claude Fable models" tabindex="-1">Claude Fable models</h2>
+
+<div class="model-list">
+  <section>
+    <span class="model-icon google-symbols anthropic">cognition</span>
+    <span class="model-name">
+      <a href="/gemini/platform/models/partner-models/claude/fable-5-2">Anthropic's Claude Fable 5.2 on Google Cloud</a>
+    </span>
+    <span class="model-description">
+      Designed for technical and scientific work, including coding and finance.
+    </span>
+  </section>
+  <section>
+    <span class="model-icon google-symbols anthropic">cognition</span>
+    <span class="model-name"><a href="/gemini/platform/models/partner-models/claude/fable-5-1">Anthropic's Claude Fable 5.1 on Google Cloud</a></span>
+    <span class="model-description">Optimized for autonomous knowledge work and coding, handling long-running, complex, and asynchronous tasks.</span>
+  </section>
+  <section>
+    <span class="model-icon google-symbols anthropic">cognition</span>
+    <span class="model-name"><a href="/gemini/platform/models/partner-models/claude/fable-5">Anthropic's Claude Fable 5 on Google Cloud</a></span>
+    <span class="model-description">Optimized for autonomous knowledge work and coding, handling long-running, complex, and asynchronous tasks with agent harnesses.</span>
+  </section>
+</div>
+
+<h2 id="claude-opus-models" data-text="Claude Opus models" tabindex="-1">Claude Opus models</h2>
+
+<div class="model-list">
+  <section>
+    <span class="model-icon google-symbols anthropic" aria-hidden="true">arrow_selector_tool</span>
+    <span class="model-name"><a href="/gemini/platform/models/partner-models/claude/opus-5-5">Anthropic's Claude Opus 5.5 on Google Cloud</a></span>
+    <span class="model-description">Anthropic's most advanced Opus model, powering long-running agents while delivering improvements in coding and professional work.</span>
+  </section>
+  <section>
+    <span class="model-icon google-symbols anthropic" aria-hidden="true">arrow_selector_tool</span>
+    <span class="model-name"><a href="/gemini/platform/models/partner-models/claude/opus-5">Anthropic's Claude Opus 5 on Google Cloud</a></span>
+    <span class="model-description">A high-intelligence model from Anthropic, built for coding, agents, and professional work.</span>
+  </section>
+  <section>
+    <span class="model-icon google-symbols anthropic" aria-hidden="true">arrow_selector_tool</span>
+    <span class="model-name"><a href="/gemini/platform/models/partner-models/claude/opus-4-8">Anthropic's Claude Opus 4.8  on Google Cloud</a></span>
+    <span class="model-description">A high-intelligence Opus model built for coding and agents, featuring deep reasoning for enterprise workflows.</span>
+  </section>
+  <section>
+    <span class="model-icon google-symbols anthropic" aria-hidden="true">arrow_selector_tool</span>
+    <span class="model-name"><a href="/gemini/platform/models/partner-models/claude/opus-4-7">Anthropic's Claude Opus 4.7 on Google Cloud</a></span>
+    <span class="model-description">Optimized for coding, enterprise agents, UI design, and multi-day enterprise workflows.</span>
+  </section>
+  <section>
+    <span class="model-icon google-symbols anthropic" aria-hidden="true">arrow_selector_tool</span>
+    <span class="model-name"><a href="/gemini/platform/models/partner-models/claude/opus-4-6">Anthropic's Claude Opus 4.6 on Google Cloud</a></span>
+    <span class="model-description">Optimized for coding, enterprise agents, real-time operational workflows, and professional work.</span>
+  </section>
+  <section>
+    <span class="model-icon google-symbols anthropic" aria-hidden="true">arrow_selector_tool</span>
+    <span class="model-name"><a href="/gemini/platform/models/partner-models/claude/opus-4-5">Anthropic's Claude Opus 4.5 on Google Cloud</a></span>
+    <span class="model-description">Optimized for coding, agents, computer use, and sprawling enterprise workflows.</span>
+  </section>
+</div>
+
+<h2 id="claude-sonnet-models" data-text="Claude Sonnet models" tabindex="-1">Claude Sonnet models</h2>
+
+<div class="model-list">
+  <section>
+    <span class="model-icon google-symbols anthropic" aria-hidden="true">graph_5</span>
+    <span class="model-name"><a href="/gemini/platform/models/partner-models/claude/sonnet-5-5">Anthropic's Claude Sonnet 5.5 on Google Cloud</a></span>
+    <span class="model-description">Built for coding, agents, and professional work at scale.</span>
+  </section>
+  <section>
+    <span class="model-icon google-symbols anthropic" aria-hidden="true">graph_5</span>
+    <span class="model-name"><a href="/gemini/platform/models/partner-models/claude/sonnet-5">Anthropic's Claude Sonnet 5 on Google Cloud</a></span>
+    <span class="model-description">Built for coding, agents, and professional work at scale.</span>
+  </section>
+  <section>
+    <span class="model-icon google-symbols anthropic" aria-hidden="true">graph_5</span>
+    <span class="model-name"><a href="/gemini/platform/models/partner-models/claude/sonnet-4-6">Anthropic's Claude Sonnet 4.6 on Google Cloud</a></span>
+    <span class="model-description">Delivers frontier intelligence at scale—built for coding, agents, cybersecurity, and enterprise workflows.</span>
+  </section>
+  <section>
+    <span class="model-icon google-symbols anthropic" aria-hidden="true">graph_5</span>
+    <span class="model-name"><a href="/gemini/platform/models/partner-models/claude/sonnet-4-5">Anthropic's Claude Sonnet 4.5 on Google Cloud</a></span>
+    <span class="model-description">Built for powering real-world agents with strong capabilities across coding, computer use, and office files.</span>
+  </section>
+</div>
+
+<h2 id="claude-haiku-models" data-text="Claude Haiku models" tabindex="-1">Claude Haiku models</h2>
+
+<div class="model-list">
+  <section>
+    <span class="model-icon google-symbols anthropic" aria-hidden="true">raven</span>
+    <span class="model-name"><a href="/gemini/platform/models/partner-models/claude/haiku-5-5">Anthropic's Claude Haiku 5.5 on Google Cloud</a></span>
+    <span class="model-description">High-performance, cost-effective model built for coding, sub-agents, and latency-sensitive experiences at scale.</span>
+  </section>
+  <section>
+    <span class="model-icon google-symbols anthropic" aria-hidden="true">raven</span>
+    <span class="model-name"><a href="/gemini/platform/models/partner-models/claude/haiku-4-5">Anthropic's Claude Haiku 4.5 on Google Cloud</a></span>
+    <span class="model-description">High-performance model with the speed and cost efficiency to power free products and latency-sensitive experiences at scale.</span>
+  </section>
+</div>
+
+<h2 id="claude-on-cloud" data-text="Claude models on Google Cloud (Anthropic managed)" tabindex="-1">Claude models on Google Cloud (Anthropic managed)</h2>
+
+<p><strong>Claude models on Google Cloud (Anthropic managed)</strong> is a service that lets you use Anthropic&#39;s Claude
+developer platform in Google Cloud. Use it to access Anthropic&#39;s latest
+features—including new models and research previews—the same day that they&#39;re
+released by Anthropic.</p>
+
+<p>For more information, see <a href="/gemini/platform/models/partner-models/claude/anthropic-managed">Use Claude models on Google Cloud (Anthropic managed)</a>.</p>
+
+
+  
+  
+
+  
+    <div data-nosnippet>
+      <devsite-hats-survey class="nocontent"
+        hats-id="Nd7nTix2o0eU5NUYprb0ThtUc5jf"
+        listnr-id="83405"></devsite-hats-survey>
+    </div>
+  
+
+  
+</div>
+
+  
+    
+    
+      
+    <devsite-thumb-rating position="footer">
+    </devsite-thumb-rating>
+  
+       
+         <devsite-feedback
+  position="footer"
+  project-name="Gemini platform"
+  product-id="5041938"
+  bucket="Documentation"
+  context=""
+  version="t-devsite-webserver-20261201-r00-rc00.482211089748690284"
+  data-label="Send Feedback Button"
+  track-type="feedback"
+  track-name="sendFeedbackLink"
+  track-metadata-position="footer"
+  class="nocontent"
+  
+  
+  
+    
+      project-icon="https://www.gstatic.com/images/branding/productlogos/gemini_2025/v1/192px.svg"
+    
+  
+  
+  
+  >
+
+  <button>
+    <span data-nosnippet>
+    
+      
+      Send feedback
+    
+    </span>
+  </button>
+</devsite-feedback>
+       
+    
+    
+  
+
+  <div class="devsite-floating-action-buttons"></div></article>
