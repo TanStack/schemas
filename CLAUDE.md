@@ -349,7 +349,11 @@ ones).
   reasoning control). The same `off` refusal states `reasoning.efforts`
   (#850): the level list as given, filled on an `effort` row with no
   list (`factSources.efforts`), and planned for such a row unless it
-  states `mandatory: false` (it would take `none`, a billed 2xx). No rule writes `contextWindow` yet. No probe
+  states `mandatory: false` (it would take `none`, a billed 2xx). `window`
+  (#875) reads OpenAI's "maximum context length is N tokens" 400. It is
+  not listed: that prompt is under the largest published window, a row
+  with no stored window answered 200, and a prompt past every published
+  window exceeds `PROBE_BODY_BUDGET`. No probe
   data is kept as source (#748): an OpenCode Go Gemini row binds
   `models/<id>:generateContent` because the live Go models list states
   `api.generate-content` for that id (`openCodeRouteSpec` drops a

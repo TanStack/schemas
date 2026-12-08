@@ -363,6 +363,24 @@ describe('planProbes', () => {
     ])
   })
 
+  it('plans window only for a row with no context window (#875)', () => {
+    const windowProbe: Array<ChatCompletionsProbe> = [
+      { ...probes[0]!, checks: ['window'] },
+    ]
+    const { planned } = planProbes(
+      [
+        { ...row('a', 'empty'), contextWindow: null },
+        { ...row('a', 'known'), contextWindow: 8192 },
+      ],
+      [],
+      windowProbe,
+      T0,
+    )
+    expect(planned.map((p) => [p.rawId, p.check])).toEqual([
+      ['empty', 'window'],
+    ])
+  })
+
   const decided = (
     providerId: string,
     rawId: string,
@@ -488,5 +506,54 @@ describe('reasoning efforts from the off check (#850)', () => {
       efforts: { derivation: 'probe-verified', sourceUrl: groqProbe.url },
     })
     expect(mine(sent)).toHaveLength(3)
+  })
+})
+
+describe('context window from the window check (#875)', () => {
+  it('serves contextWindow as probe-verified after two agreeing runs', async () => {
+    const rawId = 'lab/no-window'
+    const listed: Array<ModelInfo> = [
+      { rawId, activity: 'chat', maxOutput: 1024 },
+    ]
+    const message =
+      "This model's maximum context length is 8192 tokens. However, your messages resulted in 9000 tokens."
+    const send = (now: number) =>
+      runProbes({
+        db: getDb(env),
+        secrets: { GROQ_API_KEY: KEY },
+        now: () => now,
+        fetch: async () =>
+          Response.json({ error: { message } }, { status: 400 }),
+        probes: [{ ...groqProbe, checks: ['window'] }],
+      })
+    const stored = async () => {
+      const [row] = await getDb(env)
+        .select({
+          contextWindow: models.contextWindow,
+          sources: models.factSources,
+        })
+        .from(models)
+        .where(and(eq(models.providerId, 'groq'), eq(models.rawId, rawId)))
+      return row!
+    }
+    const t = T0 + 500 * DAY
+    await poll(t, listed)
+    await send(t)
+    expect(
+      (await loadServedProbeFacts(getDb(env), 'groq')).some(
+        (fact) => fact.model === rawId,
+      ),
+    ).toBe(false)
+
+    await send(t + PROBE_RUN_GAP_SECONDS)
+    await poll(t + PROBE_RUN_GAP_SECONDS + 10, listed)
+    const filled = await stored()
+    expect(filled.contextWindow).toBe(8192)
+    expect(filled.sources).toMatchObject({
+      contextWindow: {
+        derivation: 'probe-verified',
+        sourceUrl: groqProbe.url,
+      },
+    })
   })
 })

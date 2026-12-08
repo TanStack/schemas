@@ -244,6 +244,8 @@ interface ProbeRow {
   capabilities: unknown
   schemaEndpointId: string | null
   maxOutput: number | null
+  /** Null when the row stores no context window. Omitted in unit plans. */
+  contextWindow?: number | null
   reasoning: unknown
   requestMap: unknown
 }
@@ -255,6 +257,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 /** True when the stored row has nothing for the fact a check can state. */
 function factIsEmpty(row: ProbeRow, fact: ProbedFact): boolean {
   if (fact === 'maxOutput') return row.maxOutput === null
+  if (fact === 'contextWindow') return row.contextWindow === null
   if (fact === 'replayReasoningContent') {
     return (
       !isRecord(row.requestMap) || row.requestMap.replayReasoningContent == null
@@ -267,17 +270,15 @@ function factIsEmpty(row: ProbeRow, fact: ProbedFact): boolean {
       row.reasoning.mandatory === null
     )
   }
-  if (fact === 'reasoning.efforts') {
-    // Not a row that states it takes an off value: `none` would be
-    // accepted there, a billed 2xx that lists nothing.
-    return (
-      isRecord(row.reasoning) &&
-      row.reasoning.mode === 'effort' &&
-      row.reasoning.mandatory !== false &&
-      !(Array.isArray(row.reasoning.efforts) && row.reasoning.efforts.length)
-    )
-  }
-  return false
+  // `reasoning.efforts` is the fact left. Not a row that states it takes
+  // an off value: `none` would be accepted there, a billed 2xx that lists
+  // nothing.
+  return (
+    isRecord(row.reasoning) &&
+    row.reasoning.mode === 'effort' &&
+    row.reasoning.mandatory !== false &&
+    !(Array.isArray(row.reasoning.efforts) && row.reasoning.efforts.length)
+  )
 }
 
 export type ProbeReason = 'new' | 'confirm' | 'reverify' | 'retry'
@@ -495,6 +496,7 @@ export async function runProbes(deps: ProbeDeps): Promise<ProbeRunOutcome> {
         capabilities: models.capabilities,
         schemaEndpointId: models.schemaEndpointId,
         maxOutput: models.maxOutput,
+        contextWindow: models.contextWindow,
         reasoning: models.reasoning,
         requestMap: models.requestMap,
       })

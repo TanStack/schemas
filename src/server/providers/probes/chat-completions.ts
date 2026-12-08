@@ -50,13 +50,29 @@ export interface ChatCompletionsProbe {
 }
 
 export type MandatoryRule = 'groq' | 'openai'
-export type ProbeCheck = 'limits' | 'replay' | 'off'
+export type ProbeCheck = 'limits' | 'replay' | 'off' | 'window'
+
+/**
+ * Serialized probe body, in bytes. `window` is an over-long prompt: the
+ * cron does not send it when the body is larger than this (#875). One
+ * megabyte is enough for the captured OpenAI wording and far under what
+ * four requests (`PROBE_PROVIDER_BUDGET`) would add to an invocation.
+ */
+export const PROBE_BODY_BUDGET = 1024 * 1024
 
 /** The checks one provider's run sends per model. `off` needs the opt-in. */
 export function probeChecks(probe: ChatCompletionsProbe): Array<ProbeCheck> {
-  return probe.checks.filter(
-    (check) => check !== 'off' || probe.mandatoryRule !== undefined,
-  )
+  return probe.checks.filter((check) => {
+    if (check === 'off' && probe.mandatoryRule === undefined) return false
+    // An over-long prompt past the body budget is not a request we send.
+    if (
+      check === 'window' &&
+      !withinProbeBodyBudget(probeBodyBytes(check, 'm', probe.tokensParam))
+    ) {
+      return false
+    }
+    return true
+  })
 }
 
 /**
@@ -67,10 +83,39 @@ export const CHECK_FACTS: Record<ProbeCheck, Array<ProbedFact>> = {
   limits: ['maxOutput'],
   replay: ['replayReasoningContent'],
   off: ['reasoning.mandatory', 'reasoning.efforts'],
+  window: ['contextWindow'],
 }
 
 /** Far over any model's output cap, so a provider that checks it says so. */
 const OVERSIZED_MAX_TOKENS = 10_000_000
+
+/**
+ * `hello` repeated. 768_006 characters is 128_001 of those words, which
+ * OpenAI counted as 128_009 tokens on `gpt-4o-mini` and refused with the
+ * context-length sentence (fixture `openai-window-gpt-4o-mini`, 2026-12-09).
+ * Built once: the cron only sends `window` when a provider lists it.
+ */
+const WINDOW_PROMPT_CHARS = 768_006
+let windowPromptCache: string | undefined
+
+function windowPrompt(): string {
+  windowPromptCache ??= 'hello '.repeat(WINDOW_PROMPT_CHARS / 6)
+  return windowPromptCache
+}
+
+/** True when a serialized probe body may be sent. */
+export function withinProbeBodyBudget(bytes: number): boolean {
+  return bytes <= PROBE_BODY_BUDGET
+}
+
+/** Serialized body size. `probeChecks` drops `window` past `PROBE_BODY_BUDGET`. */
+export function probeBodyBytes(
+  check: ProbeCheck,
+  model: string,
+  tokensParam: 'max_tokens' | 'max_completion_tokens' = 'max_tokens',
+): number {
+  return JSON.stringify(probeBody(check, model, tokensParam)).length
+}
 
 /**
  * Every body streams and the prober cancels a 2xx unread. Cancelling does
@@ -90,6 +135,14 @@ export function probeBody(
       stream: true,
       messages: hi,
       [tokensParam]: OVERSIZED_MAX_TOKENS,
+    }
+  }
+  if (check === 'window') {
+    return {
+      model,
+      stream: true,
+      [tokensParam]: 1,
+      messages: [{ role: 'user', content: windowPrompt() }],
     }
   }
   if (check === 'replay') {
@@ -213,8 +266,8 @@ function refusedOffLevels(
  * Reads one probe response. Pure: the only inputs are the check, the
  * status, the raw body and the provider's `mandatoryRule`. Each rule
  * matches a wording seen in a live response
- * (`fixtures/probe-responses.json`). No rule writes `contextWindow` yet:
- * no live response has stated one.
+ * (`fixtures/probe-responses.json`). `window` reads OpenAI's context-length
+ * sentence only (#875).
  */
 export function classifyProbeResponse(
   check: ProbeCheck,
@@ -229,6 +282,23 @@ export function classifyProbeResponse(
   if (reason) return { undecided: reason }
   const message = errorMessage(body)
   if (!message) return { undecided: `${status} with no error message` }
+
+  if (check === 'window') {
+    // OpenAI: "This model's maximum context length is 128000 tokens.
+    // However, your messages resulted in 128009 tokens."
+    const openai = /This model's maximum context length is (\d+) tokens\./.exec(
+      message,
+    )
+    if (openai?.[1]) {
+      return {
+        facts: [{ fact: 'contextWindow', value: Number(openai[1]) }],
+        message,
+      }
+    }
+    return {
+      undecided: `${status} names no context window a rule reads: ${message}`,
+    }
+  }
 
   if (check === 'limits') {
     // OpenAI: "This model supports at most 16384 completion tokens".
