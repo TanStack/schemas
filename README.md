@@ -17,8 +17,8 @@ Surfaces:
   changes feed (see `GET /v1` or [openapi.json](./openapi.json))
 - **Agent guide** at `/llms.txt`, **agent skill** at `/skill`, **docs** at `/docs`
 - **MCP server** at `/mcp` (streamable HTTP; tools: `list_models`,
-  `get_model`, `get_schema`, `validate_payload`, `estimate_cost`,
-  `recent_changes`)
+  `get_provider_credentials`, `get_model`, `get_schema`, `validate_payload`,
+  `estimate_cost`, `recent_changes`)
 - **Agent auth** — agent-auth protocol discovery at
   `/.well-known/agent-configuration`, plus an API-key fallback
   (`POST /v1/agents/register-key`)
@@ -27,6 +27,18 @@ Surfaces:
 - **Build-time pulls** — `@modelschemas/vite` (packages/vite) +
   `@modelschemas/codegen` (packages/codegen): commit selected schemas and
   generated TypeScript into your repo, fetched at dev time only
+
+## Provider API keys
+
+`GET /v1/providers/{provider}/credentials` records how an agent obtains
+that provider's API key: an ordered list of methods (`api`, then `cli`,
+then `oauth`, then `browser`), the gates each method states, the env var,
+and a short runbook. A known provider with no file returns
+`{ provider, recorded: false }`. modelschemas never mints, proxies, or
+stores the key. A gate, a CAPTCHA, or any step the provider reserves for
+a person is handed back to that person. Nothing in a record describes a
+way around it. A method verified more than 90 days ago stays served;
+`GET /v1/status` counts those on `staleCredentials`.
 
 ## Build-time schema pulls (vite plugin + CLI)
 

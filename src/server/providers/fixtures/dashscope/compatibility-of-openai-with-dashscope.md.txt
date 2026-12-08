@@ -1,82 +1,85 @@
 # OpenAI compatible - Chat
 
-> The Qwen models on Model Studio support OpenAI compatible interfaces. You can migrate your existing OpenAI code to Model Studio by changing only the API key, base URL, and model name.
-
 <meta property="og:title" content="OpenAI compatible - Chat" />
 
-## Compatibility information <span id="h2-compatibil-01" /> <span id="section-compatibil-01" />
+Qwen models on Alibaba Cloud Model Studio support OpenAI-compatible interfaces. You only need to adjust the API Key, BASE\_URL, and model name to migrate your existing OpenAI code to the Alibaba Cloud Model Studio service.
 
-### BASE\_URL <span id="h3-base-url-01" /> <span id="section-base-url-01" />
+## Information required for OpenAI compatibility <span id="54e1cc7a9bq65" /> <span id="56e9761e923mg" />
 
-The BASE\_URL is the network endpoint for accessing the model service. When you use the OpenAI compatible interface with Model Studio, configure the BASE\_URL as follows.
+### BASE\_URL <span id="21d628d5f82z7" /> <span id="ed282cb8338lp" />
 
-When you call via the OpenAI SDK or other OpenAI compatible SDKs, use the following BASE\_URL:
+BASE\_URL represents the network access point or address of the model service. Through this address, you can access the functions or data provided by the service. When using a web service or API, BASE\_URL usually corresponds to the URL of a specific operation or resource of the service. When you use the OpenAI-compatible interface to access Alibaba Cloud Model Studio model services, you need to configure BASE\_URL.
 
-```plaintext
-Singapore: https://{WorkspaceId}.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1
-Virginia: https://{WorkspaceId}.us-east-1.maas.aliyuncs.com/compatible-mode/v1
-Beijing: https://{WorkspaceId}.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1
-Hong Kong (China): https://{WorkspaceId}.cn-hongkong.maas.aliyuncs.com/compatible-mode/v1
-Japan (Tokyo): https://{WorkspaceId}.ap-northeast-1.maas.aliyuncs.com/compatible-mode/v1
+- When you call through the OpenAI SDK or other OpenAI-compatible SDKs, configure BASE\_URL as follows:
+
+```http
+新加坡：https://{WorkspaceId}.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1
+弗吉尼亚：https://{WorkspaceId}.us-east-1.maas.aliyuncs.com/compatible-mode/v1
+北京：https://{WorkspaceId}.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1
+中国香港：https://{WorkspaceId}.cn-hongkong.maas.aliyuncs.com/compatible-mode/v1
+日本（东京）：https://{WorkspaceId}.ap-northeast-1.maas.aliyuncs.com/compatible-mode/v1
 ```
 
-When you call via HTTP, use the following full endpoint:
+- When you call through HTTP requests, the complete access endpoint to configure is as follows:
 
-```plaintext
-Singapore: POST https://{WorkspaceId}.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1/chat/completions
-Virginia: POST https://{WorkspaceId}.us-east-1.maas.aliyuncs.com/compatible-mode/v1/chat/completions
-Beijing: POST https://{WorkspaceId}.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1/chat/completions
-Hong Kong (China): POST https://{WorkspaceId}.cn-hongkong.maas.aliyuncs.com/compatible-mode/v1/chat/completions
-Japan (Tokyo): POST https://{WorkspaceId}.ap-northeast-1.maas.aliyuncs.com/compatible-mode/v1/chat/completions
+```http
+新加坡：POST https://{WorkspaceId}.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1/chat/completions
+弗吉尼亚：POST https://{WorkspaceId}.us-east-1.maas.aliyuncs.com/compatible-mode/v1/chat/completions
+北京：POST https://{WorkspaceId}.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1/chat/completions
+中国香港：POST https://{WorkspaceId}.cn-hongkong.maas.aliyuncs.com/compatible-mode/v1/chat/completions
+日本（东京）：POST https://{WorkspaceId}.ap-northeast-1.maas.aliyuncs.com/compatible-mode/v1/chat/completions
 ```
 
 <Tip>
-  Model Studio has introduced workspace-specific domain names for the Beijing, Singapore, and Hong Kong (China) regions that provide better performance and higher stability. Migrate to the new domain names:
+  Alibaba Cloud Model Studio has launched workspace-specific domains for the China (Beijing), Singapore, and Hong Kong (China) regions, which <strong>deliver superior performance and higher stability for inference requests</strong>. We recommend migrating to the new domains:
 
-  - <strong>Beijing region:</strong> Migrate from `https://dashscope.aliyuncs.com` to `https://{WorkspaceId}.cn-beijing.maas.aliyuncs.com`
-  - <strong>Singapore region:</strong> Migrate from `https://dashscope-intl.aliyuncs.com` to `https://{WorkspaceId}.ap-southeast-1.maas.aliyuncs.com`
-  - <strong>Hong Kong (China) region:</strong> Migrate from `https://cn-hongkong.dashscope.aliyuncs.com` to `https://{WorkspaceId}.cn-hongkong.maas.aliyuncs.com`
+  - China (Beijing) region: migrate from `https://dashscope.aliyuncs.com` to `https://{WorkspaceId}.cn-beijing.maas.aliyuncs.com`
+  - Singapore region: migrate from `https://dashscope-intl.aliyuncs.com` to `https://{WorkspaceId}.ap-southeast-1.maas.aliyuncs.com`
+  - Hong Kong (China) region: migrate from `https://cn-hongkong.dashscope.aliyuncs.com` to `https://{WorkspaceId}.cn-hongkong.maas.aliyuncs.com`
 
-  Replace `{WorkspaceId}` with your actual [workspace ID](/help/en/model-studio/obtain-the-app-id-and-workspace-id#d3eb3cd37b7fu).
+  In the preceding URLs, `{WorkspaceId}` is your workspace ID, which you can view on the <strong>Workspace Details</strong> page in the Alibaba Cloud Model Studio console. The existing domains remain available.
 </Tip>
 
-> <strong>Troubleshoot failed calls</strong>: If a call through the OpenAI compatible interface fails with a 404, 401, 403, or connection error, check the following configurations:
+> <strong>Call failure troubleshooting</strong>: When calling through the OpenAI-compatible interface, if you encounter errors such as 404, 401, 403, or connection failures, check the following configurations in order:
 
-#### Cross-region calls <span id="h4-cross-region-01" /> <span id="section-cross-region-01" />
+#### Cross-region calls <span id="h4-cross-region-calling" /> <span id="cross-region-calling" />
 
-A Model Studio API key is bound to the region in which it was created. When you call the base URL of a region, you must use an API key that was created in that same region. An API key from another region is rejected with an authentication error.
+Model Studio API Keys are bound to regions. When calling the `base_url` of a region, you must use an API Key created in the same region; calling the endpoint of that region with an API Key from another region will be rejected during authentication.
 
-This rule applies to every region that provides an endpoint, including China (Beijing), US (Virginia), Singapore, and Japan (Tokyo), as well as China (Hong Kong). Create the API key in the console of the region whose endpoint you call.
+This rule applies to all regions that provide endpoints, including China (Beijing), United States (Virginia), Singapore, Japan (Tokyo), and Hong Kong (China). Create your API Key in the console of the region that corresponds to the endpoint you call.
 
-For example, if you use an API key created in the China (Beijing) region to call the US (Virginia) endpoint, the request returns HTTP 401 with the error message `Incorrect API key provided` and the error code `invalid_api_key`. This error indicates that the API key and the endpoint belong to different regions, not that the API key is invalid or lacks permissions.
+If you use a Beijing-region API Key to call the Virginia-region endpoint, the system returns HTTP 401 with the error message `Incorrect API key provided` and the error code `invalid_api_key`. This error indicates that the API Key and the endpoint belong to mismatched regions, not that the API Key is invalid or lacks permissions.
 
-### Supported models <span id="h3-supported-01" /> <span id="section-supported-01" />
+### Supported models <span id="eadfc13038jd5" /> <span id="7f9c78ae99pwz" />
 
-Supported models: Qwen large language models (commercial and open-source editions), Qwen-VL, Qwen-Coder, Qwen-Omni, Qwen-Math, DeepSeek, Kimi, GLM, MiniMax.
+Supported models: Qwen large language models (commercial and open-source versions), Qwen-VL, Qwen-Coder, Qwen-Omni, DeepSeek, Kimi, GLM, MiniMax.
 
-> Qwen-Audio does not support the OpenAI compatible protocol. Use the DashScope protocol instead.
+> Third-party direct-supply models are available only in the China (Beijing) region of the China site. Before calling them, you must activate the corresponding service in the Model Studio console (taking SiliconFlow DeepSeek as an example: search for deepseek → find the SiliconFlow DeepSeek model card → click Activate Now → Confirm Authorization).
 
-## Call via OpenAI SDK <span id="h2-call-via-o-01" /> <span id="section-call-via-o-01" />
+## Calling through the OpenAI SDK <span id="aad9ffd00arml" /> <span id="43f870c0cfvsy" />
 
-### Prerequisites <span id="h3-prerequisi-01" /> <span id="section-prerequisi-01" />
+### Prerequisites <span id="o6ecl" />
 
-- Python is installed on your machine.
-- The latest version of the OpenAI SDK is installed.
+- Make sure a Python environment is installed on your computer.
+
+- Install the latest version of the OpenAI SDK.
 
 ```bash
 # If the following command fails, replace pip with pip3
 pip install -U openai
 ```
 
-- You have activated Model Studio and obtained an API key. For instructions, see Get API key.
-- (Recommended) Configure the API key as an environment variable to reduce the risk of key exposure. You can also configure it directly in code, <strong>but this increases the risk of exposure</strong>.
-- Select the model you want to use from the supported models list.
+- You must activate Alibaba Cloud Model Studio model services and obtain an API-KEY. For details, see [Obtain and configure an API Key](/help/en/model-studio/get-api-key).
 
-### Usage <span id="h3-usage-01" /> <span id="section-usage-01" />
+- We recommend that you configure the API-KEY in environment variables to reduce the risk of API-KEY leakage. For the configuration method, see [Configure an API Key in environment variables](/help/en/model-studio/get-api-key). You can also configure the API-KEY in your code, <strong>but the leakage risk increases</strong>.
 
-The following examples show how to use the OpenAI SDK to access Qwen models on Model Studio.
+- Select the model you want to use: [Supported models](/help/en/model-studio/compatibility-of-openai-with-dashscope#eadfc13038jd5).
 
-#### Non-streaming example <span id="h4-non-stream-01" /> <span id="section-non-stream-01" />
+### Usage <span id="t4GMg" />
+
+You can refer to the following examples to use the OpenAI SDK to access Qwen models on Model Studio.
+
+#### Non-streaming call example <span id="d80da2d585741" />
 
 ```python
 from openai import OpenAI
@@ -84,13 +87,13 @@ import os
 
 def get_response():
     client = OpenAI(
-        # 各地域的API Key不同。获取API Key：https://www.alibabacloud.com/help/model-studio/get-api-key
+# API Keys vary by region. Obtain an API Key: https://www.alibabacloud.com/help/model-studio/get-api-key
         api_key=os.getenv("DASHSCOPE_API_KEY"),  # 如果您没有配置环境变量，请用阿里云百炼API Key将本行替换为：api_key="sk-xxx"
-        # 以下为新加坡地域base_url，调用时请将{WorkspaceId}替换为真实的业务空间ID，各地域URL不同。
+# The following is the base_url for the Singapore region. When calling, replace {WorkspaceId} with your actual workspace ID. URLs vary by region.
         base_url="https://{WorkspaceId}.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1",
     )
     completion = client.chat.completions.create(
-        model="qwen3.8-max",  # 此处以qwen-plus为例，可按需更换模型名称。模型列表：https://www.alibabacloud.com/help/model-studio/getting-started/models
+        model="qwen4-max",  # 此处以qwen4-max为例，可按需更换模型名称。模型列表：https://www.alibabacloud.com/help/model-studio/getting-started/models
         messages=[{'role': 'system', 'content': 'You are a helpful assistant.'},
                   {'role': 'user', 'content': '你是谁？'}]
         )
@@ -100,7 +103,9 @@ if __name__ == '__main__':
     get_response()
 ```
 
-The following output is returned:
+Running the code produces the following results:
+
+The following historical `qwen3.8-max` response illustrates the response fields.
 
 ```json
 {
@@ -130,7 +135,7 @@ The following output is returned:
 }
 ```
 
-#### Streaming example <span id="h4-streaming-01" /> <span id="section-streaming-01" />
+#### Streaming call example <span id="fece922d5boc1" />
 
 ```python expandable
 from openai import OpenAI
@@ -138,19 +143,19 @@ import os
 
 def get_response():
     client = OpenAI(
-        # 各地域的API Key不同。获取API Key：https://www.alibabacloud.com/help/model-studio/get-api-key
-        # 如果您没有配置环境变量，请用阿里云百炼API Key将下行替换为：api_key="sk-xxx"
+# API Keys vary by region. Obtain an API Key: https://www.alibabacloud.com/help/model-studio/get-api-key
+# If you have not configured environment variables, replace the following line with your Alibaba Cloud Model Studio API Key: api_key="sk-xxx"
         api_key=os.getenv("DASHSCOPE_API_KEY"),
-        # 以下为新加坡地域base_url，调用时请将{WorkspaceId}替换为真实的业务空间ID，各地域URL不同。
+# The following is the base_url for the Singapore region. When calling, replace {WorkspaceId} with your actual workspace ID. URLs vary by region.
         base_url="https://{WorkspaceId}.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1",
 
     )
     completion = client.chat.completions.create(
-        model="qwen3.8-max",  # 此处以qwen-plus为例，可按需更换模型名称。模型列表：https://www.alibabacloud.com/help/model-studio/getting-started/models
+        model="qwen4-max",  # 此处以qwen4-max为例，可按需更换模型名称。模型列表：https://www.alibabacloud.com/help/model-studio/getting-started/models
         messages=[{'role': 'system', 'content': 'You are a helpful assistant.'},
                   {'role': 'user', 'content': '你是谁？'}],
         stream=True,
-        # 通过以下设置，在流式输出的最后一行展示token使用信息
+# With the following settings, token usage information is displayed in the last line of streaming output
         stream_options={"include_usage": True}
         )
     for chunk in completion:
@@ -160,7 +165,9 @@ if __name__ == '__main__':
     get_response()
 ```
 
-The following output is returned:
+Running the code produces the following results:
+
+The following historical `qwen3.8-max` response illustrates the response fields.
 
 ```json
 {"id":"chatcmpl-xxx","choices":[{"delta":{"content":"","function_call":null,"role":"assistant","tool_calls":null},"finish_reason":null,"index":0,"logprobs":null}],"created":1719286190,"model":"qwen3.8-max","object":"chat.completion.chunk","system_fingerprint":null,"usage":null}
@@ -173,9 +180,9 @@ The following output is returned:
 {"id":"chatcmpl-xxx","choices":[],"created":1719286190,"model":"qwen3.8-max","object":"chat.completion.chunk","system_fingerprint":null,"usage":{"completion_tokens":16,"prompt_tokens":22,"total_tokens":38}}
 ```
 
-#### Tool calling example <span id="h4-tool-calli-01" /> <span id="section-tool-calli-01" />
+#### function call example <span id="97e2b45391x08" />
 
-The following example demonstrates tool calling (function call) through the OpenAI compatible interface, using a weather query tool and a time query tool. The example code supports multi-turn tool calling.
+This section uses a weather query tool and a time query tool as examples to show you how to implement the function call feature through the OpenAI-compatible interface. The sample code supports multi-turn tool calls.
 
 ```python expandable
 from openai import OpenAI
@@ -184,26 +191,26 @@ import json
 import os
 
 client = OpenAI(
-    # 各地域的API Key不同。获取API Key：https://www.alibabacloud.com/help/model-studio/get-api-key
-    # 若没有配置环境变量，请用阿里云百炼API Key将下行替换为：api_key="sk-xxx",
+# API Keys vary by region. Obtain an API Key: https://www.alibabacloud.com/help/model-studio/get-api-key
+# If you have not configured environment variables, replace the following line with your Alibaba Cloud Model Studio API Key: api_key="sk-xxx",
     api_key=os.getenv("DASHSCOPE_API_KEY"),
-    # 以下为新加坡地域base_url，调用时请将{WorkspaceId}替换为真实的业务空间ID，各地域URL不同。
+# The following is the base_url for the Singapore region. When calling, replace {WorkspaceId} with your actual workspace ID. URLs vary by region.
     base_url="https://{WorkspaceId}.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1",
 )
 
-# 定义工具列表，模型在选择使用哪个工具时会参考工具的name和description
+# Define the tool list. The model refers to the name and description of each tool when deciding which tool to use
 tools = [
-    # 工具1 获取当前时刻的时间
+# Tool 1: Get the current time
     {
         "type": "function",
         "function": {
             "name": "get_current_time",
             "description": "当你想知道现在的时间时非常有用。",
-            # 因为获取当前时间无需输入参数，因此parameters为空字典
+# Getting the current time requires no input parameters, so parameters is an empty dictionary
             "parameters": {}
         }
     },
-    # 工具2 获取指定城市的天气
+# Tool 2: Get the weather of a specified city
     {
         "type": "function",
         "function": {
@@ -212,7 +219,7 @@ tools = [
             "parameters": {
                 "type": "object",
                 "properties": {
-                    # 查询天气时需要提供位置，因此参数设置为location
+# A location must be provided to query the weather, so the parameter is set to location
                     "location": {
                         "type": "string",
                         "description": "城市或县区，比如北京市、杭州市、余杭区等。"
@@ -226,23 +233,23 @@ tools = [
     }
 ]
 
-# 模拟天气查询工具。返回结果示例："北京今天是雨天。"
+# Simulated weather query tool. Example response: It is rainy in Beijing today.
 def get_current_weather(location):
     return f"{location}今天是雨天。 "
 
-# 查询当前时间的工具。返回结果示例："当前时间：2024-04-15 17:15:18。"
+# Tool for querying the current time. Example response: Current time: 2024-04-15 17:15:18.
 def get_current_time():
-    # 获取当前日期和时间
+# Get the current date and time
     current_datetime = datetime.now()
-    # 格式化当前日期和时间
+# Format the current date and time
     formatted_time = current_datetime.strftime('%Y-%m-%d %H:%M:%S')
-    # 返回格式化后的当前时间
+# Return the formatted current time
     return f"当前时间：{formatted_time}。"
 
-# 封装模型响应函数
+# Encapsulate the model response function
 def get_response(messages):
     completion = client.chat.completions.create(
-        model="qwen3.8-max",  # 此处以qwen-plus为例，可按需更换模型名称。模型列表：https://www.alibabacloud.com/help/model-studio/getting-started/models
+        model="qwen4-max",  # 此处以qwen4-max为例，可按需更换模型名称。模型列表：https://www.alibabacloud.com/help/model-studio/getting-started/models
         messages=messages,
         tools=tools
         )
@@ -257,7 +264,7 @@ def call_with_messages():
             }
     ]
     print("-"*60)
-    # 模型的第一轮调用
+# The first round of model calls
     i = 1
     first_response = get_response(messages)
     assistant_output = first_response['choices'][0]['message']
@@ -265,19 +272,19 @@ def call_with_messages():
     if  assistant_output['content'] is None:
         assistant_output['content'] = ""
     messages.append(assistant_output)
-    # 如果不需要调用工具，则直接返回最终答案
+# If no tool call is needed, return the final answer directly
     if assistant_output['tool_calls'] == None:  # 如果模型判断无需调用工具，则将assistant的回复直接打印出来，无需进行模型的第二轮调用
         print(f"无需调用工具，我可以直接回复：{assistant_output['content']}")
         return
-    # 如果需要调用工具，则进行模型的多轮调用，直到模型判断无需调用工具
+# If a tool call is needed, perform multiple rounds of model calls until the model determines that no tool call is needed
     while assistant_output['tool_calls'] != None:
-        # 如果判断需要调用查询天气工具，则运行查询天气工具
+# If the weather query tool needs to be called, run the weather query tool
         if assistant_output['tool_calls'][0]['function']['name'] == 'get_current_weather':
             tool_info = {"name": "get_current_weather", "role":"tool"}
-            # 提取位置参数信息
+# Extract the location parameter information
             location = json.loads(assistant_output['tool_calls'][0]['function']['arguments'])['location']
             tool_info['content'] = get_current_weather(location)
-        # 如果判断需要调用查询时间工具，则运行查询时间工具
+# If the time query tool needs to be called, run the time query tool
         elif assistant_output['tool_calls'][0]['function']['name'] == 'get_current_time':
             tool_info = {"name": "get_current_time", "role":"tool"}
             tool_info['content'] = get_current_time()
@@ -296,39 +303,356 @@ if __name__ == '__main__':
     call_with_messages()
 ```
 
-### Request parameters <span id="h3-request-pa-01" /> <span id="section-request-pa-01" />
+### Input Parameter Configuration <span id="d553cbbee6mxk" />
 
-The request parameters are aligned with the OpenAI interface. The following table describes the currently supported parameters:
+The input parameters are aligned with the OpenAI API parameters. The currently supported parameters are as follows:
 
-<table style={{ display: "table", tableLayout: "fixed", width: "100%", overflowWrap: "anywhere" }}><colgroup><col style={{ width: "25%" }} /><col style={{ width: "25%" }} /><col style={{ width: "25%" }} /><col style={{ width: "25%" }} /></colgroup><thead><tr><th style={{ verticalAlign: "top" }}><p><strong>Parameter</strong></p></th><th style={{ verticalAlign: "top" }}><p><strong>Type</strong></p></th><th style={{ verticalAlign: "top" }}><p><strong>Default</strong></p></th><th style={{ verticalAlign: "top" }}><p><strong>Description</strong></p></th></tr></thead><tbody><tr><td style={{ verticalAlign: "top" }}><p>model</p></td><td style={{ verticalAlign: "top" }}><p><em>string</em></p></td><td style={{ verticalAlign: "top" }}><p>-</p></td><td style={{ verticalAlign: "top" }}><p>The model to use. For available models, see <a href="/help/en/model-studio/compatibility-of-openai-with-dashscope#h3-supported-01">Supported models</a>.</p></td></tr><tr><td style={{ verticalAlign: "top" }}><p>messages</p></td><td style={{ verticalAlign: "top" }}><p><em>array</em></p></td><td style={{ verticalAlign: "top" }}><p>-</p></td><td style={{ verticalAlign: "top" }}><p>The conversation history between the user and the model. Each array element has the format <code>\{"role": role, "content": content}</code>. Valid roles: system, user, assistant. Only <code>messages\[0]</code> supports the system role. In general, user and assistant roles alternate, and the last element must have the user role.</p></td></tr><tr><td style={{ verticalAlign: "top" }}><p>top\_p (optional)</p></td><td style={{ verticalAlign: "top" }}><p><em>float</em></p></td><td style={{ verticalAlign: "top" }}><p>-</p></td><td style={{ verticalAlign: "top" }}><p>The nucleus sampling probability threshold. For example, a value of 0.8 keeps only the smallest set of tokens whose cumulative probability is at least 0.8. Valid values: (0, 1.0). Higher values increase randomness; lower values increase determinism.</p></td></tr><tr><td style={{ verticalAlign: "top" }}><p>temperature (optional)</p></td><td style={{ verticalAlign: "top" }}><p><em>float</em></p></td><td style={{ verticalAlign: "top" }}><p>-</p></td><td style={{ verticalAlign: "top" }}><p>Controls the randomness and diversity of model responses. Higher values flatten the probability distribution, selecting more low-probability tokens for more diverse output. Lower values sharpen the distribution, favoring high-probability tokens for more deterministic output. Valid values: \[0, 2). A value of 0 is not recommended.</p></td></tr><tr><td style={{ verticalAlign: "top" }}><p>presence\_penalty (optional)</p></td><td style={{ verticalAlign: "top" }}><p><em>float</em></p></td><td style={{ verticalAlign: "top" }}><p>-</p></td><td style={{ verticalAlign: "top" }}><p>Controls repetition across the entire generated sequence. Higher values reduce repetition. Valid values: \[-2.0, 2.0].</p><div><p>Supported only on Qwen commercial models and open-source models qwen1.5 and later.</p></div></td></tr><tr><td style={{ verticalAlign: "top" }}><p>n (optional)</p></td><td style={{ verticalAlign: "top" }}><p><em>integer</em></p></td><td style={{ verticalAlign: "top" }}><p>1</p></td><td style={{ verticalAlign: "top" }}><p>The number of responses to generate. Valid values: <code>1-4</code>. For scenarios that require multiple responses (such as creative writing or ad copy), set a larger n value. > A larger n value does not increase input token consumption but does increase output token consumption. > Currently supported only on qwen-plus. When the <code>tools</code> parameter is provided, n is fixed at 1.</p></td></tr><tr><td style={{ verticalAlign: "top" }}><p>max\_tokens (optional)</p></td><td style={{ verticalAlign: "top" }}><p><em>integer</em></p></td><td style={{ verticalAlign: "top" }}><p>-</p></td><td style={{ verticalAlign: "top" }}><p>The maximum number of tokens the model can generate. For example, if the model supports up to 2k output tokens, you can set this to 1k to prevent overly long responses. Different models have different output limits. See the model list for details.</p></td></tr><tr><td style={{ verticalAlign: "top" }}><p>seed (optional)</p></td><td style={{ verticalAlign: "top" }}><p><em>integer</em></p></td><td style={{ verticalAlign: "top" }}><p>-</p></td><td style={{ verticalAlign: "top" }}><p>The random seed for generation, used to control randomness of model output. Supports unsigned 64-bit integers.</p></td></tr><tr><td style={{ verticalAlign: "top" }}><p>stream (optional)</p></td><td style={{ verticalAlign: "top" }}><p><em>boolean</em></p></td><td style={{ verticalAlign: "top" }}><p>False</p></td><td style={{ verticalAlign: "top" }}><p>Controls whether to use streaming output. When streaming is enabled, the interface returns a generator. Iterate over it to get results, where each output is the incremental sequence generated.</p></td></tr><tr><td style={{ verticalAlign: "top" }}><p>stop (optional)</p></td><td style={{ verticalAlign: "top" }}><p><em>string or array</em></p></td><td style={{ verticalAlign: "top" }}><p>None</p></td><td style={{ verticalAlign: "top" }}><p>Controls precise stopping of content generation. Generation stops automatically when the model is about to produce the specified string or token\_id. Can be a string or array type. When string type: generation stops when the model is about to produce the specified stop word. When array type: array elements can be token\_ids, strings, or arrays of token\_ids. Generation stops when the generated token or its token\_id matches an element in stop.</p><div><p>When stop is array type, you cannot mix token\_ids and strings as elements.</p></div></td></tr><tr><td style={{ verticalAlign: "top" }}><p>tools (optional)</p></td><td style={{ verticalAlign: "top" }}><p><em>array</em></p></td><td style={{ verticalAlign: "top" }}><p>None</p></td><td style={{ verticalAlign: "top" }}><p>The tool library available for the model to call. During a function call flow, the model selects one tool from this library. Each tool has the following structure: <code>type</code> (string, currently only "function" is supported), <code>function</code> (object with keys: <code>name</code>, <code>description</code>, <code>parameters</code>). The <code>name</code> field is the function name (letters, numbers, underscores, and hyphens; max 64 characters). The <code>description</code> field describes when and how the model should call the function. The <code>parameters</code> field is a valid JSON Schema describing the function parameters. If empty, the function takes no input. The <code>type</code> field within parameters supports common JSON Schema types: <code>string</code>, <code>number</code>, <code>integer</code>, <code>boolean</code>, <code>array</code>, and <code>object</code>. When using <code>array</code> type, specify element types with <code>items</code>. Both the function call initiation turn and the tool result submission turn require the tools parameter. Currently supported models: qwen-plus and qwen-max.</p><div><p>The tools parameter cannot be used with stream=True simultaneously.</p></div></td></tr><tr><td style={{ verticalAlign: "top" }}><p>stream\_options (optional)</p></td><td style={{ verticalAlign: "top" }}><p><em>object</em></p></td><td style={{ verticalAlign: "top" }}><p>None</p></td><td style={{ verticalAlign: "top" }}><p>Configures whether to display token usage in streaming output. Only takes effect when stream is True. To count tokens in streaming mode, set <code>stream\_options=\{"include\_usage": True}</code>.</p></td></tr></tbody></table>
+<table style={{ display: "table", tableLayout: "fixed", width: "100%", overflowWrap: "anywhere" }}>
+  <colgroup>
+    <col style={{ width: "16.424419%" }} />
 
-### Response parameters <span id="h3-response-p-01" /> <span id="section-response-p-01" />
+    <col style={{ width: "16.860465%" }} />
 
-<table style={{ display: "table", tableLayout: "fixed", width: "100%", overflowWrap: "anywhere" }}><colgroup><col style={{ width: "25%" }} /><col style={{ width: "25%" }} /><col style={{ width: "25%" }} /><col style={{ width: "25%" }} /></colgroup><thead><tr><th style={{ verticalAlign: "top" }}><p><strong>Parameter</strong></p></th><th style={{ verticalAlign: "top" }}><p><strong>Type</strong></p></th><th style={{ verticalAlign: "top" }}><p><strong>Description</strong></p></th><th style={{ verticalAlign: "top" }}><p><strong>Notes</strong></p></th></tr></thead><tbody><tr><td style={{ verticalAlign: "top" }}><p>id</p></td><td style={{ verticalAlign: "top" }}><p><em>string</em></p></td><td style={{ verticalAlign: "top" }}><p>The system-generated ID for this request.</p></td><td style={{ verticalAlign: "top" }}><p>-</p></td></tr><tr><td style={{ verticalAlign: "top" }}><p>model</p></td><td style={{ verticalAlign: "top" }}><p><em>string</em></p></td><td style={{ verticalAlign: "top" }}><p>The model name used for this request.</p></td><td style={{ verticalAlign: "top" }}><p>-</p></td></tr><tr><td style={{ verticalAlign: "top" }}><p>system\_fingerprint</p></td><td style={{ verticalAlign: "top" }}><p><em>string</em></p></td><td style={{ verticalAlign: "top" }}><p>The configuration version used by the model runtime. Currently not supported; returns an empty string.</p></td><td style={{ verticalAlign: "top" }}><p>-</p></td></tr><tr><td style={{ verticalAlign: "top" }}><p>choices</p></td><td style={{ verticalAlign: "top" }}><p><em>array</em></p></td><td style={{ verticalAlign: "top" }}><p>The details of the model-generated content.</p></td><td style={{ verticalAlign: "top" }}><p>-</p></td></tr><tr><td style={{ verticalAlign: "top" }}><p>choices\[i].finish\_reason</p></td><td style={{ verticalAlign: "top" }}><p><em>string</em></p></td><td style={{ verticalAlign: "top" }}><p>The reason generation stopped. Values: null (still generating), stop (stopped due to a stop condition), length (stopped due to exceeding max length).</p></td><td style={{ verticalAlign: "top" }}><p>-</p></td></tr><tr><td style={{ verticalAlign: "top" }}><p>choices\[i].message</p></td><td style={{ verticalAlign: "top" }}><p><em>object</em></p></td><td style={{ verticalAlign: "top" }}><p>The message output by the model.</p></td><td style={{ verticalAlign: "top" }}><p>-</p></td></tr><tr><td style={{ verticalAlign: "top" }}><p>choices\[i].message.role</p></td><td style={{ verticalAlign: "top" }}><p><em>string</em></p></td><td style={{ verticalAlign: "top" }}><p>The model role. Fixed value: assistant.</p></td><td style={{ verticalAlign: "top" }}><p>-</p></td></tr><tr><td style={{ verticalAlign: "top" }}><p>choices\[i].message.content</p></td><td style={{ verticalAlign: "top" }}><p><em>string</em></p></td><td style={{ verticalAlign: "top" }}><p>The text generated by the model.</p></td><td style={{ verticalAlign: "top" }}><p>-</p></td></tr><tr><td style={{ verticalAlign: "top" }}><p>choices\[i].index</p></td><td style={{ verticalAlign: "top" }}><p><em>integer</em></p></td><td style={{ verticalAlign: "top" }}><p>The sequence number of the generated result. Default: 0.</p></td><td style={{ verticalAlign: "top" }}><p>-</p></td></tr><tr><td style={{ verticalAlign: "top" }}><p>created</p></td><td style={{ verticalAlign: "top" }}><p><em>integer</em></p></td><td style={{ verticalAlign: "top" }}><p>The timestamp (in seconds) of the generated result.</p></td><td style={{ verticalAlign: "top" }}><p>-</p></td></tr><tr><td style={{ verticalAlign: "top" }}><p>usage</p></td><td style={{ verticalAlign: "top" }}><p><em>object</em></p></td><td style={{ verticalAlign: "top" }}><p>Metering information indicating the token consumption for this request.</p></td><td style={{ verticalAlign: "top" }}><p>-</p></td></tr><tr><td style={{ verticalAlign: "top" }}><p>usage.prompt\_tokens</p></td><td style={{ verticalAlign: "top" }}><p><em>integer</em></p></td><td style={{ verticalAlign: "top" }}><p>The token count of the user input text.</p></td><td style={{ verticalAlign: "top" }}><p>-</p></td></tr><tr><td style={{ verticalAlign: "top" }}><p>usage.completion\_tokens</p></td><td style={{ verticalAlign: "top" }}><p><em>integer</em></p></td><td style={{ verticalAlign: "top" }}><p>The token count of the model-generated response.</p></td><td style={{ verticalAlign: "top" }}><p>-</p></td></tr><tr><td style={{ verticalAlign: "top" }}><p>usage.total\_tokens</p></td><td style={{ verticalAlign: "top" }}><p><em>integer</em></p></td><td style={{ verticalAlign: "top" }}><p>The sum of usage.prompt\_tokens and usage.completion\_tokens.</p></td><td style={{ verticalAlign: "top" }}><p>-</p></td></tr></tbody></table>
+    <col style={{ width: "10.901163%" }} />
 
-## Call via langchain\_openai SDK <span id="h2-call-via-l-01" /> <span id="section-call-via-l-01" />
+    <col style={{ width: "55.813953%" }} />
+  </colgroup>
 
-### Prerequisites <span id="h3-prerequisi-02" /> <span id="section-prerequisi-02" />
+  <thead>
+    <tr>
+      <th style={{ verticalAlign: "top" }}>
+        <strong>Parameter</strong>
+      </th>
 
-- Python is installed on your machine.
-- The langchain\_openai SDK is installed.
+      <th style={{ verticalAlign: "top" }}>
+        <strong>Type</strong>
+      </th>
+
+      <th style={{ verticalAlign: "top" }}>
+        <strong>Default Value</strong>
+      </th>
+
+      <th style={{ verticalAlign: "top" }}>
+        <strong>Description</strong>
+      </th>
+    </tr>
+  </thead>
+
+  <tbody>
+    <tr>
+      <td style={{ verticalAlign: "top" }}>
+        model
+      </td>
+
+      <td style={{ verticalAlign: "top" }}>
+        *string*
+      </td>
+
+      <td style={{ verticalAlign: "top" }}>
+        -
+      </td>
+
+      <td style={{ verticalAlign: "top" }}>
+        You can use the model parameter to specify the target model. For the list of available models, see [supported model list](/help/en/model-studio/compatibility-of-openai-with-dashscope#eadfc13038jd5).
+      </td>
+    </tr>
+
+    <tr>
+      <td style={{ verticalAlign: "top" }}>
+        messages
+      </td>
+
+      <td style={{ verticalAlign: "top" }}>
+        *array*
+      </td>
+
+      <td style={{ verticalAlign: "top" }}>
+        -
+      </td>
+
+      <td style={{ verticalAlign: "top" }}>
+        The conversation history between the user and the model. Each element in the array takes the form `{"role": role, "content": content}`. Currently, the role can be set to system, user, or assistant. Among them, only `messages[0]` supports the system role. In general, user and assistant must alternate, and the role of the last element in messages must be user.
+      </td>
+    </tr>
+
+    <tr>
+      <td style={{ verticalAlign: "top" }}>
+        top\_p (optional)
+      </td>
+
+      <td style={{ verticalAlign: "top" }}>
+        *float*
+      </td>
+
+      <td style={{ verticalAlign: "top" }}>
+        -
+      </td>
+
+      <td style={{ verticalAlign: "top" }}>
+        The probability threshold for nucleus sampling during generation. For example, if the value is 0.8, only the smallest set of the most likely tokens whose cumulative probability is greater than or equal to 0.8 is retained as the candidate set. The value range is (0, 1.0). A larger value increases the randomness of generation, while a smaller value increases the determinism of generation.
+      </td>
+    </tr>
+
+    <tr>
+      <td style={{ verticalAlign: "top" }}>
+        temperature (optional)
+      </td>
+
+      <td style={{ verticalAlign: "top" }}>
+        *float*
+      </td>
+
+      <td style={{ verticalAlign: "top" }}>
+        -
+      </td>
+
+      <td style={{ verticalAlign: "top" }}>
+        Used to control the randomness and diversity of model responses. Specifically, the temperature value controls the degree to which the probability distribution of each candidate word is smoothed when generating text. A higher temperature value reduces the peak of the probability distribution, allowing more low-probability words to be selected and making the generated results more diverse; a lower temperature value sharpens the peak of the probability distribution, making high-probability words more likely to be selected and the generated results more deterministic.
+
+        Value range: \[0, 2). A value of 0 is not recommended because it is meaningless.
+      </td>
+    </tr>
+
+    <tr>
+      <td style={{ verticalAlign: "top" }}>
+        presence\_penalty
+
+        (optional)
+      </td>
+
+      <td style={{ verticalAlign: "top" }}>
+        *float*
+      </td>
+
+      <td style={{ verticalAlign: "top" }}>
+        -
+      </td>
+
+      <td style={{ verticalAlign: "top" }}>
+        Used to control the repetition of the entire sequence during model generation. Increasing presence\_penalty reduces the repetition in the generated content. Value range: \[-2.0, 2.0].
+
+        <Note>
+          Currently, this parameter is supported only on Qwen commercial models and open-source models from qwen1.5 onwards.
+        </Note>
+      </td>
+    </tr>
+
+    <tr>
+      <td style={{ verticalAlign: "top" }}>
+        n (optional)
+      </td>
+
+      <td style={{ verticalAlign: "top" }}>
+        *integer*
+      </td>
+
+      <td style={{ verticalAlign: "top" }}>
+        1
+      </td>
+
+      <td style={{ verticalAlign: "top" }}>
+        The number of responses to generate. The value range is `1-4`. For scenarios that require multiple responses (such as creative writing and advertising copy), you can set a larger n value.
+
+        > Setting a larger n value does not increase input token consumption, but it increases output token consumption.
+
+        > Currently, only the qwen-plus model is supported, and the value is fixed to 1 when the tools parameter is passed in.
+      </td>
+    </tr>
+
+    <tr>
+      <td style={{ verticalAlign: "top" }}>
+        max\_tokens (optional)
+      </td>
+
+      <td style={{ verticalAlign: "top" }}>
+        *integer*
+      </td>
+
+      <td style={{ verticalAlign: "top" }}>
+        -
+      </td>
+
+      <td style={{ verticalAlign: "top" }}>
+        The maximum number of tokens that the model can generate. For example, if the maximum output length of the model is 2k, you can set it to 1k to prevent the model from generating excessively long content.
+
+        Different models have different output limits. For details, see the model list.
+      </td>
+    </tr>
+
+    <tr>
+      <td style={{ verticalAlign: "top" }}>
+        seed (optional)
+      </td>
+
+      <td style={{ verticalAlign: "top" }}>
+        *integer*
+      </td>
+
+      <td style={{ verticalAlign: "top" }}>
+        -
+      </td>
+
+      <td style={{ verticalAlign: "top" }}>
+        The random seed used during generation to control the randomness of the generated content. seed supports unsigned 64-bit integers.
+      </td>
+    </tr>
+
+    <tr>
+      <td style={{ verticalAlign: "top" }}>
+        stream (optional)
+      </td>
+
+      <td style={{ verticalAlign: "top" }}>
+        *boolean*
+      </td>
+
+      <td style={{ verticalAlign: "top" }}>
+        False
+      </td>
+
+      <td style={{ verticalAlign: "top" }}>
+        Controls whether to use streaming output. When results are output in stream mode, the API returns a generator, and you must iterate over it to obtain the results. Each output is the incremental sequence generated so far.
+      </td>
+    </tr>
+
+    <tr>
+      <td style={{ verticalAlign: "top" }}>
+        stop (optional)
+      </td>
+
+      <td style={{ verticalAlign: "top" }}>
+        *string or array*
+      </td>
+
+      <td style={{ verticalAlign: "top" }}>
+        None
+      </td>
+
+      <td style={{ verticalAlign: "top" }}>
+        The stop parameter provides fine-grained control over the content generation process. The model automatically stops when the generated content is about to include the specified string or token\_id. stop can be of the string or array type.
+
+        - string type
+
+          Stops when the model is about to generate the specified stop word.
+
+          For example, if stop is set to "hello", the model stops when it is about to generate "hello".
+        - array type
+
+          Elements in the array can be token\_id, strings, or an array whose elements are token\_id. When the token that the model is about to generate, or its corresponding token\_id, is in stop, model generation will stop. The following are examples where stop is an array (the tokenizer corresponds to the model qwen3.5-flash):
+
+          1. Elements are token\_id:
+
+          token\_id 108386 and 104307 correspond to the tokens "Hello" and "weather" respectively. If stop is set to `[108386,104307]`, the model stops when it is about to generate "Hello" or "weather".
+
+          2. Elements are strings:
+
+          If stop is set to `["Hello","weather"]`, the model stops when it is about to generate "Hello" or "weather".
+
+          3. Elements are arrays:
+
+          token\_id 108386 and 103924 correspond to the tokens "Hello" and "ah", and token\_id 35946 and 101243 correspond to the tokens "I" and "am fine". If stop is set to `[[108386, 103924],[35946, 101243]]`, the model stops when it is about to generate "Helloah" or "I am fine".
+
+          <Note>
+            When stop is of the array type, you cannot enter token\_id and strings as elements at the same time. For example, you cannot specify stop as `["Hello",104307]`.
+          </Note>
+      </td>
+    </tr>
+
+    <tr>
+      <td style={{ verticalAlign: "top" }}>
+        tools (optional)
+      </td>
+
+      <td style={{ verticalAlign: "top" }}>
+        *array*
+      </td>
+
+      <td style={{ verticalAlign: "top" }}>
+        None
+      </td>
+
+      <td style={{ verticalAlign: "top" }}>
+        Specifies the tool library that the model can call. In a function call flow, the model selects one of the tools from it. The structure of each tool in tools is as follows:
+
+        - type, of type string, indicates the type of tools. Currently only function is supported.
+        - function, of type object, whose keys include name, description, and parameters:
+
+          - name: of type string, the name of the tool function. It must consist of letters and numbers, can contain underscores and hyphens, and has a maximum length of 64.
+          - description: of type string, the description of the tool function, which helps the model decide when and how to call the tool function.
+          - parameters: of type object, the parameter description of the tool, which must be a valid JSON Schema. For a description of JSON Schema, see [link](https://json-schema.org/understanding-json-schema). If the parameters parameter is empty, it indicates that the function has no input parameters.
+
+            The `type` of each property in parameters supports common types defined in JSON Schema, including `string`, `number`, `integer`, `boolean`, `array`, and `object`. When the property type is `array`, you need to specify the type of the array elements through the `items` field. The following is an example:
+
+        ```json
+        {
+            "type": "object",
+            "properties": {
+                "command": {
+                    "type": "array",
+                    "items": {"type": "string"},
+        "description": "The command to execute, for example ['ls', '-l']"
+                }
+            },
+            "required": ["command"]
+        }
+        ```
+
+        In a function call flow, you must set the tools parameter both in the turn that initiates the function call and when you submit the execution result of the tool function to the model. Currently supported models include qwen-plus and qwen-max.
+
+        <Note>
+          Currently, tools cannot be used together with stream=True.
+        </Note>
+      </td>
+    </tr>
+
+    <tr>
+      <td style={{ verticalAlign: "top" }}>
+        stream\_options (optional)
+      </td>
+
+      <td style={{ verticalAlign: "top" }}>
+        *object*
+      </td>
+
+      <td style={{ verticalAlign: "top" }}>
+        None
+      </td>
+
+      <td style={{ verticalAlign: "top" }}>
+        This parameter configures whether to display the number of tokens used in streaming output. It takes effect only when stream is True. If you need to count the number of tokens in streaming output mode, configure this parameter as `stream_options={"include_usage":True}`.
+      </td>
+    </tr>
+  </tbody>
+</table>
+
+### Response parameters <span id="f667afe46e3c1" /> <span id="dcea7e40cf8ve" />
+
+<table style={{ display: "table", tableLayout: "fixed", width: "100%", overflowWrap: "anywhere" }}><colgroup><col style={{ width: "17.042254%" }} /><col style={{ width: "13.239437%" }} /><col style={{ width: "44.507042%" }} /><col style={{ width: "25.211268%" }} /></colgroup><thead><tr><th style={{ verticalAlign: "top" }}><p><strong>Response parameter</strong></p></th><th style={{ verticalAlign: "top" }}><p><strong>Data Type</strong></p></th><th style={{ verticalAlign: "top" }}><p><strong>Description</strong></p></th><th style={{ verticalAlign: "top" }}><p><strong>Note</strong></p></th></tr></thead><tbody><tr><td style={{ verticalAlign: "top" }}><p>id</p></td><td style={{ verticalAlign: "top" }}><p><em>string</em></p></td><td style={{ verticalAlign: "top" }}><p>The id generated by the system to identify this call.</p></td><td style={{ verticalAlign: "top" }}><p>None</p></td></tr><tr><td style={{ verticalAlign: "top" }}><p>model</p></td><td style={{ verticalAlign: "top" }}><p><em>string</em></p></td><td style={{ verticalAlign: "top" }}><p>The name of the model used in this call.</p></td><td style={{ verticalAlign: "top" }}><p>None</p></td></tr><tr><td style={{ verticalAlign: "top" }}><p>system\_fingerprint</p></td><td style={{ verticalAlign: "top" }}><p><em>string</em></p></td><td style={{ verticalAlign: "top" }}><p>The configuration version used at model runtime. This is not supported currently, and an empty string "" is returned.</p></td><td style={{ verticalAlign: "top" }}><p>None</p></td></tr><tr><td style={{ verticalAlign: "top" }}><p>choices</p></td><td style={{ verticalAlign: "top" }}><p><em>array</em></p></td><td style={{ verticalAlign: "top" }}><p>Details of the content generated by the model.</p></td><td rowSpan={6} style={{ verticalAlign: "top" }}><p>None</p></td></tr><tr><td style={{ verticalAlign: "top" }}><p>choices\[i].finish\_reason</p></td><td style={{ verticalAlign: "top" }}><p><em>string</em></p></td><td style={{ verticalAlign: "top" }}><p>There are three cases:</p><ul><li><p>null while content is being generated;</p></li><li><p>stop when generation ends because a stop condition in the input parameters is triggered;</p></li><li><p>length when generation ends because the generated content is too long.</p></li></ul></td></tr><tr><td style={{ verticalAlign: "top" }}><p>choices\[i].message</p></td><td style={{ verticalAlign: "top" }}><p><em>object</em></p></td><td style={{ verticalAlign: "top" }}><p>The message output by the model.</p></td></tr><tr><td style={{ verticalAlign: "top" }}><p>choices\[i].message.role</p></td><td style={{ verticalAlign: "top" }}><p><em>string</em></p></td><td style={{ verticalAlign: "top" }}><p>The role of the model, fixed as assistant.</p></td></tr><tr><td style={{ verticalAlign: "top" }}><p>choices\[i].message.content</p></td><td style={{ verticalAlign: "top" }}><p><em>string</em></p></td><td style={{ verticalAlign: "top" }}><p>The text generated by the model.</p></td></tr><tr><td style={{ verticalAlign: "top" }}><p>choices\[i].index</p></td><td style={{ verticalAlign: "top" }}><p><em>integer</em></p></td><td style={{ verticalAlign: "top" }}><p>The sequence number of the generated result, which defaults to 0.</p></td></tr><tr><td style={{ verticalAlign: "top" }}><p>created</p></td><td style={{ verticalAlign: "top" }}><p><em>integer</em></p></td><td style={{ verticalAlign: "top" }}><p>The timestamp of the current generated result (in seconds).</p></td><td style={{ verticalAlign: "top" }}><p>None</p></td></tr><tr><td style={{ verticalAlign: "top" }}><p>usage</p></td><td style={{ verticalAlign: "top" }}><p><em>object</em></p></td><td style={{ verticalAlign: "top" }}><p>Metering information, indicating the tokens consumed by this request.</p></td><td style={{ verticalAlign: "top" }}><p>None</p></td></tr><tr><td style={{ verticalAlign: "top" }}><p>usage.prompt\_tokens</p></td><td style={{ verticalAlign: "top" }}><p><em>integer</em></p></td><td style={{ verticalAlign: "top" }}><p>The length of the user input text after conversion to tokens.</p></td><td style={{ verticalAlign: "top" }}><p>None</p></td></tr><tr><td style={{ verticalAlign: "top" }}><p>usage.completion\_tokens</p></td><td style={{ verticalAlign: "top" }}><p><em>integer</em></p></td><td style={{ verticalAlign: "top" }}><p>The length of the model-generated reply after conversion to tokens.</p></td><td style={{ verticalAlign: "top" }}><p>None</p></td></tr><tr><td style={{ verticalAlign: "top" }}><p>usage.total\_tokens</p></td><td style={{ verticalAlign: "top" }}><p><em>integer</em></p></td><td style={{ verticalAlign: "top" }}><p>The sum of usage.prompt\_tokens and usage.completion\_tokens.</p></td><td style={{ verticalAlign: "top" }}><p>None</p></td></tr></tbody></table>
+
+## Call via the langchain\_openai SDK <span id="2197f744f0d2j" /> <span id="414defd168byq" />
+
+### Prerequisites <span id="39560b807bss9" />
+
+- Make sure a Python environment is installed on your computer.
+
+- Install the langchain\_openai SDK by running the following command.
 
 ```bash
 # If the following command fails, replace pip with pip3
 pip install -U langchain_openai
 ```
 
-- You have activated Model Studio and obtained an API key. For instructions, see Get API key.
-- (Recommended) Configure the API key as an environment variable to reduce the risk of key exposure. You can also configure it directly in code, <strong>but this increases the risk of exposure</strong>.
-- Select the model you want to use from the supported models list.
+- You need to activate the Alibaba Cloud Model Studio model service and obtain an API-KEY. For more information, see [Obtain and configure an API Key](/help/en/model-studio/get-api-key).
+- We recommend that you configure the API-KEY in environment variables to reduce the risk of API-KEY leakage. For more information, see [Configure an API Key in environment variables](/help/en/model-studio/get-api-key). You can also configure the API-KEY in your code, <strong>but this increases the risk of leakage</strong>.
+- Select the model you want to use: [List of supported models](/help/en/model-studio/compatibility-of-openai-with-dashscope#eadfc13038jd5).
 
-### Usage <span id="h3-usage-02" /> <span id="section-usage-02" />
+### Usage <span id="c946143631li6" />
 
-The following examples show how to use the langchain\_openai SDK to access Qwen models on Model Studio.
+You can refer to the following examples to use the Qwen models of Alibaba Cloud Model Studio through the langchain\_openai SDK.
 
-#### Non-streaming output <span id="h4-non-stream-02" /> <span id="section-non-stream-02" />
+#### Non-streaming output <span id="337e4fa5a6b89" />
 
-Non-streaming output uses the `invoke` method:
+Non-streaming output is implemented using the invoke method. See the following example code:
 
 ```python
 from langchain_openai import ChatOpenAI
@@ -336,10 +660,11 @@ import os
 
 def get_response():
     llm = ChatOpenAI(
-        # 各地域的API Key不同。获取API Key：https://www.alibabacloud.com/help/model-studio/get-api-key
+# API Keys vary by region. Obtain an API Key: https://www.alibabacloud.com/help/model-studio/get-api-key
         api_key=os.getenv("DASHSCOPE_API_KEY"),  # 如果您没有配置环境变量，请用阿里云百炼API Key将本行替换为：api_key="sk-xxx"
-        base_url="https://{WorkspaceId}.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1", # 以下为新加坡地域base_url，调用时请将{WorkspaceId}替换为真实的业务空间ID，各地域URL不同。
-        model="qwen3.8-max"  # 此处以qwen-plus为例，可按需更换模型名称。模型列表：https://www.alibabacloud.com/help/model-studio/getting-started/models
+# The following is the base_url for the Singapore region. When calling, replace {WorkspaceId} with your actual workspace ID. URLs vary by region.
+        base_url="https://{WorkspaceId}.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1",
+        model="qwen4-max"  # 此处以qwen4-max为例，可按需更换模型名称。模型列表：https://www.alibabacloud.com/help/model-studio/getting-started/models
         )
     messages = [
         {"role":"system","content":"You are a helpful assistant."},
@@ -352,7 +677,7 @@ if __name__ == "__main__":
     get_response()
 ```
 
-The following output is returned:
+Run the code and you will get the following results:
 
 ```json
 {
@@ -378,9 +703,9 @@ The following output is returned:
 }
 ```
 
-#### Streaming output <span id="h4-streaming-02" /> <span id="section-streaming-02" />
+#### Streaming output <span id="b1fd57317ba60" />
 
-Streaming output uses the `stream` method. You do not need to configure a stream parameter separately.
+Streaming output is implemented using the stream method, and you do not need to configure the stream parameter.
 
 ```python
 from langchain_openai import ChatOpenAI
@@ -388,10 +713,11 @@ import os
 
 def get_response():
     llm = ChatOpenAI(
-        # 各地域的API Key不同。获取API Key：https://www.alibabacloud.com/help/model-studio/get-api-key
+# API Keys vary by region. Obtain an API Key: https://www.alibabacloud.com/help/model-studio/get-api-key
         api_key=os.getenv("DASHSCOPE_API_KEY"),  # 如果您没有配置环境变量，请用阿里云百炼API Key将本行替换为：api_key="sk-xxx"
-        base_url="https://{WorkspaceId}.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1",   # 以下为新加坡地域base_url，调用时请将{WorkspaceId}替换为真实的业务空间ID，各地域URL不同。
-        model="qwen3.8-max",   # 此处以qwen-plus为例，可按需更换模型名称。模型列表：https://www.alibabacloud.com/help/model-studio/getting-started/models
+# The following is the base_url for the Singapore region. When calling, replace {WorkspaceId} with your actual workspace ID. URLs vary by region.
+        base_url="https://{WorkspaceId}.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1",
+        model="qwen4-max",   # 此处以qwen4-max为例，可按需更换模型名称。模型列表：https://www.alibabacloud.com/help/model-studio/getting-started/models
         stream_usage=True
         )
     messages = [
@@ -406,7 +732,7 @@ if __name__ == "__main__":
     get_response()
 ```
 
-The following output is returned:
+Run the code and you will get the following results:
 
 ```json
 {"content": "", "additional_kwargs": {}, "response_metadata": {}, "type": "AIMessageChunk", "name": null, "id": "run-xxx", "example": false, "tool_calls": [], "invalid_tool_calls": [], "usage_metadata": null, "tool_call_chunks": []}
@@ -421,43 +747,43 @@ The following output is returned:
 {"content": "", "additional_kwargs": {}, "response_metadata": {}, "type": "AIMessageChunk", "name": null, "id": "run-xxx", "example": false, "tool_calls": [], "invalid_tool_calls": [], "usage_metadata": {"input_tokens": 22, "output_tokens": 16, "total_tokens": 38}, "tool_call_chunks": []}
 ```
 
-For parameter configuration details, see [Request parameters](/help/en/model-studio/compatibility-of-openai-with-dashscope#h3-request-pa-01). Parameters are defined in the ChatOpenAI object.
+For the configuration of input parameters, see [Input Parameter Configuration](/help/en/model-studio/compatibility-of-openai-with-dashscope#d553cbbee6mxk). The related parameters are defined in the ChatOpenAI object.
 
-## Call via HTTP <span id="h2-call-via-h-01" /> <span id="section-call-via-h-01" />
+## Call via the HTTP API <span id="341800c1f8h93" /> <span id="19d25ff026ru9" />
 
-You can call Model Studio through HTTP requests and receive responses in the same structure as OpenAI HTTP responses.
+You can call the Alibaba Cloud Model Studio service through the HTTP API and obtain response results with the same structure as those returned by calling the OpenAI service through the HTTP API.
 
-### Prerequisites <span id="h3-prerequisi-03" /> <span id="section-prerequisi-03" />
+### Prerequisites <span id="a762f3cf04wue" />
 
-- You have activated Model Studio and obtained an API key. For instructions, see Get API key.
-- (Recommended) Configure the API key as an environment variable to reduce the risk of key exposure. You can also configure it directly in code, <strong>but this increases the risk of exposure</strong>.
+- You need to activate the Alibaba Cloud Model Studio model service and obtain an API-KEY. For more information, see [Obtain and configure an API Key](/help/en/model-studio/get-api-key).
+- We recommend that you configure the API-KEY in environment variables to reduce the risk of API-KEY leakage. For configuration methods, see [Configure an API Key in environment variables](/help/en/model-studio/get-api-key). You can also configure the API-KEY in your code, <strong>but this increases the risk of leakage</strong>.
 
-### Endpoint <span id="h3-endpoint-01" /> <span id="section-endpoint-01" />
+### Submit an API call <span id="cd5c7c20fb74b" />
 
-```plaintext
-Singapore: POST https://{WorkspaceId}.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1/chat/completions
-Virginia: POST https://{WorkspaceId}.us-east-1.maas.aliyuncs.com/compatible-mode/v1/chat/completions
-Beijing: POST https://{WorkspaceId}.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1/chat/completions
-Hong Kong (China): POST https://{WorkspaceId}.cn-hongkong.maas.aliyuncs.com/compatible-mode/v1/chat/completions
+```http
+新加坡：POST https://{WorkspaceId}.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1/chat/completions
+美国（弗吉尼亚）：POST https://{WorkspaceId}.us-east-1.maas.aliyuncs.com/compatible-mode/v1/chat/completions
+华北2（北京）：POST https://{WorkspaceId}.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1/chat/completions
+中国香港：POST https://{WorkspaceId}.cn-hongkong.maas.aliyuncs.com/compatible-mode/v1/chat/completions
 ```
 
-### Request examples <span id="h3-request-ex-01" /> <span id="section-request-ex-01" />
+### Request examples <span id="3cf917d126qar" />
 
-The following examples use `cURL` commands to call the API.
+The following example shows a script that calls the API using the `cURL` command.
 
 <Note>
-  If you have not configured your API key as an environment variable, replace `$DASHSCOPE_API_KEY` with your actual API key.
+  If you have not configured the API-KEY as an environment variable, change \$DASHSCOPE\_API\_KEY to your API-KEY\*.\*
 </Note>
 
-#### Non-streaming output <span id="h4-non-stream-03" /> <span id="section-non-stream-03" />
+#### Non-streaming output <span id="4ce0604d0104l" />
 
 ```bash
-# 以下为新加坡地域URL，调用时请将{WorkspaceId}替换为真实的业务空间ID，各地域URL不同。
+# The following is the URL for the Singapore region. When calling, replace {WorkspaceId} with your actual workspace ID. URLs vary by region.
 curl --location 'https://{WorkspaceId}.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1/chat/completions' \
 --header "Authorization: Bearer $DASHSCOPE_API_KEY" \
 --header 'Content-Type: application/json' \
 --data '{
-    "model": "qwen3.8-max",
+    "model": "qwen4-max",
     "messages": [
         {
             "role": "system",
@@ -472,6 +798,8 @@ curl --location 'https://{WorkspaceId}.ap-southeast-1.maas.aliyuncs.com/compatib
 ```
 
 The following output is returned:
+
+The following historical `qwen3.8-max` response illustrates the response fields.
 
 ```json
 {
@@ -499,17 +827,17 @@ The following output is returned:
 }
 ```
 
-#### Streaming output <span id="h4-streaming-03" /> <span id="section-streaming-03" />
+#### Streaming output <span id="c304107315suc" />
 
-To use streaming output, set the `stream` parameter to `true` in the request body.
+If you want to use streaming output, set the stream parameter to true in the request body.
 
 ```bash
-# 以下为新加坡地域URL，调用时请将{WorkspaceId}替换为真实的业务空间ID，各地域URL不同。
+# The following is the URL for the Singapore region. When calling, replace {WorkspaceId} with your actual workspace ID. URLs vary by region.
 curl --location 'https://{WorkspaceId}.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1/chat/completions' \
 --header "Authorization: Bearer $DASHSCOPE_API_KEY" \
 --header 'Content-Type: application/json' \
 --data '{
-    "model": "qwen3.8-max",
+    "model": "qwen4-max",
     "messages": [
         {
             "role": "system",
@@ -525,6 +853,8 @@ curl --location 'https://{WorkspaceId}.ap-southeast-1.maas.aliyuncs.com/compatib
 ```
 
 The following output is returned:
+
+The following historical `qwen3.8-max` response illustrates the response fields.
 
 ```json
 data: {"choices":[{"delta":{"content":"","role":"assistant"},"index":0,"logprobs":null,"finish_reason":null}],"object":"chat.completion.chunk","usage":null,"created":1715931028,"system_fingerprint":null,"model":"qwen3.8-max","id":"chatcmpl-3bb05cf5cd819fbca5f0b8d67a025022"}
@@ -546,14 +876,14 @@ data: [DONE]
 
 For parameter details, see [Request parameters](/help/en/model-studio/compatibility-of-openai-with-dashscope#h3-request-pa-01).
 
-### Error response <span id="h3-error-resp-01" /> <span id="section-error-resp-01" />
+### Error response example <span id="0ea417000ckjs" />
 
-When a request fails, the response includes `code` and `message` fields indicating the cause:
+If a request fails, the response indicates the cause of the error through code and message.
 
 ```json
 {
     "error": {
-        "message": "Incorrect API key provided. ",
+        "message": "Invalid API-key provided.",
         "type": "invalid_request_error",
         "param": null,
         "code": "invalid_api_key"
@@ -561,7 +891,7 @@ When a request fails, the response includes `code` and `message` fields indicati
 }
 ```
 
-## Configure a third-party client <span id="h2-third-party-01" /> <span id="section-third-party-01" />
+## Third-party client configuration <span id="h2-third-party-client-config" /> <span id="third-party-client-config" />
 
 You can call Model Studio models from any third-party client that supports the OpenAI compatible protocol. The following steps use the Zhipu client as an example:
 
@@ -575,6 +905,6 @@ You can call Model Studio models from any third-party client that supports the O
 
 A call may return HTTP 400 with `error.message` set to `current user api does not support http call` and `error.type` set to `invalid_request_error`. This error means that the model you entered does not support HTTP calls through the OpenAI compatible interface. Replace it with a model from [Supported models](/help/en/model-studio/compatibility-of-openai-with-dashscope#h3-supported-01) and try again.
 
-## Error codes <span id="h2-error-code-01" /> <span id="section-error-code-01" />
+## Status codes <span id="8dd39ae94bygm" />
 
-<table style={{ display: "table", tableLayout: "fixed", width: "100%", overflowWrap: "anywhere" }}><colgroup><col style={{ width: "50%" }} /><col style={{ width: "50%" }} /></colgroup><thead><tr><th style={{ verticalAlign: "top" }}><p><strong>Error code</strong></p></th><th style={{ verticalAlign: "top" }}><p><strong>Description</strong></p></th></tr></thead><tbody><tr><td style={{ verticalAlign: "top" }}><p>400 - Invalid Request Error</p></td><td style={{ verticalAlign: "top" }}><p>The request is invalid. See the error message for details.</p></td></tr><tr><td style={{ verticalAlign: "top" }}><p>401 - Incorrect API key provided</p></td><td style={{ verticalAlign: "top" }}><p>The API key is incorrect.</p></td></tr><tr><td style={{ verticalAlign: "top" }}><p>429 - Rate limit reached for requests</p></td><td style={{ verticalAlign: "top" }}><p>QPS or QPM limit exceeded.</p></td></tr><tr><td style={{ verticalAlign: "top" }}><p>429 - You exceeded your current quota, please check your plan and billing details</p></td><td style={{ verticalAlign: "top" }}><p>Quota exceeded or account in arrears.</p></td></tr><tr><td style={{ verticalAlign: "top" }}><p>500 - The server had an error while processing your request</p></td><td style={{ verticalAlign: "top" }}><p>Server error.</p></td></tr><tr><td style={{ verticalAlign: "top" }}><p>503 - The engine is currently overloaded, please try again later</p></td><td style={{ verticalAlign: "top" }}><p>Server overloaded. Retry later.</p></td></tr></tbody></table>
+<table style={{ display: "table", tableLayout: "fixed", width: "100%", overflowWrap: "anywhere" }}><colgroup><col style={{ width: "50%" }} /><col style={{ width: "50%" }} /></colgroup><thead><tr><th style={{ verticalAlign: "top" }}><p><strong>Error code</strong></p></th><th style={{ verticalAlign: "top" }}><p><strong>Description</strong></p></th></tr></thead><tbody><tr><td style={{ verticalAlign: "top" }}><p>400 - Invalid Request Error</p></td><td style={{ verticalAlign: "top" }}><p>The request is invalid. See the error message for details.</p></td></tr><tr><td style={{ verticalAlign: "top" }}><p>401 - Invalid API-key provided</p></td><td style={{ verticalAlign: "top" }}><p>The API key is incorrect.</p></td></tr><tr><td style={{ verticalAlign: "top" }}><p>429 - Rate limit reached for requests</p></td><td style={{ verticalAlign: "top" }}><p>QPS or QPM limit exceeded.</p></td></tr><tr><td style={{ verticalAlign: "top" }}><p>429 - You exceeded your current quota, please check your plan and billing details</p></td><td style={{ verticalAlign: "top" }}><p>Quota exceeded or account in arrears.</p></td></tr><tr><td style={{ verticalAlign: "top" }}><p>500 - The server had an error while processing your request</p></td><td style={{ verticalAlign: "top" }}><p>Server error.</p></td></tr><tr><td style={{ verticalAlign: "top" }}><p>503 - The engine is currently overloaded, please try again later</p></td><td style={{ verticalAlign: "top" }}><p>Server overloaded. Retry later.</p></td></tr></tbody></table>

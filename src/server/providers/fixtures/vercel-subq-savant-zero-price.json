@@ -1,0 +1,53 @@
+{
+  "data": [
+    {
+      "id": "subquadratic/subq-savant-1.4",
+      "object": "model",
+      "created": 1755815280,
+      "released": 1796169600,
+      "owned_by": "subquadratic",
+      "name": "SubQ Savant 1.4",
+      "description": "SubQ Savant 1.4 is Subquadratic's long-context reasoning model. It reads up to 4,194,304 tokens in one request, always reasons before it answers, and supports tool calling, JSON schema structured outputs, and image and PDF input.",
+      "context_window": 4194304,
+      "max_tokens": 4194304,
+      "type": "language",
+      "zdr": "none",
+      "no_training": "none",
+      "tags": [
+        "file-input",
+        "implicit-caching",
+        "reasoning",
+        "structured-output",
+        "tool-use",
+        "vision"
+      ],
+      "supported_specifications": ["v2", "v3", "v4"],
+      "modalities": {
+        "input": ["text", "image", "pdf"],
+        "output": ["text"]
+      },
+      "supported_parameters": [
+        "max_tokens",
+        "temperature",
+        "stop",
+        "tools",
+        "tool_choice",
+        "reasoning",
+        "include_reasoning",
+        "response_format",
+        "structured_outputs"
+      ],
+      "temperature": true,
+      "reasoning_options": [
+        {
+          "type": "effort",
+          "values": ["low", "high", "max"]
+        }
+      ],
+      "pricing": {
+        "input": "0",
+        "output": "0"
+      }
+    }
+  ]
+}

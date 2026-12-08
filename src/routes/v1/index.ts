@@ -17,6 +17,9 @@ export const serviceIndex = {
     provider: halGet('/v1/providers/{provider}', {
       example: '/v1/providers/anthropic',
     }),
+    credentials: halGet('/v1/providers/{provider}/credentials', {
+      example: '/v1/providers/anthropic/credentials',
+    }),
     models: halGet(
       '/v1/models{?activity,provider,capability,q,provenance,pricing}',
       {

@@ -39,3 +39,13 @@ export function normModelName(name: string): string {
     .replace(/\s+/g, ' ')
     .trim()
 }
+
+/**
+ * Path prefixes of a model card on docs.cloud.google.com. Google moved
+ * the cards from the first root to the second on 2026-12-07 (#857). A
+ * page can still link either spelling, so every matcher accepts both.
+ */
+export const VERTEX_MODEL_CARD_ROOTS = [
+  '/gemini-enterprise-agent-platform/models',
+  '/gemini/platform/models',
+] as const

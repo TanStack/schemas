@@ -102,10 +102,40 @@
     "body": "{\n  \"error\": {\n    \"message\": \"max_tokens is too large: 10000000. This model supports at most 16384 completion tokens, whereas you provided 10000000.\",\n    \"type\": \"invalid_request_error\",\n    \"param\": \"max_tokens\",\n    \"code\": \"invalid_value\"\n  }\n}"
   },
   {
+    "name": "openai-limits-gpt-6.2-astra",
+    "check": "limits",
+    "status": 400,
+    "body": "{\n  \"error\": {\n    \"message\": \"max_tokens is too large: 10000000. This model supports at most 128000 completion tokens, whereas you provided 10000000.\",\n    \"type\": \"invalid_request_error\",\n    \"param\": \"max_tokens\",\n    \"code\": \"invalid_value\"\n  }\n}"
+  },
+  {
+    "name": "openai-limits-max_tokens-gpt-6.2-astra",
+    "check": "limits",
+    "status": 400,
+    "body": "{\n  \"error\": {\n    \"message\": \"Unsupported parameter: 'max_tokens' is not supported with this model. Use 'max_completion_tokens' instead.\",\n    \"type\": \"invalid_request_error\",\n    \"param\": \"max_tokens\",\n    \"code\": \"unsupported_parameter\"\n  }\n}"
+  },
+  {
+    "name": "openai-off-gpt-4o-mini",
+    "check": "off",
+    "status": 400,
+    "body": "{\n  \"error\": {\n    \"message\": \"Unrecognized request argument supplied: reasoning_effort\",\n    \"type\": \"invalid_request_error\",\n    \"param\": null,\n    \"code\": null\n  }\n}"
+  },
+  {
     "name": "openai-off-gpt-5-mini",
     "check": "off",
     "status": 400,
     "body": "{\n  \"error\": {\n    \"message\": \"Unsupported value: 'reasoning_effort' does not support 'none' with this model. Supported values are: 'minimal', 'low', 'medium', and 'high'.\",\n    \"type\": \"invalid_request_error\",\n    \"param\": \"reasoning_effort\",\n    \"code\": \"unsupported_value\"\n  }\n}"
+  },
+  {
+    "name": "openai-off-gpt-6.2-astra",
+    "check": "off",
+    "status": 400,
+    "body": "{\n  \"error\": {\n    \"message\": \"Unsupported value: 'reasoning_effort' does not support 'none' with this model. Supported values are: 'low', 'medium', 'high', and 'xhigh'.\",\n    \"type\": \"invalid_request_error\",\n    \"param\": \"reasoning_effort\",\n    \"code\": \"unsupported_value\"\n  }\n}"
+  },
+  {
+    "name": "openai-off-gpt-6.2-sol",
+    "check": "off",
+    "status": 400,
+    "body": "{\n  \"error\": {\n    \"message\": \"Unsupported value: 'reasoning_effort' does not support 'none' with this model. Supported values are: 'low', 'medium', 'high', and 'xhigh'.\",\n    \"type\": \"invalid_request_error\",\n    \"param\": \"reasoning_effort\",\n    \"code\": \"unsupported_value\"\n  }\n}"
   },
   {
     "name": "openai-replay-gpt-4o-mini",
