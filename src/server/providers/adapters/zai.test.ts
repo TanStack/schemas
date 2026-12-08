@@ -747,6 +747,25 @@ Prices per 1M tokens.
     ).toThrow(/states no output cap/)
   })
 
+  it('names the request variant and quotes its text when no cap is stated', () => {
+    // Production polls of 2026-12-08 failed 23 times with only
+    // "zai: max_tokens description states no output cap", naming neither
+    // the path nor the text that stopped matching.
+    const reworded = 'The maximum number of tokens for model output.'
+    expect(() => zaiSpecFacts(spec({ textMaxTokens: reworded }))).toThrow(
+      'zai: max_tokens description states no output cap at /paas/v4/chat/completions (model glm-',
+    )
+    expect(() => zaiSpecFacts(spec({ textMaxTokens: reworded }))).toThrow(
+      `: ${JSON.stringify(reworded)}`,
+    )
+    expect(() => zaiSpecFacts(spec({ textMaxTokens: '' }))).toThrow(
+      /states no output cap at \/paas\/v4\/chat\/completions \(model [^)]+\): \(no description\)$/,
+    )
+    expect(() => parseZaiOutputCaps(reworded)).toThrow(
+      `zai: max_tokens description states no output cap: ${JSON.stringify(reworded)}`,
+    )
+  })
+
   it('drops a flag whose "supported by" clause it cannot read', () => {
     expect(zaiSupportedBy('A list of tools. A max of 128.', 'glm-5')).toBeNull()
     expect(
