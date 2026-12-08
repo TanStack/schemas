@@ -324,7 +324,9 @@ export function parseZaiOutputCaps(
     // Name the variant and quote what was read: a reworded sentence and a
     // dropped description both land here and need different fixes.
     const read =
-      description.trim() === '' ? 'no description' : JSON.stringify(description)
+      description.trim() === ''
+        ? 'no description'
+        : JSON.stringify(description.slice(0, 500))
     throw new Error(
       `${wording.label}: max_tokens description states no output cap${where ? ` at ${where}` : ''}: ${read}`,
     )
