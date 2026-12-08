@@ -17,6 +17,7 @@ import {
   BYTEPLUS_MODEL_LIST_URL,
   BYTEPLUS_RELEASE_URLS,
   BYTEPLUS_SQUARE_DETAIL,
+  fetchByteplusSquare,
   parseByteplusReleaseMakers,
   parseByteplusSquareMaker,
   BYTEPLUS_PRICING_URL,
@@ -26,6 +27,7 @@ import {
 } from './byteplus-pricing.ts'
 import type { ByteplusDoc } from './byteplus-pricing.ts'
 import modelListProviders from './fixtures/byteplus-model-list-providers.json'
+import squareDetail from './fixtures/byteplus-square-detail.json'
 import { BYTEPLUS_AUDIO_GENERATION_PRICING_URL } from './byteplus-audio-generation.ts'
 import {
   BYTEPLUS_ASR_PRICING_URL,
@@ -505,6 +507,27 @@ describe('byteplus spec generated from the Go SDK', () => {
   })
 })
 
+/** A rendered detail page that names `family` and lists no card. */
+function squareSilence(family: string): string {
+  return `"bootstrap":{"kind":"detail","modelName":"${family}","data":{"modelTabs":{"items":[]}}}`
+}
+
+/**
+ * Detail bootstrap in the live shape. `iconBefore` is an iconUrl placed
+ * ahead of displayName, which the old 600-character window would miss.
+ */
+function squareDetailCard(
+  family: string,
+  maker: string,
+  iconBefore = '',
+): string {
+  const vendor =
+    iconBefore === ''
+      ? `{"name":"Bytedance","displayName":"${maker}"}`
+      : `{"iconUrl":"${iconBefore}","displayName":"${maker}","name":"Bytedance"}`
+  return `"bootstrap":{"kind":"detail","modelName":"${family}","data":{"modelTabs":{"items":[{"model":{"name":"${family}","vendor":${vendor}}}]}}}`
+}
+
 /** Keyless listModels with each fixture page swapped by URL (`null`: 503). */
 async function listWith(pages: Record<string, (() => string) | null>) {
   const original = globalThis.fetch
@@ -520,7 +543,8 @@ async function listWith(pages: Record<string, (() => string) | null>) {
       const family = decodeURIComponent(
         href.slice(BYTEPLUS_SQUARE_DETAIL.length),
       )
-      return Promise.resolve(new Response(`"modelName":"${family}"`))
+      // A rendered page that names the family and lists no card.
+      return Promise.resolve(new Response(squareSilence(family)))
     }
     const doc = DOC_FIXTURES[href]
     if (doc) return Promise.resolve(new Response(doc()))
@@ -684,18 +708,82 @@ describe('byteplus maker (#710)', () => {
   })
 
   const squareCard = (family: string, maker: string) => () =>
-    `"model":{"name":"${family}","displayName":"Shown","vendor":{"name":"Bytedance","displayName":"${maker}"}}`
+    squareDetailCard(family, maker)
 
-  it('reads vendor.displayName when the card name is that family (#751)', () => {
-    const html = `${squareCard('seed-1-6', 'ByteDance')()} ${squareCard('glm-4-7', 'Z.AI')()}`
-    expect(parseByteplusSquareMaker(html, 'seed-1-6')).toBe('ByteDance')
-    expect(parseByteplusSquareMaker(html, 'glm-4-7')).toBe('Z.AI')
-    expect(parseByteplusSquareMaker('"modelName":"seed-asr"', 'seed-asr')).toBe(
-      null,
+  it('reads vendor.displayName from the live detail bootstrap (#873)', () => {
+    // Fetched 2026-12-08. The card is the page's `bootstrap` object, and
+    // displayName sits beside a long iconUrl, not in a fixed window.
+    expect(parseByteplusSquareMaker(squareDetail['seed-1-6'], 'seed-1-6')).toBe(
+      'ByteDance',
     )
+    expect(
+      parseByteplusSquareMaker(
+        squareDetail['skylark-embedding-vision'],
+        'skylark-embedding-vision',
+      ),
+    ).toBe('BytePlus')
+    expect(() =>
+      parseByteplusSquareMaker(squareDetail['not-found'], 'seed-1-6'),
+    ).toThrow(/model not on the page/)
+    // The page names this family and lists no card: silence, not a maker.
+    expect(
+      parseByteplusSquareMaker(squareSilence('seed-asr'), 'seed-asr'),
+    ).toBe(null)
     expect(() => parseByteplusSquareMaker('<html></html>', 'seed-1-6')).toThrow(
-      /model not on the page/,
+      /no detail bootstrap/,
     )
+    const longIcon = squareDetailCard('seed-1-6', 'ByteDance', 'x'.repeat(700))
+    expect(parseByteplusSquareMaker(longIcon, 'seed-1-6')).toBe('ByteDance')
+    expect(() =>
+      parseByteplusSquareMaker(
+        `"bootstrap":{"kind":"detail","modelName":"seed-1-6","data":{"modelTabs":{"items":[{"model":{"name":"seed-1-6","vendor":{"displayName":1}}}]}}}`,
+        'seed-1-6',
+      ),
+    ).toThrow(/not the card this parse reads/)
+  })
+
+  it('refetches a square page until it carries a detail bootstrap', async () => {
+    const original = globalThis.fetch
+    const bodies = ['<html></html>', squareDetail['seed-1-6']]
+    const fetchMock = vi.fn(() => {
+      const body = bodies.length > 1 ? bodies.shift() : bodies[0]
+      return Promise.resolve(new Response(body))
+    })
+    globalThis.fetch = fetchMock
+    try {
+      const url = `${BYTEPLUS_SQUARE_DETAIL}seed-1-6`
+      await expect(fetchByteplusSquare(url)).resolves.toBe(
+        squareDetail['seed-1-6'],
+      )
+      expect(fetchMock).toHaveBeenCalledTimes(2)
+    } finally {
+      globalThis.fetch = original
+    }
+  })
+
+  it('throws when every square fetch is the shell, and does not retry HTTP errors', async () => {
+    const original = globalThis.fetch
+    const url = `${BYTEPLUS_SQUARE_DETAIL}seed-1-6`
+    const shell = vi.fn(() => Promise.resolve(new Response('<html></html>')))
+    globalThis.fetch = shell
+    try {
+      await expect(fetchByteplusSquare(url)).rejects.toThrow(
+        `${url}: served no detail bootstrap 3 times`,
+      )
+      expect(shell).toHaveBeenCalledTimes(3)
+    } finally {
+      globalThis.fetch = original
+    }
+    const down = vi.fn(() =>
+      Promise.resolve(new Response('unavailable', { status: 503 })),
+    )
+    globalThis.fetch = down
+    try {
+      await expect(fetchByteplusSquare(url)).rejects.toThrow(/503/)
+      expect(down).toHaveBeenCalledTimes(1)
+    } finally {
+      globalThis.fetch = original
+    }
   })
 
   it('fills a snapshot the docs never name, and leaves a silent family unnamed', async () => {
