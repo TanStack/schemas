@@ -86,6 +86,29 @@ Embedding models charge for input tokens only. Prices are **per 1M tokens**.
 `,
 )
 
+/** The two live Video pricing rows (issue #882), on the fixture page. */
+const VIDEO_PAGE = PAGE.replace(
+  '| Pickle          | pickle       |',
+  `| Grok Imagine Video 1.5      | grok-imagine-video-1.5      | \`https://opencode.ai/inference/xai/v1/videos/generations\` | - |
+| Grok Imagine Video 1.5 Lite | grok-imagine-video-1.5-lite | \`https://opencode.ai/inference/xai/v1/videos/generations\` | - |
+| Pickle          | pickle       |`,
+).replace(
+  '\n## Privacy\n',
+  `
+### Video pricing
+
+Grok Imagine Video models charge for the seconds of video they deliver, at the per-second rate for the resolution you
+asked for when you created the job, plus $0.01 for each input image. A job that fails isn't charged.
+
+| Model                       | 480p           | 720p           | 1080p          | Input image   |
+| --------------------------- | -------------- | -------------- | -------------- | ------------- |
+| Grok Imagine Video 1.5      | $0.08 / second | $0.14 / second | $0.25 / second | $0.01 / image |
+| Grok Imagine Video 1.5 Lite | $0.02 / second | $0.03 / second | $0.14 / second | $0.01 / image |
+
+## Privacy
+`,
+)
+
 const doc = (text: string) => ({
   text,
   hash: 'a'.repeat(64),
@@ -205,6 +228,45 @@ describe('parseOpenCodePricing', () => {
         },
       ),
     ).toBeCloseTo(39)
+  })
+
+  it('prices video rows per delivered second by resolution', () => {
+    const cards = parseOpenCodePricing(doc(VIDEO_PAGE))
+    const video = cards.get('grok-imagine-video-1.5')!
+    const lite = cards.get('grok-imagine-video-1.5-lite')!
+    expect(video.inputs.resolution).toEqual({
+      param: 'resolution',
+      kind: 'enum',
+      values: ['480p', '720p', '1080p'],
+    })
+    // 5 seconds at $0.14, plus two input images at $0.01.
+    expect(
+      price(video, { resolution: '720p' }, { seconds: 5, input_images: 2 }),
+    ).toBeCloseTo(0.72)
+    expect(
+      price(lite, { resolution: '1080p' }, { seconds: 10, input_images: 0 }),
+    ).toBeCloseTo(1.4)
+    // No default resolution, seconds or image count: the page states none.
+    expect(() => price(video, {}, { seconds: 5, input_images: 0 })).toThrow()
+    expect(() => price(video, { resolution: '720p' }, {})).toThrow()
+  })
+
+  it('refuses a video row it cannot read, and an endpoint with no row', () => {
+    expect(() =>
+      parseOpenCodePricing(
+        doc(VIDEO_PAGE.replace('$0.25 / second', '$2.50 / clip')),
+      ),
+    ).toThrow(/unreadable video price row Grok Imagine Video 1.5/)
+    expect(() =>
+      parseOpenCodePricing(doc(VIDEO_PAGE.replace('| 1080p ', '| 4K    '))),
+    ).toThrow(/Video pricing header changed/)
+    expect(() =>
+      parseOpenCodePricing(
+        doc(
+          VIDEO_PAGE.replace(/\| Grok Imagine Video 1\.5 Lite \| \$.*\n/, ''),
+        ),
+      ),
+    ).toThrow(/Grok Imagine Video 1.5 Lite has an endpoint but no price row/)
   })
 
   it('prices embedding rows on input tokens only', () => {

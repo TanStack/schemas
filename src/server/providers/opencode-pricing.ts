@@ -2,7 +2,8 @@
  * OpenCode Zen prices from OpenCode's own console models page (issue #314).
  * Token rows are the Pricing table. Image models are the Image pricing
  * table (issue #100007). Embedding models are the Embedding pricing table,
- * input tokens only (issue #774). It is the only Zen price source: models.dev
+ * input tokens only (issue #774). Video models are the Video pricing table,
+ * per delivered second by resolution (issue #882). It is the only Zen price source: models.dev
  * `cost` is not read, and an id the page does not price states no price.
  */
 import { compileTokenCard } from '@modelschemas/rate-card'
@@ -19,6 +20,8 @@ export const OPENCODE_PRICING_URL =
 const PRICE_HEADER = ['Model', 'Input', 'Output', 'Cached Read', 'Cached Write']
 const IMAGE_HEADER = ['Model', 'Price', 'Notes']
 const EMBEDDING_HEADER = ['Model', 'Input']
+/** `$0.08 / second` under a resolution column, `$0.01 / image` under Input image. */
+const PER_SECOND = /^\$(\d+(?:\.\d+)?) \/ second$/
 const PRICE_LEVERS = [
   'input_tokens',
   'output_tokens',
@@ -126,6 +129,51 @@ function addPerImage(card: RateCard, usdEach: number): RateCard {
       ...card.inputs,
     },
     price: { '+': [{ '*': [{ var: 'num_images' }, usdEach] }, tokenPrice] },
+  }
+}
+
+/**
+ * One Video pricing row: "the seconds of video they deliver, at the
+ * per-second rate for the resolution you asked for when you created the
+ * job, plus $0.01 for each input image". Seconds and input images are
+ * billed quantities with no default; the page states no default resolution.
+ */
+function compileVideoPrice(
+  name: string,
+  resolutions: Array<string>,
+  cells: Array<string>,
+  source: RateCard['source'],
+): RateCard {
+  const unreadable = new Error(`opencode: unreadable video price row ${name}`)
+  if (cells.length !== resolutions.length + 1) throw unreadable
+  const perSecond: Record<string, number> = {}
+  resolutions.forEach((resolution, i) => {
+    const rate = PER_SECOND.exec(cells[i]!)
+    if (!rate) throw unreadable
+    perSecond[resolution] = Number(rate[1])
+  })
+  const perImage = PER_IMAGE.exec(cells.at(-1)!)
+  if (!perImage) throw unreadable
+  return {
+    inputs: {
+      seconds: { param: 'seconds', bound: 'usage', kind: 'number' },
+      resolution: { param: 'resolution', kind: 'enum', values: resolutions },
+      input_images: { param: 'input_images', bound: 'usage', kind: 'number' },
+    },
+    tables: { per_second: perSecond },
+    price: {
+      '+': [
+        {
+          '*': [
+            { var: 'seconds' },
+            { lookup: { table: 'per_second', keys: [{ var: 'resolution' }] } },
+          ],
+        },
+        { '*': [Number(perImage[1]), { var: 'input_images' }] },
+      ],
+    },
+    examples: [],
+    source,
   }
 }
 
@@ -244,7 +292,7 @@ function usd(value: string, name: string): number | undefined {
   return Number(match[1])
 }
 
-/** Listed id → card. Joins Pricing and Image pricing to the Endpoints table by model name. */
+/** Listed id → card. Joins the price tables to the Endpoints table by model name. */
 export function parseOpenCodePricing(
   doc: OpenCodePricingDoc,
 ): Map<string, RateCard> {
@@ -332,6 +380,33 @@ export function parseOpenCodePricing(
     }
   }
 
+  const videoTable = sectionTable(doc.text, 'Video pricing', 3)
+  const videoRows = new Map<string, Array<string>>()
+  const resolutions = videoTable?.[0]!.slice(1, -1) ?? []
+  if (videoTable) {
+    if (
+      videoTable[0]![0] !== 'Model' ||
+      videoTable[0]!.at(-1) !== 'Input image' ||
+      resolutions.length === 0 ||
+      new Set(resolutions).size !== resolutions.length ||
+      !resolutions.every((cell) => /^\d+p$/.test(cell))
+    ) {
+      throw new Error('opencode: pricing page Video pricing header changed')
+    }
+    for (const [name, ...cells] of videoTable.slice(2)) {
+      if (!name) throw new Error('opencode: unreadable video price row ')
+      if (
+        videoRows.has(name) ||
+        rows.has(name) ||
+        imageRows.has(name) ||
+        embeddingRows.has(name)
+      ) {
+        throw new Error(`opencode: ${name} is priced twice`)
+      }
+      videoRows.set(name, cells)
+    }
+  }
+
   const source = {
     url: OPENCODE_PRICING_URL,
     hash: doc.hash,
@@ -359,6 +434,11 @@ export function parseOpenCodePricing(
     if (!card) throw new Error(`opencode: unreadable price for ${id}`)
     cards.set(id, card)
   }
+  for (const [name, cells] of videoRows) {
+    const id = idByName.get(name)
+    if (!id) throw new Error(`opencode: price row ${name} names no model id`)
+    cards.set(id, compileVideoPrice(name, resolutions, cells, source))
+  }
   const imagePriced = new Set<string>()
   const unverified = new Set<string>()
   for (const [name, cells] of imageRows) {
@@ -374,12 +454,13 @@ export function parseOpenCodePricing(
   // The Endpoints table names the model set. A price table that ends early
   // (a blank line, a split table) would otherwise clear the rows after it.
   // An image model is priced in Image pricing, an embedding model in
-  // Embedding pricing, not in the token table.
+  // Embedding pricing, a video model in Video pricing, not in the token table.
   // An unverified image row is an explicit absence, not a missing row.
   for (const name of idByName.keys()) {
     if (
       !rows.has(name) &&
       !embeddingRows.has(name) &&
+      !videoRows.has(name) &&
       !imagePriced.has(name) &&
       !unverified.has(name)
     ) {
