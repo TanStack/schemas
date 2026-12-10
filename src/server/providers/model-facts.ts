@@ -359,7 +359,10 @@ export const DOCS_TTL_SECONDS = 6 * 60 * 60
 // (#759). A v63 entry is the video map alone.
 // v65: invalidate v64 entries from either branch, which may lack Gemini
 // video-output rates or xAI per-input-image prices.
-const DOCS_CACHE_VERSION = 'v65'
+// v66: Gemini Transcribe Live reads "Streaming audio (raw 16-bit PCM…)"
+// as input audio and "Streaming text transcripts" as output text (#885).
+// A v65 entry stored `modalities: null` and reported the cell.
+const DOCS_CACHE_VERSION = 'v66'
 
 /** Fresh-window key for one parsed docs page. Shared with the stale copy. */
 export function docsCacheKey(url: string): string {
