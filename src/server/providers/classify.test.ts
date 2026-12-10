@@ -175,6 +175,10 @@ describe('gemini model activity', () => {
     expect(geminiModelActivity('gemini-3.5-transcribe-live', GENERATE)).toBe(
       'audio',
     )
+    // Text transcripts on the page do not make this a chat row (#885).
+    expect(
+      geminiModelActivity('gemini-transcribe-live-1', ['bidiGenerateContent']),
+    ).toBe('audio')
     expect(
       geminiModelActivity('gemini-3.8-live', ['bidiGenerateContent']),
     ).toBe('audio')

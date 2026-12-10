@@ -185,6 +185,17 @@ const MEDIA: Record<string, string> = {
 const MEDIA_ORDER = [...new Set(Object.values(MEDIA))]
 
 /**
+ * Whole items a page uses for one medium. "Streaming audio" is the
+ * Transcribe Live input (raw 16-bit PCM is the qualifier in parentheses).
+ * "Streaming text transcripts" is that page's output. A shorter or
+ * different phrase is still unread (#885).
+ */
+const MEDIA_PHRASES: Record<string, string> = {
+  'streaming audio': 'audio',
+  'streaming text transcripts': 'text',
+}
+
+/**
  * Word-level timestamp metadata on the transcribe page. It is not a medium.
  * Dropping only this phrase keeps Text and Audio; any other unknown word
  * still rejects the whole list.
@@ -209,7 +220,7 @@ function mediaList(cell: string): Array<string> | null {
     .filter((item) => item !== '')
   for (const item of items) {
     if (NOT_MEDIA.has(item)) continue
-    const medium = MEDIA[item]
+    const medium = MEDIA_PHRASES[item] ?? MEDIA[item]
     if (!medium) return null
     found.add(medium)
   }
