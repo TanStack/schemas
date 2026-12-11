@@ -18,10 +18,10 @@
   "homepage": "https://modelschemas.com",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/TanStack/modelschemas.git",
+    "url": "git+https://github.com/TanStack/schemas.git",
     "directory": "packages/client"
   },
-  "bugs": "https://github.com/TanStack/modelschemas/issues",
+  "bugs": "https://github.com/TanStack/schemas/issues",
   "keywords": [
     "ai",
     "json-schema",
