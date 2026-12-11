@@ -1,5 +1,11 @@
 # @modelschemas/rate-card
 
+## 0.2.7
+
+### Patch Changes
+
+- f5236af: Point `repository` and `bugs` at `TanStack/schemas`, the repo's new name. npm provenance checks `repository.url` against the publishing repo.
+
 ## 0.2.6
 
 ### Patch Changes
