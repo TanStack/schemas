@@ -1,6 +1,6 @@
 {
   "name": "modelschemas",
-  "version": "0.2.6",
+  "version": "0.2.7",
   "description": "CLI for the modelschemas live AI model schema service.",
   "type": "module",
   "main": "./src/index.ts",
