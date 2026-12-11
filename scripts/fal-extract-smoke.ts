@@ -8,7 +8,7 @@
  *
  * Node, not bun: wrangler's remote bindings cannot run under bun
  * (oven-sh/bun#39247). Needs `wrangler login`, and `FAL_KEY` (env or
- * Doppler dev) for the endpoint's request properties.
+ * Source `development`) for the endpoint's request properties.
  */
 import { mkdtemp, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'

@@ -4,9 +4,67 @@
 // Runs only as a protected run (main needs a branch rule that requires a
 // pull request) in the `production` CI environment. The forge holds
 // CLOUDFLARE_API_TOKEN outside the container; the job sees a placeholder.
-// The Worker's runtime secrets stay where they are (Doppler prd ->
-// `pnpm run secrets:push`); this job does not touch them.
-import { defineWorkflow, manual, push, setup } from '@tanstack-source/ci'
+// After Deploy, syncWorkerSecrets() writes the other declared secrets
+// onto the production Worker. A missing value skips the job.
+import {
+  defineWorkflow,
+  manual,
+  push,
+  setup,
+  syncWorkerSecrets,
+} from '@tanstack-source/ci'
+
+/**
+ * Production Worker secrets. `CLOUDFLARE_API_TOKEN` is the job's own
+ * token and is not synced. `VITE_PUBLIC_*` and `BETTER_AUTH_URL` are
+ * CI variables, not secrets.
+ */
+const WORKER_SECRETS = [
+  'ADMIN_KEY',
+  'ANTHROPIC_API_KEY',
+  'ARK_API_KEY',
+  'ASSEMBLYAI_API_KEY',
+  'AWS_ACCESS_KEY_ID',
+  'AWS_SECRET_ACCESS_KEY',
+  'AZURE_OPENAI_API_KEY',
+  'BASETEN_API_KEY',
+  'BETTER_AUTH_SECRET',
+  'BFL_API_KEY',
+  'CARTESIA_API_KEY',
+  'CEREBRAS_API_KEY',
+  'COHERE_API_KEY',
+  'DASHSCOPE_API_KEY',
+  'DEEPGRAM_API_KEY',
+  'DEEPSEEK_API_KEY',
+  'ELEVENLABS_API_KEY',
+  'FAL_KEY',
+  'FIREWORKS_API_KEY',
+  'GEMINI_API_KEY',
+  'GITHUB_TOKEN',
+  'GROQ_API_KEY',
+  'HYPERBOLIC_API_KEY',
+  'JINA_API_KEY',
+  'KLING_API_KEY',
+  'LLM_GATEWAY_API_KEY',
+  'MISTRAL_API_KEY',
+  'MOONSHOT_API_KEY',
+  'NOVITA_API_KEY',
+  'OPENAI_API_KEY',
+  'OPENCODE_GO_API_KEY',
+  'PERPLEXITY_API_KEY',
+  'REPLICATE_API_TOKEN',
+  'RUNWAY_API_KEY',
+  'SAMBANOVA_API_KEY',
+  'SEED_SPEECH_API_KEY',
+  'STABILITY_API_KEY',
+  'TOGETHER_API_KEY',
+  'VOYAGE_API_KEY',
+  'XAI_API_KEY',
+] as const
+
+const workerSecretBindings = Object.fromEntries(
+  WORKER_SECRETS.map((name) => [name, {}]),
+)
 
 export default defineWorkflow('deploy', {
   // manual(): deploy main again with no new commit (`src workflow run deploy`).
@@ -14,9 +72,9 @@ export default defineWorkflow('deploy', {
   on: [push({ branches: ['main'] }), manual()],
 }).job('deploy', {
   environment: 'production',
-  secrets: { CLOUDFLARE_API_TOKEN: {} },
-  // Public config. `secrets:build` reads the two VITE_PUBLIC_* names from
-  // Doppler; wrangler reads CLOUDFLARE_ACCOUNT_ID.
+  secrets: { CLOUDFLARE_API_TOKEN: {}, ...workerSecretBindings },
+  // Public config. wrangler reads CLOUDFLARE_ACCOUNT_ID. The Vite build
+  // reads the two PostHog names.
   vars: [
     'CLOUDFLARE_ACCOUNT_ID',
     'VITE_PUBLIC_POSTHOG_PROJECT_TOKEN',
@@ -31,8 +89,7 @@ export default defineWorkflow('deploy', {
   steps: [
     {
       // An unset variable is undefined, and a production build with no
-      // PostHog values turns analytics off without an error. The same
-      // check as scripts/build-with-secrets.ts.
+      // PostHog values turns analytics off without an error.
       name: 'Check variables',
       run: 'for n in CLOUDFLARE_ACCOUNT_ID VITE_PUBLIC_POSTHOG_PROJECT_TOKEN VITE_PUBLIC_POSTHOG_HOST; do [ -n "$(printenv "$n")" ] || { echo "CI variable $n is not set (src variable set $n)" >&2; exit 1; }; done',
     },
@@ -42,5 +99,8 @@ export default defineWorkflow('deploy', {
     { name: 'Build', run: 'pnpm run build' },
     // D1 migrations, then wrangler deploy.
     { name: 'Deploy', run: 'pnpm run deploy:ci' },
+    // Edits the version that was just deployed. Declared secrets are
+    // required, so a missing production value skips the job first.
+    syncWorkerSecrets(),
   ],
 })

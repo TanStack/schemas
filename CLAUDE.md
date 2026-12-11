@@ -470,9 +470,12 @@ ones).
   `src/server`/`src/lib` code the route calls.
 - **Env**: `.env.local` holds `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`
   (http://localhost:3100 — JWT audiences are origin-bound), `ADMIN_KEY`,
-  optional provider keys (`pnpm run secrets:pull` from Doppler `dev`;
-  `DOPPLER_*` is stripped). Prod: `pnpm run secrets:push` or
-  `wrangler secret put`. README has the full production-setup + runbook.
+  optional provider keys (`pnpm run secrets:pull` from Source
+  `development`). A new provider key is `src secret set NAME --env
+  development` and `--env production`, plus its name in
+  `.source/workflows/deploy.ts`. Production Worker secrets reach the
+  Worker through `syncWorkerSecrets()` on that deploy. README has the
+  full production-setup + runbook.
 
 Credential records (#837) live in `src/server/credentials/records/<id>.ts`,
 one file per provider, and are served at

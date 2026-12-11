@@ -359,10 +359,19 @@ pnpm run dev              # then, in another shell:
 curl -X POST http://localhost:3100/v1/admin/sync/openrouter -H "X-Admin-Key: $ADMIN_KEY"
 ```
 
-Secrets live in `.env.local` (see CLAUDE.md). Pull them from Doppler:
+Secrets live in `.env.local` (see CLAUDE.md). Pull them from TanStack
+Source `development`:
 
 ```bash
-pnpm run secrets:pull     # Doppler `dev` → .env.local (strips DOPPLER_*)
+pnpm run secrets:pull     # Source development → .env.local
+```
+
+A new provider key goes in both environments, and its name goes in
+`secrets` in `.source/workflows/deploy.ts`:
+
+```bash
+src secret set NAME --env development < name.txt
+src secret set NAME --env production < name.txt
 ```
 
 `ADMIN_KEY` gates `POST /v1/admin/sync/{provider}`,
@@ -375,23 +384,19 @@ catalog in one streamed response, for the git mirror). Useful scripts:
 upstream spec, no service needed).
 
 PostHog browser and API analytics use `VITE_PUBLIC_POSTHOG_PROJECT_TOKEN`
-and `VITE_PUBLIC_POSTHOG_HOST`. Store these in the relevant Doppler config
-and pull them into `.env.local` for development. These are public SDK
+and `VITE_PUBLIC_POSTHOG_HOST`. Store these as Source CI variables
+(`src variable set NAME --env development` and `--env production`) and
+pull the development values into `.env.local`. These are public SDK
 configuration values, not personal API credentials. Keep personal API keys
 out of `VITE_PUBLIC_*` variables, which are included in the browser bundle.
 The existing `POSTHOG_PROJECT_KEY` Worker secret separately captures ingest
 signals.
 
-Vite reads the public variables at build time. Configure both variables in
-the Cloudflare Workers Builds environment before building production, or
-build locally with `pnpm run secrets:build` (defaults to Doppler `prd`;
-use `pnpm run secrets:build --config dev` for another config). This injects
-only `VITE_PUBLIC_*` values from Doppler into the build process without
-writing them to disk.
-`secrets:push` only supplies Worker runtime bindings; it does not configure
-the browser bundle, and skips `VITE_*` bindings. A build without these variables disables the new
+Vite reads the public variables at build time. The production deploy job
+already has both as CI variables. A build without them disables the new
 analytics integration in production; development reports missing
-configuration with an error.
+configuration with an error. Production variable values are write-only,
+so a laptop build uses the development values from `.env.local`.
 
 ## Production setup
 
@@ -409,7 +414,7 @@ configuration with an error.
    pnpm run seed -- --remote
    ```
 
-3. Secrets (`wrangler secret put <NAME>`): `BETTER_AUTH_SECRET` (32+ random
+3. Secrets live on TanStack Source. `BETTER_AUTH_SECRET` (32+ random
    bytes), `ADMIN_KEY`, and optionally provider keys — `OPENAI_API_KEY`,
    `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, `XAI_API_KEY`,
    `ELEVENLABS_API_KEY`, `FAL_KEY`, `ARK_API_KEY`. Providers without keys are
@@ -424,26 +429,24 @@ configuration with an error.
    `raw.githubusercontent.com` fetches, including the BytePlus Go SDK, stay
    unauthenticated, and both polls still run when the token is absent. Set
    the `BETTER_AUTH_URL` var in `wrangler.jsonc` to the deployed origin
-   (agent JWT audiences are origin-bound).
+   (agent JWT audiences are origin-bound). `BETTER_AUTH_URL` and
+   `VITE_PUBLIC_*` are Source CI variables, not secrets.
 
-   Rather than setting them one at a time, reconcile against Doppler:
+   A new provider key is set in both environments, then named in
+   `.source/workflows/deploy.ts`:
 
    ```bash
-   pnpm run secrets:check   # Doppler prd ↔ Worker (names only)
-   pnpm run secrets:push    # apply (one wrangler secret bulk call)
+   src secret set NAME --env development < name.txt
+   src secret set NAME --env production < name.txt
    ```
 
-   It runs locally against your existing Doppler and wrangler logins, so no
-   token goes near CI. Doppler is the source of truth: every name in the
-   config is pushed except the remove list (`DOPPLER_*` context vars, and
-   `BETTER_AUTH_URL` which is already a wrangler `vars` binding, and
-   `VITE_*` build-time configuration).
-   Secrets are written into a new Worker version rather
-   than the live one (the live API refuses while an undeployed preview
-   version exists); the next deploy inherits them. Nothing is ever deleted.
-   Deliberately NOT a CI job: that would need a long-lived Doppler service
-   token plus a Cloudflare API token in GitHub, turning repo write access
-   into full production compromise.
+   Local scripts read `development` (`pnpm run secrets:pull`, or
+   `--env preview`). Production values are write-only, so nothing on a
+   laptop can read them back. The deploy job's `syncWorkerSecrets()` step
+   writes the declared production secrets onto the Worker after deploy.
+   The production environment has to name that Worker first
+   (`src env set production --worker <account id>/modelschemas`). Naming
+   it wipes write-only values, so enter the production secrets after that.
 
 4. Deploy and warm:
 
@@ -498,6 +501,10 @@ Steps:
   follows the build-emitted redirect (`.wrangler/deploy/config.json`) to the
   real worker config at `dist/server/wrangler.json`. Deploying the repo-root
   `wrangler.jsonc` directly will not work.
+- **Sync Worker secrets:** `syncWorkerSecrets()` writes the job's
+  declared production secrets onto the Worker version just deployed.
+  `CLOUDFLARE_API_TOKEN` stays the job's token and is not copied. A
+  missing declared secret skips the job before deploy.
 
 Only `main` deploys: preview versions would share the production D1
 binding, so migrations must never run from another branch.
@@ -515,17 +522,17 @@ CLOUDFLARE_ACCOUNT_ID=<account> pnpm exec wrangler deployments list --name model
 The newest `Created:` must postdate the merge. If it does not, the Builds
 connection is broken (the move to `TanStack/modelschemas` dropped it —
 #553 — and #557 stayed undeployed for two days while every FAL extract kept
-failing on the old model id, #552). Reconnect it, or deploy by hand with
-the production browser config:
+failing on the old model id, #552). Reconnect it, or deploy by hand:
 
 ```bash
-DOPPLER_PROJECT=modelschemas CLOUDFLARE_ACCOUNT_ID=<account> \
-  pnpm run secrets:build && pnpm run deploy:ci
+CLOUDFLARE_ACCOUNT_ID=<account> pnpm run deploy
 ```
 
-`DOPPLER_PROJECT` is needed because the secrets scripts pass no
-`--project`; `CLOUDFLARE_ACCOUNT_ID` because wrangler cannot pick between
-two authorised accounts non-interactively.
+`CLOUDFLARE_ACCOUNT_ID` is set because wrangler cannot pick between two
+authorised accounts non-interactively. That build reads `VITE_PUBLIC_*`
+from `.env.local` (Source `development`). The production values are
+write-only, and the CI deploy is what builds with them. A hand deploy
+does not run `syncWorkerSecrets()`.
 
 ## Releasing on npm
 

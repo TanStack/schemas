@@ -16,8 +16,10 @@ a one-off backfill.
 ## Each turn
 
 Before starting, check your own checkout has `.env.local` (`pnpm run
-secrets:pull` creates it where Doppler is set up). Agents copy it: Doppler
-is scoped to a directory, so `secrets:pull` fails in a new worktree.
+secrets:pull` creates it from Source `development`). Agents copy it: a new
+worktree has no `.env.local`. A new provider key is `src secret set NAME
+--env development` and `--env production`, plus its name in
+`.source/workflows/deploy.ts`.
 
 1. Run `pnpm run gap:report`. If every provider with chat rows scores 1,
    stop the loop and report. Facts in `docs/source-silent/` are already

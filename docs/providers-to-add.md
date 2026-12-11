@@ -13,8 +13,10 @@ batch are shipped; remaining rows are the AI SDK vendors we still lack.
   still sync, model list is skipped. So a provider can ship schema-only first,
   key added later.
 
-Set each secret in Doppler under the name in the **Secret** column (must match
-`ProviderSecrets` in `src/server/providers/types.ts`). Console URLs are
+Set each secret with `src secret set NAME --env development` and
+`--env production`, and add `NAME` to `secrets` in
+`.source/workflows/deploy.ts`. The name in the **Secret** column must match
+`ProviderSecrets` in `src/server/providers/types.ts`. Console URLs are
 best-known — confirm on signup.
 
 ## Already shipped — core
