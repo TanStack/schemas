@@ -1,5 +1,12 @@
 # @modelschemas/client
 
+## 0.2.6
+
+### Patch Changes
+
+- 2527211: A rate-card `count` input treats one object as 1 and null as 0, so an xAI image edit can count `image` or `images`. Grok Imagine cards add the models-page per-input-image fee, and `quality: auto` bills medium when source images are present.
+- 5b6c34a: `GET /v1/providers/{provider}/credentials` records how an agent obtains that provider's API key. A known provider with no record returns `recorded: false`. `GET /v1/status` adds optional `staleCredentials` when a method is older than 90 days.
+
 ## 0.2.5
 
 ### Patch Changes

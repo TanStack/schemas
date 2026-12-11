@@ -1,5 +1,14 @@
 # modelschemas
 
+## 0.2.6
+
+### Patch Changes
+
+- Updated dependencies [2527211]
+- Updated dependencies [5b6c34a]
+  - @modelschemas/client@0.2.6
+  - @modelschemas/codegen@0.2.6
+
 ## 0.2.5
 
 ### Patch Changes
