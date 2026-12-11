@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import {
   envRecord,
   formatEnvFile,
+  namedValues,
   parseEnvFile,
   parseEnvFlag,
 } from './secrets.ts'
@@ -27,6 +28,37 @@ describe('envRecord', () => {
       POSTHOG_PROJECT_KEY: 'from-secret',
       BETTER_AUTH_URL: 'http://localhost:3100',
     })
+  })
+})
+
+describe('namedValues', () => {
+  it('returns rows when the array is well formed, including an empty value', () => {
+    expect(
+      namedValues(
+        { secrets: [{ name: 'ADMIN_KEY', value: '' }] },
+        'secrets',
+        'development',
+      ),
+    ).toEqual([{ name: 'ADMIN_KEY', value: '' }])
+  })
+
+  it('throws when the array is missing, naming the environment', () => {
+    expect(() => namedValues({}, 'variables', 'preview')).toThrow(
+      'Source preview response has no variables array',
+    )
+  })
+
+  it('throws when a row is malformed, naming the environment', () => {
+    expect(() =>
+      namedValues(
+        { secrets: [{ name: 'ADMIN_KEY' }] },
+        'secrets',
+        'development',
+      ),
+    ).toThrow('Source development secrets row is malformed')
+    expect(() =>
+      namedValues({ secrets: ['ADMIN_KEY'] }, 'secrets', 'development'),
+    ).toThrow('Source development secrets row is malformed')
   })
 })
 

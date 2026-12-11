@@ -36,8 +36,8 @@ export function sourceEnv(env: string): Record<string, string> {
   ])
   const parsed = parseJson(raw, `Source ${env}`)
   return envRecord(
-    namedValues(parsed, 'secrets'),
-    namedValues(parsed, 'variables'),
+    namedValues(parsed, 'secrets', env),
+    namedValues(parsed, 'variables', env),
   )
 }
 
@@ -48,20 +48,16 @@ export function sourceEnv(env: string): Record<string, string> {
 export function sourceSecret(name: string, env = 'development'): string {
   const fromEnv = process.env[name]?.trim()
   if (fromEnv) return fromEnv
-  let value = ''
-  try {
-    value = run('src', [
-      'secret',
-      'get',
-      name,
-      '--env',
-      env,
-      '-R',
-      sourceRepo(),
-    ]).trim()
-  } catch {
-    value = ''
-  }
+  // A failed `src` call throws. Only an empty value means the secret is missing.
+  const value = run('src', [
+    'secret',
+    'get',
+    name,
+    '--env',
+    env,
+    '-R',
+    sourceRepo(),
+  ]).trim()
   if (value === '') {
     throw new Error(
       `${name} is missing from the environment and from Source ${env}.`,
@@ -89,20 +85,26 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
-function namedValues(
+export function namedValues(
   parsed: Record<string, unknown>,
   key: 'secrets' | 'variables',
+  env: string,
 ): Array<{ name: string; value: string }> {
   const rows = parsed[key]
-  if (!Array.isArray(rows)) return []
+  if (!Array.isArray(rows)) {
+    throw new Error(`Source ${env} response has no ${key} array`)
+  }
   const out: Array<{ name: string; value: string }> = []
   for (const row of rows) {
-    if (!isRecord(row)) continue
+    if (!isRecord(row)) {
+      throw new Error(`Source ${env} ${key} row is malformed`)
+    }
     const name = row.name
     const value = row.value
-    if (typeof name === 'string' && typeof value === 'string') {
-      out.push({ name, value })
+    if (typeof name !== 'string' || typeof value !== 'string') {
+      throw new Error(`Source ${env} ${key} row is malformed`)
     }
+    out.push({ name, value })
   }
   return out
 }
@@ -123,12 +125,14 @@ function parseJson(text: string, label: string): Record<string, unknown> {
 function run(command: string, commandArgs: Array<string>): string {
   const result = spawnSync(command, commandArgs, {
     encoding: 'utf8',
-    // Inherit stderr so auth errors are visible. Capture stdout so a
-    // secret payload never reaches the terminal.
-    stdio: ['pipe', 'pipe', 'inherit'],
+    // Capture both streams. Stdout may be a secret, so only stderr goes
+    // into the error. Callers see a timeout as a timeout.
+    stdio: ['pipe', 'pipe', 'pipe'],
   })
-  if (result.status !== 0) {
-    throw new Error(`${command} ${commandArgs[0] ?? ''} failed`)
+  if (result.error || result.status !== 0) {
+    const detail = result.stderr.trim() || result.error?.message || ''
+    const failed = `${command} ${commandArgs[0] ?? ''} failed`
+    throw new Error(detail === '' ? failed : `${failed}: ${detail}`)
   }
   return result.stdout
 }
