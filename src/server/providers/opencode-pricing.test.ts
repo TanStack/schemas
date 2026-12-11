@@ -1,4 +1,5 @@
 import { price } from '@modelschemas/rate-card'
+import { verifyExamples } from '@modelschemas/rate-card/evaluator'
 import type { RateCard } from '@modelschemas/rate-card'
 import { describe, expect, it } from 'vitest'
 
@@ -42,12 +43,14 @@ Below are the prices **per 1M tokens**.
 ## Privacy
 `
 
-/** The three live Image pricing rows (issue #100007), on the fixture page. */
+/** The live Image pricing rows (issues #100007 and #889), on the fixture page. */
 const IMAGE_PAGE = PAGE.replace(
   '| Pickle          | pickle       |',
   `| GPT Image 2.5 Sunburst | gpt-image-2.5-sunburst | \`https://opencode.ai/inference/openai/v1/images/generations\` | \`@ai-sdk/openai\` |
+| Nano Banana 3          | gemini-nano-banana-3   | \`https://opencode.ai/inference/google/v1beta/models/gemini-nano-banana-3:generateContent\` | \`@ai-sdk/google\` |
 | Nano Banana 2.1        | gemini-nano-banana-2.1 | \`https://opencode.ai/inference/google/v1beta/models/gemini-nano-banana-2.1:generateContent\` | \`@ai-sdk/google\` |
 | Grok Imagine Image 2.0 | grok-imagine-image-2.0 | \`https://opencode.ai/inference/xai/v1/images/generations\` | \`@ai-sdk/xai\` |
+| Seedream 5.5           | seedream-5.5           | \`https://opencode.ai/inference/openrouter/api/v1/images\` | \`@openrouter/ai-sdk-provider\` |
 | Pickle          | pickle       |`,
 ).replace(
   '\n## Privacy\n',
@@ -57,8 +60,15 @@ const IMAGE_PAGE = PAGE.replace(
 | Model                  | Price                                | Notes                                                                                        |
 | ---------------------- | ------------------------------------ | -------------------------------------------------------------------------------------------- |
 | GPT Image 2.5 Sunburst | $1.00 / image                        | Plus $8 / $30 per 1M input / output tokens, and $2 per 1M cached input tokens.              |
+| Nano Banana 3          | $1.50 / $7.50 / $30.00 per 1M tokens | Input / text output / image output. About $0.034 per 1K image, $0.050 per 2K, $0.113 per 4K. |
 | Nano Banana 2.1        | $1.50 / $7.50 / $30.00 per 1M tokens | Input / text output / image output. About $0.034 per 1K image, $0.050 per 2K, $0.113 per 4K. |
 | Grok Imagine Image 2.0 | $0.04 / image                        | $0.01 per input image; quality and resolution can raise the output price to $0.05\u2013$0.08. |
+| Seedream 5.5           | $0.020\u2013$0.035 / image           | $0.008 per input image. Output billed by returned pixels; each layer bills as an image.      |
+
+**Seedream 5.5:** The returned image decides the output price, not the requested resolution. A 1K 1024\u00d71024 image
+is $0.020; the default 2048\u00d72048 image is $0.035; a 2K 16:9 image at 2048\u00d71152 is $0.020. Output is $0.020 up to
+2.60 MP and $0.035 up to 4.62 MP. A reference image costs $0.008, and a layer decomposition bills each returned layer as
+an output image.
 
 ## Privacy
 `,
@@ -228,6 +238,44 @@ describe('parseOpenCodePricing', () => {
         },
       ),
     ).toBeCloseTo(39)
+    // Nano Banana 3 states the same token triple as 2.1.
+    expect(cards.get('gemini-nano-banana-3')).toMatchObject({
+      tables: banana.tables,
+    })
+    const seed = cards.get('seedream-5.5')!
+    // Returned pixels, not the requested size. 1024×1024 is 1.05 MP ($0.020),
+    // 2048×1152 is 2.36 MP ($0.020), 2048×2048 is 4.19 MP ($0.035).
+    expect(
+      price(seed, {}, { megapixels: 1.048576, num_images: 1, input_images: 0 }),
+    ).toBeCloseTo(0.02)
+    expect(
+      price(seed, {}, { megapixels: 2.359296, num_images: 1, input_images: 0 }),
+    ).toBeCloseTo(0.02)
+    expect(
+      price(seed, {}, { megapixels: 4.194304, num_images: 1, input_images: 1 }),
+    ).toBeCloseTo(0.043)
+    // Each returned layer is another output image at that size.
+    expect(
+      price(seed, {}, { megapixels: 1.048576, num_images: 2, input_images: 0 }),
+    ).toBeCloseTo(0.04)
+    expect(seed.inputs.megapixels).toEqual({
+      param: 'megapixels',
+      bound: 'usage',
+      kind: 'number',
+    })
+    // 2.60 MP is still the lower rate; the page states no rate above 4.62.
+    expect(
+      price(seed, {}, { megapixels: 2.6, num_images: 1, input_images: 0 }),
+    ).toBeCloseTo(0.02)
+    expect(
+      price(seed, {}, { megapixels: 4.62, num_images: 1, input_images: 0 }),
+    ).toBeCloseTo(0.035)
+    expect(() =>
+      price(seed, {}, { megapixels: 4.63, num_images: 1, input_images: 0 }),
+    ).toThrow()
+    // No default image count or reference count.
+    expect(() => price(seed, {}, { megapixels: 2.6, num_images: 1 })).toThrow()
+    expect(verifyExamples(seed).every((result) => result.ok)).toBe(true)
   })
 
   it('prices video rows per delivered second by resolution', () => {
@@ -384,7 +432,7 @@ describe('parseOpenCodePricing', () => {
         'About $0.034 per 1K image, $0.050 per 2K, $0.113 per 4K.',
         '1K is $0.034, 2K is $0.050 and 4K is $0.113.',
       ),
-      /unreadable image price row Nano Banana 2.1/,
+      /unreadable image price row Nano Banana 3/,
     ],
     [
       'an unruled band removed from the image table',
@@ -414,6 +462,19 @@ describe('parseOpenCodePricing', () => {
         '| GPT Image 2.5 Sunburst            | $1.00           | $1.00           | -               | -            |\n| Pickle                            | Free',
       ),
       /GPT Image 2.5 Sunburst is priced twice/,
+    ],
+    [
+      'a pixel band with no size rule',
+      IMAGE_PAGE.replace('\n**Seedream 5.5:**', '\n**Seedream 5.0:**'),
+      /unreadable image price row Seedream 5.5/,
+    ],
+    [
+      'a pixel band whose note disagrees with the cell',
+      IMAGE_PAGE.replace('up to 4.62 MP', 'up to 9.00 MP').replace(
+        '$0.035 up to 9.00 MP',
+        '$0.040 up to 9.00 MP',
+      ),
+      /unreadable image price row Seedream 5.5/,
     ],
     [
       'a changed image header',
