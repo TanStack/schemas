@@ -29,4 +29,4 @@ const integrity = await verifyIntegrity({ outDir: 'src/modelschemas', selections
 ```
 
 Docs: [modelschemas.com/docs](https://modelschemas.com/docs) · Source:
-[github.com/TanStack/modelschemas](https://github.com/TanStack/modelschemas)
+[github.com/TanStack/schemas](https://github.com/TanStack/schemas)

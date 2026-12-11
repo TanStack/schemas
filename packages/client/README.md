@@ -38,4 +38,4 @@ independently verifiable.
 
 Docs: [modelschemas.com/docs](https://modelschemas.com/docs) · API spec:
 [/openapi.json](https://modelschemas.com/openapi.json) · Source:
-[github.com/TanStack/modelschemas](https://github.com/TanStack/modelschemas)
+[github.com/TanStack/schemas](https://github.com/TanStack/schemas)

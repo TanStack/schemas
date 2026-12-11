@@ -554,15 +554,15 @@ then stage-only trusted publishers. Repeat that only when adding a **new
 package name**.
 
 Trusted-publisher config on every package must match. Trusted publishing
-is bound to the repo path, so the `modelschemas/modelschemas` publisher
-does not survive the move: re-run this for every `@modelschemas/*` package
+is bound to the repo path, so a publisher does not survive a move or a
+rename (last: `TanStack/modelschemas` to `TanStack/schemas`, 2026-12): re-run this for every `@modelschemas/*` package
 and for unscoped `modelschemas`.
 
 ```bash
 npm install -g npm@11.19.0  # trust/stage need >= 11.15; npm 12 wants Node 24.15+
 npm trust github <name> \
   --file publish.yml \
-  --repo TanStack/modelschemas \
+  --repo TanStack/schemas \
   --env npm \
   --allow-stage-publish
 ```

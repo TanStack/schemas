@@ -7,8 +7,8 @@ export const Route = createFileRoute('/examples')({
   component: Examples,
 })
 
-const CLONE_SNIPPET = `git clone https://github.com/TanStack/modelschemas
-cd modelschemas && pnpm install
+const CLONE_SNIPPET = `git clone https://github.com/TanStack/schemas
+cd schemas && pnpm install
 cd examples/schema-studio && pnpm run dev`
 
 function Examples() {

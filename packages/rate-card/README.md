@@ -174,4 +174,4 @@ same listing shape for those tiers. Omit them and the card prices only
 compiled from that list refuse `priority` and `flex`.
 
 Docs: [modelschemas.com/docs](https://modelschemas.com/docs) · Source:
-[github.com/TanStack/modelschemas](https://github.com/TanStack/modelschemas)
+[github.com/TanStack/schemas](https://github.com/TanStack/schemas)
