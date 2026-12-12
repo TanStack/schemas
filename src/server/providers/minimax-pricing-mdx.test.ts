@@ -230,6 +230,14 @@ describe('minimaxPricingSection', () => {
     )
   })
 
+  it('throws on a _mintAsset test other than `function`, with its place', () => {
+    const html = withImage(MINT_ASSET.replace('===`function`', '===`object`'))
+    expect(html).not.toBe(withImage(MINT_ASSET))
+    expect(() => section(html)).toThrow(
+      /minimax: an unread `typeof` test in the compiled MDX at \d+/,
+    )
+  })
+
   it('throws on a _mintAsset image inside the price section', () => {
     const html = minimaxPricingHtml(
       MINIMAX_PRICING_LLM_MDX.replace(
