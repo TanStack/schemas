@@ -182,12 +182,12 @@ const ENDPOINT_FILTER_MAX = 50
 
 /** Non-retryable upstream failure — thrown through the retry loop as-is. */
 class FalFetchError extends Error {
-  constructor(
-    message: string,
-    readonly status: number,
-    readonly body: string,
-  ) {
+  readonly status: number
+  readonly body: string
+  constructor(message: string, status: number, body: string) {
     super(message)
+    this.status = status
+    this.body = body
   }
 }
 

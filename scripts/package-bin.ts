@@ -1,4 +1,5 @@
 import { createRequire } from 'node:module'
+import { dirname, join } from 'node:path'
 
 const require = createRequire(import.meta.url)
 
@@ -10,5 +11,7 @@ export function packageBin(name: string): string {
   const bin = manifest.bin
   const relative = typeof bin === 'string' ? bin : bin?.[name]
   if (!relative) throw new Error(`${name} has no "${name}" bin`)
-  return require.resolve(`${name}/${relative.replace(/^\.\//, '')}`)
+  // Joined to the manifest's folder: a package with `exports` (wrangler)
+  // does not let its bin be resolved as a subpath.
+  return join(dirname(require.resolve(`${name}/package.json`)), relative)
 }

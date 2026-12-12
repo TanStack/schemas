@@ -218,5 +218,7 @@ export async function main(
 }
 
 if (import.meta.main) {
-  process.exit(await main())
+  // Not process.exit: it drops what a pipe has not read yet, and the JSON
+  // report is longer than one pipe buffer.
+  process.exitCode = await main()
 }

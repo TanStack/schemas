@@ -103,7 +103,13 @@ PostHog every 15 minutes and opens one fix PR per recurring ingest failure
 an open PR, or one opened in the last 24 hours, stops a new fix). Fixes
 start only on the :07 tick of an even UTC hour. An upstream cause gets a
 PR that adds a JSON entry under `docs/monitor-residuals/`, which
-`pending` matches in code (no model reads it). They import `@tanstack-source/ci`,
+`pending` matches in code (no model reads it). `agent-workflows/fill-gaps.ts`
+picks one provider every 3 hours from the gap report and opens one PR
+(branch `agent/fill-gaps/<provider>`, also the dedupe key): a fix, a
+source-silent line, or `docs/fill-gaps-blocked/<provider>.json`, which
+`pick` matches by file name. It fills only the providers in `FILL_HOSTS`
+(a job's egress is a fixed list) and holds no secret: the dev server runs
+with `LOCAL_BINDINGS_ONLY=1` (no remote BROWSER or AI binding). They import `@tanstack-source/ci`,
 which is not installed here, so tsc, oxlint and the lefthook lint skip
 `.source/**`; only oxfmt checks it.
 
