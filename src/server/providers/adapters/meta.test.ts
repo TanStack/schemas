@@ -421,7 +421,7 @@ describe('Meta native docs', () => {
       [
         models.replace('<code>sam-3.1</code>', '<code>muse-image-1.0</code>'),
         {},
-        'meta docs: duplicate model ID muse-image-1.0',
+        'meta docs: duplicate model ID muse-image-1.0 in models page Muse Image and models page Segment Anything Model',
       ],
     ] as const)
       expect(() => parseMetaModels(html, { ...pages, ...family })).toThrow(

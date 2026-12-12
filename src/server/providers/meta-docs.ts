@@ -158,10 +158,13 @@ export function parseMetaModels(
   families: Record<string, string>,
 ): Array<ModelInfo> {
   const out: Array<ModelInfo> = []
-  const seen = new Set<string>()
-  const add = (model: ModelInfo) => {
-    if (seen.has(model.rawId)) fail(`duplicate model ID ${model.rawId}`)
-    seen.add(model.rawId)
+  // Where each ID was first read, so a duplicate names both places.
+  const seen = new Map<string, string>()
+  const add = (model: ModelInfo, where: string) => {
+    const first = seen.get(model.rawId)
+    if (first !== undefined)
+      fail(`duplicate model ID ${model.rawId} in ${first} and ${where}`)
+    seen.set(model.rawId, where)
     out.push(model)
   }
   for (const section of sections(html, 2)) {
@@ -191,7 +194,7 @@ export function parseMetaModels(
           .map((m) => m.rawId)
         if ([...standard].sort().join() !== [...ids].sort().join())
           fail(`${section.name} page disagrees with the model table`)
-        models.forEach(add)
+        for (const model of models) add(model, `${section.name} page`)
         continue
       }
       const inputCol = head.findIndex(
@@ -216,23 +219,26 @@ export function parseMetaModels(
             : section.name === 'Muse Voice Transcribe'
               ? 'audio'
               : null
-        add({
-          rawId,
-          // One-row tables sit under the heading that names their line.
-          displayName: head.includes('Family')
-            ? (row[1] ?? null)
-            : rows.length === 2
-              ? section.name
-              : null,
-          activity,
-          modalities: { input: csv(input), output: csv(output) },
-          contextWindow: null,
-          maxOutput: null,
-          capabilities,
-          pricing: null,
-          reasoning: null,
-          providerMetadata: { family: section.name },
-        })
+        add(
+          {
+            rawId,
+            // One-row tables sit under the heading that names their line.
+            displayName: head.includes('Family')
+              ? (row[1] ?? null)
+              : rows.length === 2
+                ? section.name
+                : null,
+            activity,
+            modalities: { input: csv(input), output: csv(output) },
+            contextWindow: null,
+            maxOutput: null,
+            capabilities,
+            pricing: null,
+            reasoning: null,
+            providerMetadata: { family: section.name },
+          },
+          `models page ${section.name}`,
+        )
       }
     }
   }
