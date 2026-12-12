@@ -31,6 +31,7 @@ const FIXTURE = {
           reasoning: true,
           reasoning_efforts: ['low', 'medium', 'high'],
           max_output: 32766,
+          context_length: 131072,
         },
         {
           providerId: 'cerebras',
@@ -39,6 +40,8 @@ const FIXTURE = {
           reasoning: true,
           max_output: 32768,
           tools: false,
+          // Smaller than the model's largest window.
+          context_length: 8192,
         },
       ],
       // Undocumented cheapest-route price: never stored.
@@ -114,6 +117,7 @@ describe('parseLlmGatewayModels', () => {
     expect(bare?.reasoning).toBeNull()
     expect(bare?.upstream).toBeNull()
     expect(bare?.contextWindow).toBe(131072)
+    expect(bare?.factSources?.contextWindow?.path).toBe('data[].context_length')
     expect(bare?.maxOutput).toBe(32000)
   })
 
@@ -184,6 +188,32 @@ describe('parseLlmGatewayModels', () => {
     expect(bare?.absent).toBeUndefined()
   })
 
+  it('reads a pinned window from that route, not the model largest (#875)', () => {
+    const parsed = parseLlmGatewayModels(
+      {
+        data: [
+          {
+            id: 'm',
+            architecture: { output_modalities: ['text'] },
+            context_length: 4096,
+            providers: [
+              { providerId: 'a', externalId: 'm' },
+              { providerId: 'b', externalId: 'm', context_length: 2048 },
+            ],
+          },
+        ],
+      },
+      SOURCE,
+    )
+    expect(parsed.find((item) => item.rawId === 'm')?.contextWindow).toBe(4096)
+    expect(
+      parsed.find((item) => item.rawId === 'a/m')?.contextWindow,
+    ).toBeNull()
+    expect(parsed.find((item) => item.rawId === 'b/m')?.contextWindow).toBe(
+      2048,
+    )
+  })
+
   it("gives a pinned row its route's price, limits and upstream", () => {
     const groq = row('groq/gpt-oss-120b')
     expect(
@@ -197,7 +227,12 @@ describe('parseLlmGatewayModels', () => {
       ),
     ).toBeCloseTo(0.9)
     expect(groq?.maxOutput).toBe(32766)
-    expect(groq?.contextWindow).toBeNull()
+    expect(groq?.contextWindow).toBe(131072)
+    expect(groq?.factSources?.contextWindow?.path).toBe(
+      'data[].providers[].context_length',
+    )
+    // The model's largest window is not copied onto a smaller route.
+    expect(row('cerebras/gpt-oss-120b')?.contextWindow).toBe(8192)
     expect(groq?.reasoning).toEqual({
       mode: 'effort',
       mandatory: null,
@@ -246,6 +281,11 @@ describe('parseLlmGatewayModels', () => {
     expect(bare?.pricing).toBeNull()
     expect(row('openai/gpt-4o')?.pricing).toBeNull()
     expect(bare?.deprecated).toBe(true)
+    // One route and it omits context_length: the model field is that deployment.
+    expect(row('openai/gpt-4o')?.contextWindow).toBe(128000)
+    expect(row('openai/gpt-4o')?.factSources?.contextWindow?.path).toBe(
+      'data[].context_length',
+    )
   })
 })
 

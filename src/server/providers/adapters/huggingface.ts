@@ -22,6 +22,17 @@
  * reported as a docs failure, and a listing-wide change throws
  * (`UNREAD_PRICE_SHARE`).
  *
+ * A row's `reasoning` object is that model's own statement
+ * (https://huggingface.co/docs/inference-providers/hub-api). An effort
+ * list is effort mode. `supported_efforts: null` means every effort is
+ * accepted and names none, so the shared chat schema's effort enum is not
+ * copied on. `supports_max_tokens` is a budget only when the row lists no
+ * efforts. `default_enabled` plus `mandatory`, with neither of those, is
+ * a toggle. A bare `mandatory` names no request control and stores no
+ * object. One unreadable
+ * object is that row's alone: `tryDocs` reports it and the row keeps its
+ * stored reasoning.
+ *
  * The request schema is Hugging Face's own chat-completion JSON Schema
  * (huggingface.js `tasks`), wrapped into one OpenAPI path at sync time.
  * It is `generated`, so its fields are not walked onto rows: a shared
@@ -42,12 +53,18 @@ import { hyperbolicListingCard } from '../catalog-prices.ts'
 import { bearerConnect } from '../connect.ts'
 import { namespacedUpstreamIdentity } from '../upstream-model.ts'
 import type { DocsRun } from '../model-facts.ts'
-import { fetchJson, fetchText, sha256Text } from '../types.ts'
+import {
+  fetchJson,
+  fetchText,
+  reasoningViolation,
+  sha256Text,
+} from '../types.ts'
 import type {
   FactSource,
   ListModelsResult,
   ModelFactSources,
   ModelInfo,
+  ModelReasoning,
   OpenApiDocument,
   ProviderConfig,
   ProviderSecrets,
@@ -280,6 +297,184 @@ async function routeFacts(
  */
 const UNREAD_PRICE_SHARE = 0.1
 
+/** Fields the hub API documents on `data[].reasoning`. A new one is unread. */
+const REASONING_FIELDS = new Set([
+  'mandatory',
+  'default_enabled',
+  'supported_efforts',
+  'default_effort',
+  'supports_max_tokens',
+])
+
+/** An off value in this model's own effort list (`ModelReasoning`). */
+const OFF_EFFORTS = new Set(['none', 'disabled', 'off', 'no_think'])
+
+function unreadReasoning(field: string): Error {
+  return new Error(`huggingface: reasoning.${field} is in an unread shape`)
+}
+
+function optionalBoolean(row: Row, field: string): boolean | undefined {
+  if (!(field in row)) return undefined
+  const value = row[field]
+  if (typeof value !== 'boolean') throw unreadReasoning(field)
+  return value
+}
+
+function optionalEffort(row: Row, field: string): string | null | undefined {
+  if (!(field in row)) return undefined
+  const value = row[field]
+  if (value === null) return null
+  if (typeof value !== 'string' || value.length === 0)
+    throw unreadReasoning(field)
+  return value
+}
+
+/** The model's own list, `'all'` when null, or absent. */
+function effortList(row: Row): Array<string> | 'all' | undefined {
+  if (!('supported_efforts' in row)) return undefined
+  const value = row.supported_efforts
+  if (value === null) return 'all'
+  if (!Array.isArray(value) || value.length === 0) {
+    throw unreadReasoning('supported_efforts')
+  }
+  const efforts: Array<string> = []
+  for (const item of value) {
+    if (
+      typeof item !== 'string' ||
+      item.length === 0 ||
+      efforts.includes(item)
+    ) {
+      throw unreadReasoning('supported_efforts')
+    }
+    efforts.push(item)
+  }
+  return efforts
+}
+
+export interface HfRouterReasoning {
+  /** The object says this model reasons, even when it names no control. */
+  reasons: boolean
+  reasoning: ModelReasoning | null
+}
+
+/**
+ * One listing `reasoning` object. Absent and null state nothing. A shape
+ * the hub API does not document throws; the caller reports that row only.
+ */
+export function parseHfRouterReasoning(value: unknown): HfRouterReasoning {
+  if (value == null) return { reasons: false, reasoning: null }
+  if (!isRecord(value)) {
+    throw new Error('huggingface: reasoning is in an unread shape')
+  }
+  for (const key of Object.keys(value)) {
+    if (!REASONING_FIELDS.has(key)) throw unreadReasoning(key)
+  }
+  const mandatory = optionalBoolean(value, 'mandatory')
+  const defaultEnabled = optionalBoolean(value, 'default_enabled')
+  const maxTokens = optionalBoolean(value, 'supports_max_tokens')
+  const efforts = effortList(value)
+  const defaultEffort = optionalEffort(value, 'default_effort')
+  if (
+    typeof defaultEffort === 'string' &&
+    Array.isArray(efforts) &&
+    !efforts.includes(defaultEffort)
+  ) {
+    throw unreadReasoning('default_effort')
+  }
+  if (typeof defaultEffort === 'string' && efforts === undefined) {
+    throw unreadReasoning('default_effort')
+  }
+  if (
+    defaultEnabled !== undefined &&
+    mandatory === undefined &&
+    efforts === undefined &&
+    maxTokens !== true
+  ) {
+    throw unreadReasoning('default_enabled')
+  }
+
+  let reasoning: ModelReasoning | null = null
+  if (Array.isArray(efforts)) {
+    if (
+      mandatory === true &&
+      efforts.some((effort) => OFF_EFFORTS.has(effort))
+    ) {
+      throw new Error(
+        'huggingface: reasoning is mandatory but efforts include an off value',
+      )
+    }
+    // A stated mandatory wins. An off value in this list states that
+    // thinking can be turned off. A list with no off value states nothing.
+    const stated =
+      mandatory ??
+      (efforts.some((effort) => OFF_EFFORTS.has(effort)) ? false : null)
+    reasoning = { mode: 'effort', mandatory: stated, efforts }
+  } else if (efforts === 'all') {
+    // Null accepts every effort and publishes no names. The shared schema
+    // enum is not this model's list.
+    reasoning = { mode: 'effort', mandatory: mandatory ?? null }
+  } else if (maxTokens === true) {
+    reasoning = { mode: 'budget', mandatory: mandatory ?? null }
+  } else if (defaultEnabled !== undefined && mandatory !== undefined) {
+    reasoning = { mode: 'toggle', mandatory }
+  }
+  if (reasoning) {
+    const violation = reasoningViolation(reasoning)
+    if (violation) {
+      throw new Error(
+        `huggingface: reasoning is in an unread shape: ${violation}`,
+      )
+    }
+  }
+  const reasons =
+    reasoning !== null ||
+    mandatory !== undefined ||
+    defaultEnabled !== undefined ||
+    maxTokens === true ||
+    efforts !== undefined
+  return { reasons, reasoning }
+}
+
+/** Append the flag. A non-list stays as routeFacts stored it. */
+function reasoningCapabilities(caps: unknown): unknown {
+  if (caps == null) return ['reasoning']
+  if (!Array.isArray(caps)) return caps
+  const flags: Array<string> = []
+  for (const value of caps) {
+    if (typeof value !== 'string') return caps
+    flags.push(value)
+  }
+  return flags.includes('reasoning') ? flags : [...flags, 'reasoning']
+}
+
+function withRouterReasoning(
+  model: ModelInfo,
+  read: HfRouterReasoning | null,
+): ModelInfo {
+  if (!read) {
+    return {
+      ...model,
+      absent: { ...model.absent, ...unavailable('reasoning').absent },
+    }
+  }
+  if (!read.reasons) return model
+  const capabilities = reasoningCapabilities(model.capabilities)
+  const source = listed(read.reasoning ? 'reasoning' : 'silent')
+  return {
+    ...model,
+    capabilities,
+    ...(read.reasoning ? { reasoning: read.reasoning } : {}),
+    factSources: {
+      ...model.factSources,
+      capabilities: {
+        ...model.factSources?.capabilities,
+        reasoning: listed('reasoning'),
+      },
+      reasoning: source,
+    },
+  }
+}
+
 export async function parseHuggingFaceModels(
   payload: unknown,
 ): Promise<Required<Pick<ListModelsResult, 'models' | 'docsFailures'>>> {
@@ -312,14 +507,32 @@ export async function parseHuggingFaceModels(
     const output = architecture
       ? stringList(architecture.output_modalities)
       : null
-    models.push({
-      rawId: row.id,
-      activity: activityFor(output),
-      modalities: input && output ? { input, output } : null,
-      ...(await routeFacts(row.id, route, run)),
-      releasedAt:
-        typeof row.created === 'number' && row.created > 0 ? row.created : null,
-    })
+    const facts = await routeFacts(row.id, route, run)
+    // The listing itself is not wrapped. One row's object is: a throw
+    // here would drop every other row's price with it.
+    const reasoning =
+      'reasoning' in row
+        ? await tryDocs(
+            run,
+            `${HUGGINGFACE_MODELS_URL}#${row.id}#reasoning`,
+            () => Promise.resolve(parseHfRouterReasoning(row.reasoning)),
+          )
+        : { reasons: false, reasoning: null }
+    models.push(
+      withRouterReasoning(
+        {
+          rawId: row.id,
+          activity: activityFor(output),
+          modalities: input && output ? { input, output } : null,
+          ...facts,
+          releasedAt:
+            typeof row.created === 'number' && row.created > 0
+              ? row.created
+              : null,
+        },
+        reasoning,
+      ),
+    )
   }
   if (models.length === 0) {
     throw new Error('huggingface: models payload listed no ids')
@@ -403,7 +616,10 @@ async function listModels(
           path: 'Recommended models; explicit reasoning description',
         })
       }
-      if (!unread) return model
+      // A page that failed to load must not cover a reasoning object this
+      // listing already read. Rows the listing does not mention keep a
+      // stored object until both pages parse.
+      if (!unread || model.factSources?.reasoning) return model
       return {
         ...model,
         absent: { ...model.absent, ...unavailable('reasoning').absent },

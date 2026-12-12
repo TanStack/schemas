@@ -1,6 +1,6 @@
 {
   "name": "modelschemas",
-  "version": "0.2.5",
+  "version": "0.2.7",
   "description": "CLI for the modelschemas live AI model schema service.",
   "type": "module",
   "main": "./src/index.ts",
@@ -37,10 +37,10 @@
   "homepage": "https://modelschemas.com",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/TanStack/modelschemas.git",
+    "url": "git+https://github.com/TanStack/schemas.git",
     "directory": "packages/cli"
   },
-  "bugs": "https://github.com/TanStack/modelschemas/issues",
+  "bugs": "https://github.com/TanStack/schemas/issues",
   "keywords": [
     "ai",
     "json-schema",

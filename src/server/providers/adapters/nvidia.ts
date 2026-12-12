@@ -742,16 +742,29 @@ interface OwnedContract {
   hash: string
 }
 
-/** A 404 of an index infer page, remembered so the next polls do not refetch it. */
+/**
+ * A 404 of an index infer page, remembered so the next polls do not refetch
+ * it. The page is fetched again once `checkedAt` is a docs TTL old, and the
+ * marker outlives that check, so a page that is still gone is not reported
+ * a second time (#878: it was, every 6 hours).
+ */
 const MISSING_SPEC_PREFIX = 'nvidia-missing-spec:v1:'
+const MISSING_SPEC_KEPT_SECONDS = 30 * 24 * 60 * 60
 
+/** `fresh`, `stale` (fetch the page again) or null: never seen missing. */
 async function missingSpec(
   kv: KVNamespace | undefined,
   page: string,
-): Promise<boolean> {
-  if (!kv) return false
-  const hit = await getJson<{ missing: true }>(kv, MISSING_SPEC_PREFIX + page)
-  return hit?.missing === true
+): Promise<'fresh' | 'stale' | null> {
+  if (!kv) return null
+  const hit = await getJson<{ missing: true; checkedAt?: number }>(
+    kv,
+    MISSING_SPEC_PREFIX + page,
+  )
+  if (hit?.missing !== true) return null
+  return Date.now() / 1000 - (hit.checkedAt ?? 0) < DOCS_TTL_SECONDS
+    ? 'fresh'
+    : 'stale'
 }
 
 async function rememberMissingSpec(
@@ -762,9 +775,28 @@ async function rememberMissingSpec(
   await putJson(
     kv,
     MISSING_SPEC_PREFIX + page,
-    { missing: true },
-    { expirationTtl: DOCS_TTL_SECONDS },
+    { missing: true, checkedAt: Math.floor(Date.now() / 1000) },
+    { expirationTtl: MISSING_SPEC_KEPT_SECONDS },
   )
+}
+
+/**
+ * Fetch a page already reported missing. Still 404: renew the marker. It
+ * loads: drop the marker, so the next poll reads it and a later 404 is
+ * reported again. Any other failure leaves the marker for the next poll.
+ * Nothing is reported here: the row is `unavailable` for this poll either way.
+ */
+async function recheckMissingSpec(
+  kv: KVNamespace | undefined,
+  page: string,
+): Promise<void> {
+  try {
+    await fetchNvidiaText(page)
+    await kv?.delete(MISSING_SPEC_PREFIX + page)
+  } catch (error) {
+    if (error instanceof NvidiaFetchError && error.status === 404)
+      await rememberMissingSpec(kv, page)
+  }
 }
 
 /** ReadMe discovery uses actual published index/sitemap paths, never fabricated routes. */
@@ -815,9 +847,11 @@ async function chooseNativeContracts(
     for (const candidate of candidates) {
       const page = candidate + '.md'
       // The index named this page and it is gone. That is this model's
-      // missing spec, kept for the docs TTL: not an outage to report on
-      // every poll, and not a reason to try another URL.
-      if (linked && (await missingSpec(kv, page))) {
+      // missing spec, reported once: not an outage to report on every
+      // poll, and not a reason to try another URL.
+      const known = linked ? await missingSpec(kv, page) : null
+      if (known) {
+        if (known === 'stale') await recheckMissingSpec(kv, page)
         unavailableIds.add(model.rawId)
         return
       }

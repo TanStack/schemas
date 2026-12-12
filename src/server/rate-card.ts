@@ -52,6 +52,10 @@ const CARD_LEVEL_LEVERS = new Set([
   // Text cards price standard / priority / flex. The field is not on every
   // bound schema (embeddings, image routes); it is still a real lever.
   'service_tier',
+  // Grok image edits. The model row binds v1/images/generations, which
+  // has neither field. Refusing them nulled the stored generation card.
+  'image',
+  'images',
 ])
 
 export type { CompactPricing }
@@ -68,6 +72,15 @@ function requestParamAllowed(
   if (requestProperties === undefined) return true
   if (CARD_LEVEL_LEVERS.has(param)) return true
   if (requestProperties.has(param)) return true
+  // Caller-supplied media length for a FAL minutes estimate (#765).
+  // Allowed only beside the matching URL. A bare `duration` stays a real
+  // property, so an extract cannot invent one.
+  if (
+    (param === 'video_duration' && requestProperties.has('video_url')) ||
+    (param === 'audio_duration' && requestProperties.has('audio_url'))
+  ) {
+    return true
+  }
   const root = param.split('.')[0]
   return root !== undefined && requestProperties.has(root)
 }

@@ -182,12 +182,12 @@ const ENDPOINT_FILTER_MAX = 50
 
 /** Non-retryable upstream failure — thrown through the retry loop as-is. */
 class FalFetchError extends Error {
-  constructor(
-    message: string,
-    readonly status: number,
-    readonly body: string,
-  ) {
+  readonly status: number
+  readonly body: string
+  constructor(message: string, status: number, body: string) {
     super(message)
+    this.status = status
+    this.body = body
   }
 }
 
@@ -396,6 +396,11 @@ export function falAsyncApiUrl(rawId: string): string {
 
 export function falLlmsTxtUrl(rawId: string): string {
   return `https://fal.ai/models/${rawId}/llms.txt`
+}
+
+/** Playground page. Its article states token counts the Pricing section points at. */
+export function falModelPageUrl(rawId: string): string {
+  return `https://fal.ai/models/${rawId}`
 }
 
 const ASYNCAPI_CONTRACT_LINK = /\[AsyncAPI Contract\]\((https?:\/\/[^)\s]+)\)/i

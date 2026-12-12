@@ -103,7 +103,13 @@ PostHog every 15 minutes and opens one fix PR per recurring ingest failure
 an open PR, or one opened in the last 24 hours, stops a new fix). Fixes
 start only on the :07 tick of an even UTC hour. An upstream cause gets a
 PR that adds a JSON entry under `docs/monitor-residuals/`, which
-`pending` matches in code (no model reads it). They import `@tanstack-source/ci`,
+`pending` matches in code (no model reads it). `agent-workflows/fill-gaps.ts`
+picks one provider every 3 hours from the gap report and opens one PR
+(branch `agent/fill-gaps/<provider>`, also the dedupe key): a fix, a
+source-silent line, or `docs/fill-gaps-blocked/<provider>.json`, which
+`pick` matches by file name. It fills only the providers in `FILL_HOSTS`
+(a job's egress is a fixed list) and holds no secret: the dev server runs
+with `LOCAL_BINDINGS_ONLY=1` (no remote BROWSER or AI binding). They import `@tanstack-source/ci`,
 which is not installed here, so tsc, oxlint and the lefthook lint skip
 `.source/**`; only oxfmt checks it.
 
@@ -239,7 +245,19 @@ ones).
   preset sizes and the `ceil(w*h/1024²) × num_images` pattern are read
   from two FAL docs pages on each run, and a page that stops saying so is
   reported and leaves the cards as they are. No estimate when the Pricing
-  text also bills inputs or references, and no default for `auto`. FAL's
+  text also bills inputs or references, and no default for `auto`. A
+  usage-bound `minutes` card whose schema has `video_url` and `audio_url`
+  with `sync_mode` `cut_off` estimates minutes as the shorter track in
+  seconds divided by 60 (#765, `fal-minutes-estimate.ts`), from the
+  sentence on sync.so's billing page; other sync modes are not estimated.
+  Gemini Omni's `video_output_tokens` is estimated from `duration` and
+  `resolution` at the tokens-per-second rates in that model's pricing
+  footnote (`gemini-video-estimate.ts`). On that card only, omitted
+  `input_tokens` and `output_tokens` default to 0 so a duration-only
+  estimate matches the published clip price, and a supplied count still
+  wins. A model page that fails, or names no clip for that id, omits the
+  card so the stored estimate stays; a failed guide only drops the defaults.
+  FAL's
   poll lists `status=deprecated` rows too (#764): still served, so they
   stay rows with `deprecatedAt` set, and the extract prices a deprecated
   row the newest poll listed. Ids no FAL listing names

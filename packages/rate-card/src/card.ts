@@ -73,8 +73,9 @@ export type RateCardPlainInput =
   | (InputBase & { kind: 'enum'; values: string[]; default?: string })
   | (InputBase & { kind: 'boolean'; default?: boolean })
   /**
-   * Length of a list param (`image_urls`), 0 when absent. `itemType` counts
-   * only objects whose `type` equals it (`video_url`); other items do not.
+   * How many items `param` holds: a list's length, one for a single
+   * object, and 0 when absent or null. `itemType` counts only objects
+   * whose `type` equals it (`video_url`); other items do not count.
    */
   | (InputBase & { kind: 'count'; itemType?: string })
   /**

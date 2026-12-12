@@ -36,7 +36,10 @@ function seedField(input: CardInput, example: unknown): FieldValue {
       return String(value)
     }
     case 'count':
-      return String(Array.isArray(example) ? example.length : 1)
+      if (Array.isArray(example)) return String(example.length)
+      // No example is a generation: seeding 1 bills an edit that was not asked for.
+      if (example == null) return '0'
+      return '1'
     case 'boolean':
       return typeof example === 'boolean' ? example : (input.default ?? false)
     case 'enum':

@@ -1,5 +1,19 @@
 # @modelschemas/vite
 
+## 0.2.7
+
+### Patch Changes
+
+- f5236af: Point `repository` and `bugs` at `TanStack/schemas`, the repo's new name. npm provenance checks `repository.url` against the publishing repo.
+- Updated dependencies [f5236af]
+  - @modelschemas/codegen@0.2.7
+
+## 0.2.6
+
+### Patch Changes
+
+- @modelschemas/codegen@0.2.6
+
 ## 0.2.5
 
 ### Patch Changes

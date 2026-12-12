@@ -3,7 +3,8 @@
  * fetch each endpoint's llms.txt, hash-skip the Pricing section, and ask
  * one model to write a RateCard. Own cron / admin route — not FAL's
  * spec-sync shard. Chat token sections compile in `compileFalTokenCard`
- * and the model poll stores those; this job still owns every other section.
+ * and the model poll stores those. Image per-1M sections compile in
+ * `compileFalImageTokenCard` (#761). This job still owns every other section.
  */
 import { and, eq, inArray, isNull, or, sql } from 'drizzle-orm'
 import { createAnthropicChat } from '@tanstack/ai-anthropic'
@@ -17,13 +18,25 @@ import type { RateCard } from '@modelschemas/rate-card'
 
 import { cacheMeta, changes, models, schemaVersions } from '#/db/schema.ts'
 import { errorMessage } from '#/server/errors.ts'
-import { falLlmsTxtUrl } from '#/server/providers/fal.ts'
+import { falLlmsTxtUrl, falModelPageUrl } from '#/server/providers/fal.ts'
+import {
+  imageTokenSectionDefersToPage,
+  isFalImageTokenSection,
+  silentZeroTokenCard,
+} from './fal-image-token-rate.ts'
+import type { FalImageTokenNotes } from './fal-image-token-rate.ts'
 import {
   loadFalMegapixelDocs,
   withMegapixelEstimate,
   withSizePresets,
 } from './fal-megapixel-estimate.ts'
 import type { FalMegapixelDocs } from './fal-megapixel-estimate.ts'
+import {
+  loadFalMinutesDocs,
+  minutesUnitLine,
+  withMinutesEstimate,
+} from './fal-minutes-estimate.ts'
+import type { FalMinutesDocs } from './fal-minutes-estimate.ts'
 import {
   describeProperty,
   leverMismatches,
@@ -219,7 +232,10 @@ export function shouldSkipExtract(args: {
   stub: boolean
   expiresAt: string | undefined
   now: number
+  /** A token card whose every lever defaults to 0 prices a pre-run request at $0 (#761). */
+  silentZero?: boolean
 }): boolean {
+  if (args.silentZero) return false
   if (args.storedHash !== args.sectionHash) return false
   if (!args.hasCard && !args.stub) return false
   if (args.expiresAt === undefined) return true
@@ -298,6 +314,7 @@ inputs: name → {"param": <field>, "kind": "number"|"enum"|"boolean"|"count"|"d
 - A request-bound enum lists EVERY value the property lists, so each request the endpoint accepts reaches a price. A rate the section calls standard or regular covers the listed values it does not single out. A value the section states no price for stays in "values" and out of the table; never guess its price.
 - A property listed with {width, height} (image_size) is "kind": "dimensions", never an enum of sizes: {"var": "image_size.width"} and {"var": "image_size.height"} are the pixels, whether the request sends the object or a preset name. Write no "presets" and no "default" on it; the preset sizes and the default are added from FAL's docs. An example states the size as {"image_size": {"width": 1536, "height": 1536}}.
 - A quantity the request cannot state (seconds of output, megapixels, characters, tokens) is "bound": "usage" — never invent a request field.
+- Never set "default": 0 on a text or image token lever. That prices a request sent before the run at $0. Leave the lever with no default.
 - So is a priced choice no allowed property sets (an output resolution the request has no field for): a "bound": "usage" enum the caller states, with no default.
 - "count" prices the items of a list param (image_urls, reference_image_urls): {"var": x} is the list's length. An example's params give the list itself ({"image_urls": ["https://example.com/a.png", "https://example.com/b.png"]}), never a number, and there is no ".length". A count input has no default: omit the param for zero items. Per output item (num_images) and any quantity the request does not send as a list (characters, seconds) is "number".
 tables: name → nested {key: number}, read with {"lookup": {"table": name, "keys": [{"var": input}]}}.
@@ -422,6 +439,24 @@ export function checkExtractedCard(
   if (usageDefaults.length > 0) {
     return {
       error: `usage-bound enums have a default (${usageDefaults.join(', ')}); the caller states them — remove the default`,
+    }
+  }
+  // default 0 on an output-token lever is how an image request prices at $0
+  // before it runs (#761). Cached and input levers may still default to 0
+  // once output is estimated; output itself may not.
+  const zeroedOutput = Object.entries(card.inputs)
+    .filter(
+      ([, input]) =>
+        input.bound === 'usage' &&
+        input.kind === 'number' &&
+        input.default === 0 &&
+        input.estimate === undefined &&
+        /^(?:text|image)_output_(?:tokens|million)$/.test(input.param),
+    )
+    .map(([name]) => name)
+  if (zeroedOutput.length > 0) {
+    return {
+      error: `usage output tokens default to 0 (${zeroedOutput.join(', ')}); remove the default so a request priced before it runs is not $0`,
     }
   }
   const failed = verifyExamples(card).filter((result) => !result.ok)
@@ -654,7 +689,10 @@ async function loadRequestProperties(
   boundIds: ReadonlyArray<string>,
 ): Promise<{
   names: Map<string, Set<string>>
-  /** `image_size` and `num_images` only: what a size or megapixels reads. */
+  /**
+   * Fields an estimate reads: megapixel sizing, and the media URLs a
+   * minutes estimate needs (#765). `sync_mode` is resolved through `$ref`.
+   */
   sizing: Map<string, Record<string, unknown>>
   shapes: Map<string, LeverShapes>
   /** Positive numeric defaults, including `duration` for a seconds estimate. */
@@ -687,16 +725,35 @@ async function loadRequestProperties(
         : version.endpointId
       const parsed: unknown = JSON.parse(version.schema)
       const properties = requestSchemaProperties(parsed)
+      const root = isRecord(parsed) ? parsed : {}
       names.set(publicId, new Set(Object.keys(properties)))
       shapes.set(publicId, leverShapes(parsed))
       sizing.set(publicId, {
         image_size: properties.image_size,
         num_images: properties.num_images,
+        video_url: properties.video_url,
+        audio_url: properties.audio_url,
+        sync_mode: resolveNode(root, properties.sync_mode),
+        duration: properties.duration,
       })
       defaults.set(publicId, requestSchemaNumberDefaults(parsed))
     }
   }
   return { names, sizing, shapes, defaults }
+}
+
+/** A local `$ref` into the schema's `$defs`, or the node itself. */
+function resolveNode(
+  root: Record<string, unknown>,
+  node: unknown,
+  depth = 0,
+): unknown {
+  if (depth > 8 || !isRecord(node) || typeof node.$ref !== 'string') return node
+  const ref = node.$ref
+  if (!ref.startsWith('#/$defs/')) return node
+  const defs = isRecord(root.$defs) ? root.$defs : {}
+  const target = defs[ref.slice('#/$defs/'.length)]
+  return target === undefined ? node : resolveNode(root, target, depth + 1)
 }
 
 function docsExtractedSource(sources: ModelFactSources | null): {
@@ -882,7 +939,7 @@ async function extractFalPricingScoped(
     for (const row of candidates) {
       const card = parseStoredRateCard(row.pricing)
       // A promo card past its expiresAt must be re-read, not copied on.
-      if (!card) continue
+      if (!card || silentZeroTokenCard(card)) continue
       const expiresAt = card.source.expiresAt
       if (expiresAt !== undefined && Date.parse(expiresAt) <= now * 1000) {
         continue
@@ -907,37 +964,61 @@ async function extractFalPricingScoped(
     // only when a card needs them. A failed read is reported and leaves
     // every card as it is; the next run tries again.
     let megapixelDocs: Promise<FalMegapixelDocs | null> | undefined
+    let minutesDocs: Promise<FalMinutesDocs | null> | undefined
+    const fetchText = deps.fetchText ?? fetchLlmsTxt
+    const reportDocs = (what: string, error: unknown): null => {
+      noteIngest(
+        ingestFailedEvent(
+          'fal-pricing-extract',
+          providerId,
+          `${what} estimate: ${errorMessage(error)}`,
+        ),
+      )
+      return null
+    }
     const estimated = async (
       candidate: Candidate,
       card: RateCard,
       section: string,
     ): Promise<RateCard> => {
+      const props = sizing.get(candidate.boundId) ?? {}
+      let next = card
       if (
-        card.inputs.megapixels === undefined &&
-        !Object.values(card.inputs).some((input) => input.kind === 'dimensions')
+        next.inputs.megapixels !== undefined ||
+        Object.values(next.inputs).some((input) => input.kind === 'dimensions')
       ) {
-        return card
-      }
-      megapixelDocs ??= loadFalMegapixelDocs(
-        deps.fetchText ?? fetchLlmsTxt,
-      ).catch((error: unknown) => {
-        noteIngest(
-          ingestFailedEvent(
-            'fal-pricing-extract',
-            providerId,
-            `megapixels estimate: ${errorMessage(error)}`,
-          ),
+        megapixelDocs ??= loadFalMegapixelDocs(fetchText).catch((error) =>
+          reportDocs('megapixels', error),
         )
-        return null
-      })
-      const docs = await megapixelDocs
-      if (docs === null) return card
-      const sizes = sizing.get(candidate.boundId) ?? {}
-      return withSizePresets(
-        withMegapixelEstimate(card, section, sizes, docs),
-        sizes,
-        docs.presets,
-      )
+        const docs = await megapixelDocs
+        if (docs !== null) {
+          next = withSizePresets(
+            withMegapixelEstimate(next, section, props, docs),
+            props,
+            docs.presets,
+          )
+        }
+      }
+      if (next.inputs.minutes === undefined) return next
+      // Two tracks need Sync's cut_off rule. A failed read leaves the
+      // stored estimate in place; the next run tries again.
+      const both =
+        props.video_url !== undefined && props.audio_url !== undefined
+      let source: FalMinutesDocs['source']
+      if (both) {
+        minutesDocs ??= loadFalMinutesDocs(fetchText).catch((error) =>
+          reportDocs('minutes', error),
+        )
+        const docs = await minutesDocs
+        if (docs === null) return next
+        source = docs.source
+      } else {
+        source = {
+          url: falLlmsTxtUrl(candidate.rawId),
+          hash: await sha256Text(minutesUnitLine(section)),
+        }
+      }
+      return withMinutesEstimate(next, section, props, source)
     }
 
     const applyCard = async (
@@ -1065,6 +1146,33 @@ async function extractFalPricingScoped(
         hash: sectionHash,
         extractedAt: new Date(now * 1000).toISOString(),
       }
+      // Image-token notes belong to this endpoint, not its shared section.
+      // Read them before comparing the compiled card with the stored card.
+      let notes: FalImageTokenNotes | undefined
+      if (imageTokenSectionDefersToPage(section)) {
+        const pageUrl = falModelPageUrl(candidate.rawId)
+        const page = llmsFetchOutcome(await fetchLlms(pageUrl))
+        if ('status' in page) {
+          outcome.fetchFailed++
+          if (isRetryableLlmsStatus(page.status)) cursorFrozen = true
+          console.error(
+            JSON.stringify({
+              job: 'fal-pricing-extract',
+              providerId,
+              rawId: candidate.rawId,
+              error: 'model_page_fetch_failed',
+              status: page.status,
+            }),
+          )
+          mark()
+          continue
+        }
+        notes = {
+          text: page.text,
+          url: pageUrl,
+          hash: await sha256Text(page.text),
+        }
+      }
       // Compile before the hash skip. A stored unit card whose section
       // text is unchanged still gets replaced when the parser now reads
       // another lever (duration → seconds, #763). Multi-rate sections
@@ -1075,6 +1183,7 @@ async function extractFalPricingScoped(
             section,
             requestPropertiesOf(candidate),
             compiledSource,
+            notes,
             requestDefaultsOf(candidate),
           )
       // A compiled card the schema types differently goes to the model,
@@ -1084,9 +1193,8 @@ async function extractFalPricingScoped(
           ? compiled
           : null
       // A stored card is stale when the card we would write differs: the
-      // unit compile (duration → seconds) and, on top of it, the megapixels
-      // estimate (#760). A non-unit card is compared to itself plus that
-      // estimate, which is how a stored megapixels card is refreshed.
+      // unit compile and, on top of it, the megapixels and minutes estimates.
+      // A non-unit card is compared to itself plus those estimates.
       const prospect = usable ?? existingCard
       const estimateStale =
         existingCard !== null &&
@@ -1110,6 +1218,7 @@ async function extractFalPricingScoped(
           stub,
           expiresAt: existingCard?.source.expiresAt,
           now,
+          silentZero: silentZeroTokenCard(existingCard),
         })
       ) {
         outcome.hashSkipped++
@@ -1137,8 +1246,8 @@ async function extractFalPricingScoped(
         continue
       }
 
-      // A unit-rate section compiles per row, so a sibling's stored card
-      // (no duration estimate) cannot shadow this row's schema (#763).
+      // Compile per row so schema-specific estimates are not shadowed by
+      // a sibling's card, including image-token model-page estimates.
       if (usable) {
         outcome.compiled++
         remember(sectionHash, usable)
@@ -1147,18 +1256,21 @@ async function extractFalPricingScoped(
         continue
       }
 
-      // Of the cards that fit, the one reading the most from the request:
-      // a sibling's usage-bound `resolution` must not shadow this row's
-      // request field.
-      const known = (byHash.get(sectionHash) ?? [])
-        .filter(
-          (card) =>
-            cardRequestParamsOk(card, requestPropertiesOf(candidate)) &&
-            mismatchesOf(candidate, card).length === 0,
-        )
-        .sort(
-          (a, b) => cardParams(b).request.length - cardParams(a).request.length,
-        )[0]
+      // Image-token estimates use endpoint-specific model pages. Never reuse
+      // a sibling's card for those sections.
+      const known = isFalImageTokenSection(section)
+        ? undefined
+        : (byHash.get(sectionHash) ?? [])
+            .filter(
+              (card) =>
+                !silentZeroTokenCard(card) &&
+                cardRequestParamsOk(card, requestPropertiesOf(candidate)) &&
+                mismatchesOf(candidate, card).length === 0,
+            )
+            .sort(
+              (a, b) =>
+                cardParams(b).request.length - cardParams(a).request.length,
+            )[0]
       if (known) {
         outcome.deduped++
         await applyCard(candidate, known, sourceUrl, sectionHash, section)

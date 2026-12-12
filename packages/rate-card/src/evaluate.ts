@@ -30,17 +30,19 @@ export type RateCardErrorCode =
   | 'mixed-usage'
 
 export class RateCardError extends Error {
+  // Plain fields, not parameter properties: Node's type stripping (the
+  // scripts run this file as source) refuses those.
+  readonly code: RateCardErrorCode
+  readonly input?: string
   /**
    * @param input The card input (its key in `card.inputs`) the caller did
    *   not supply, on `bad-input` "required" and `estimate-unavailable`.
    */
-  constructor(
-    readonly code: RateCardErrorCode,
-    message: string,
-    readonly input?: string,
-  ) {
+  constructor(code: RateCardErrorCode, message: string, input?: string) {
     super(message)
     this.name = 'RateCardError'
+    this.code = code
+    this.input = input
   }
 }
 
@@ -281,9 +283,10 @@ export function bindInputs(
       )
     switch (input.kind) {
       case 'count':
-        if (raw === undefined) {
+        if (raw == null) {
           vars[name] = 0
-          defaulted.push(input.param)
+          // `defaulted` names omitted inputs. An explicit null is supplied.
+          if (raw === undefined) defaulted.push(input.param)
         } else if (Array.isArray(raw)) {
           vars[name] =
             input.itemType === undefined
@@ -291,7 +294,10 @@ export function bindInputs(
               : raw.filter(
                   (item) => isRecord(item) && item.type === input.itemType,
                 ).length
-        } else throw bad('expected a list, got', raw)
+        } else if (isRecord(raw)) {
+          vars[name] =
+            input.itemType === undefined || raw.type === input.itemType ? 1 : 0
+        } else throw bad('expected a list or one object, got', raw)
         break
       case 'number': {
         const value = orDefault(input.default)

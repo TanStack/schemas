@@ -797,13 +797,93 @@ export function parseByteplusReleaseMakers(
 /**
  * Public model-square detail page (no login). `Id` is the family, not a
  * dated snapshot. Issue #751: `ListFoundationModels` and `arkcli models`
- * are the same login-gated catalogue, and this page embeds that
- * catalogue's `vendor` for one family.
+ * are the same login-gated catalogue, and this page's SSR `bootstrap`
+ * (`kind: "detail"`) carries that catalogue's `vendor` for one family.
+ * Checked live 2026-12-08: the card is still on the page for seed-1-6
+ * and skylark-embedding-vision. A response with no complete bootstrap is
+ * the console shell, not a retired model (#873).
  */
 export const BYTEPLUS_SQUARE_DETAIL =
   'https://ai.byteplus.com/ark/region:ap-southeast-1/model/detail?Id='
 
 const SQUARE_FAMILY = /^[a-z0-9][a-z0-9.-]*$/
+
+/** The detail card, as the page writes it. One object, no spaces. */
+const DETAIL_BOOTSTRAP = '"bootstrap":{"kind":"detail"'
+
+const SQUARE_ATTEMPTS = 3
+
+const squareBootstrapSchema = z.object({
+  kind: z.literal('detail'),
+  modelName: z.string(),
+  data: z.object({
+    modelTabs: z.object({
+      items: z.array(
+        z.object({
+          model: z.object({
+            name: z.string(),
+            vendor: z
+              .object({ displayName: z.string().optional() })
+              .nullable()
+              .optional(),
+          }),
+        }),
+      ),
+    }),
+  }),
+})
+
+/**
+ * The `bootstrap` object that starts at `start` (`{`), or null when the
+ * HTML ends before it closes. A truncated SSR stream looks like that.
+ */
+function bootstrapObject(html: string, start: number): string | null {
+  let depth = 0
+  let inString = false
+  let escaped = false
+  for (let i = start; i < html.length; i++) {
+    const char = html[i]
+    if (inString) {
+      if (escaped) escaped = false
+      else if (char === '\\') escaped = true
+      else if (char === '"') inString = false
+      continue
+    }
+    if (char === '"') inString = true
+    else if (char === '{') depth++
+    else if (char === '}') {
+      depth--
+      if (depth === 0) return html.slice(start, i + 1)
+    }
+  }
+  return null
+}
+
+/** A rendered detail page: one complete `kind: "detail"` bootstrap. */
+function squareBootstrap(html: string): string | null {
+  const at = html.indexOf(DETAIL_BOOTSTRAP)
+  if (at < 0) return null
+  const start = html.indexOf('{', at)
+  if (start < 0) return null
+  return bootstrapObject(html, start)
+}
+
+/**
+ * One detail page. The console sometimes answers with the app shell and
+ * no bootstrap (the same class of miss as the doc-center shell). A refetch
+ * usually gets the rendered page. HTTP errors are not retried.
+ */
+export async function fetchByteplusSquare(url: string): Promise<string> {
+  for (let attempt = 1; ; attempt++) {
+    const html = await fetchText(url)
+    if (squareBootstrap(html) !== null) return html
+    if (attempt === SQUARE_ATTEMPTS) {
+      throw new Error(
+        `${url}: served no detail bootstrap ${String(SQUARE_ATTEMPTS)} times`,
+      )
+    }
+  }
+}
 
 /**
  * Family a square detail page is keyed by. A trailing `YYMMDD` or
@@ -820,31 +900,46 @@ export function byteplusSquareFamily(rawId: string): string | null {
 /**
  * `vendor.displayName` of the card whose `model.name` is `family`, as the
  * page writes it. The page naming the family and no vendor is a silence
- * (`null`), not a maker. A page that never mentions the family throws:
- * a shell is not a statement.
+ * (`null`), not a maker. A page with no detail bootstrap, or a bootstrap
+ * that never mentions the family, throws: a shell is not a statement.
  */
 export function parseByteplusSquareMaker(
   html: string,
   family: string,
 ): string | null {
-  const cardAt = html.indexOf(`"model":{"name":"${family}"`)
-  if (cardAt < 0) {
-    if (
-      html.includes(`"modelName":"${family}"`) ||
-      html.includes(`"name":"${family}"`)
-    ) {
-      return null
-    }
+  const raw = squareBootstrap(html)
+  if (raw === null) {
+    throw new Error(`byteplus model square ${family}: no detail bootstrap`)
+  }
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(raw)
+  } catch (error) {
+    throw new Error(
+      `byteplus model square ${family}: detail bootstrap is not JSON (${errorMessage(error)})`,
+    )
+  }
+  const card = squareBootstrapSchema.safeParse(parsed)
+  if (!card.success) {
+    throw new Error(
+      `byteplus model square ${family}: detail bootstrap is not the card this parse reads`,
+    )
+  }
+  const matches = card.data.data.modelTabs.items.filter(
+    (item) => item.model.name === family,
+  )
+  if (matches.length === 0) {
+    if (card.data.modelName === family) return null
     throw new Error(`byteplus model square ${family}: model not on the page`)
   }
-  const vendor = /"vendor":\{"name":"[^"]*","displayName":"([^"]*)"/.exec(
-    html.slice(cardAt, cardAt + 600),
+  const displays = new Set(
+    matches.map((item) => item.model.vendor?.displayName ?? ''),
   )
-  const display = vendor?.[1]
-  if (!display) return null
-  const parsed: unknown = JSON.parse(`"${display}"`)
-  if (typeof parsed !== 'string' || parsed === '') return null
-  return parsed
+  if (displays.size > 1) {
+    throw new Error(`byteplus model square ${family}: vendors disagree`)
+  }
+  const display = displays.values().next().value ?? ''
+  return display === '' ? null : display
 }
 
 /**
@@ -1981,11 +2076,14 @@ export async function byteplusSquareMakers(
     [...byFamily.keys()].map(async (family) => {
       const url = `${BYTEPLUS_SQUARE_DETAIL}${encodeURIComponent(family)}`
       const page = await tryDocs(run, url, (cached) =>
+        // `#bootstrap` is the detail-object parse (#873). The unsuffixed
+        // key is the 600-character window, which a reordered vendor stored
+        // as no maker.
         cached<CachedSquareMaker>(
           kv,
-          url,
+          `${url}#bootstrap`,
           async () => {
-            const html = await fetchText(url)
+            const html = await fetchByteplusSquare(url)
             return {
               maker: parseByteplusSquareMaker(html, family),
               hash: await sha256Text(html),

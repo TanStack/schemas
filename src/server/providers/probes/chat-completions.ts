@@ -213,8 +213,7 @@ function refusedOffLevels(
  * Reads one probe response. Pure: the only inputs are the check, the
  * status, the raw body and the provider's `mandatoryRule`. Each rule
  * matches a wording seen in a live response
- * (`fixtures/probe-responses.json`). No rule writes `contextWindow` yet:
- * no live response has stated one.
+ * (`fixtures/probe-responses.json`).
  */
 export function classifyProbeResponse(
   check: ProbeCheck,

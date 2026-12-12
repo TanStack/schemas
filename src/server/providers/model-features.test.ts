@@ -312,6 +312,28 @@ describe('gemini features (issue #77)', () => {
       input: ['text', 'image', 'audio', 'video', 'file'],
       output: ['text'],
     })
+    // Transcribe Live: streaming PCM is audio, transcripts are text.
+    // The sample rate and "interim and finalized" state no further medium.
+    expect(
+      parsePageModalities(
+        row(
+          '**Inputs** Streaming audio (raw 16-bit PCM, including 8 kHz and 16 kHz) **Output** Streaming text transcripts (interim and finalized)',
+        ),
+      ),
+    ).toEqual({ input: ['audio'], output: ['text'] })
+    expect(
+      parsePageModalities(row('**Inputs** Streaming hologram **Output** Text')),
+    ).toBeNull()
+    expect(
+      parsePageModalities(
+        row('**Inputs** Streaming audio (and text) **Output** Text'),
+      ),
+    ).toBeNull()
+    expect(
+      parsePageModalities(
+        row('**Inputs** Streaming text **Output** Streaming audio'),
+      ),
+    ).toBeNull()
   })
 
   it('reads the Gemini 4 Documents cell after the Markdoc table is flattened (#839)', () => {
@@ -466,6 +488,23 @@ describe('gemini features (issue #77)', () => {
         failed: 1,
         first: [{ source: `${INDEX}/gemini-2.5-flash.md` }],
       })
+    })
+
+    it('reads Transcribe Live streaming PCM as audio and transcripts as text (#885)', async () => {
+      // https://aistudio.google.com/docs/models/gemini-transcribe-live-1.md, 2026-12-11.
+      const live = readFileSync(
+        new URL('./fixtures/gemini-transcribe-live-1.md.txt', import.meta.url),
+        'utf8',
+      )
+      const { features, docsFailures } = await withPages(
+        { 'gemini-transcribe-live-1': live },
+        () => geminiModelFeatures(['gemini-transcribe-live-1']),
+      )
+      const row = features('gemini-transcribe-live-1', false)
+      expect(row.modalities).toEqual({ input: ['audio'], output: ['text'] })
+      expect(row.absent).toBeUndefined()
+      expect(docsFailures.failed).toBe(0)
+      expect(parsePageSections(live)[0]?.modalitiesUnreadable).toBeUndefined()
     })
 
     it('keeps stored facts, and records the failure, when a page fails to load', async () => {

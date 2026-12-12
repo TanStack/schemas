@@ -13,6 +13,7 @@ import type { RateCard } from '@modelschemas/rate-card'
 import { contentHash } from '#/server/kv.ts'
 import { compileSeedanceCard } from '#/server/providers/byteplus-pricing.ts'
 import { bytePlusArkSpec } from '#/server/providers/byteplus-spec.ts'
+import { grokImageCard } from '#/server/providers/grok.ts'
 import {
   cardRequestParamsOk,
   parseStoredRateCard,
@@ -127,6 +128,38 @@ describe('toStoredRateCard', () => {
         requestProperties: new Set(['duration', 'generate_audio']),
       }),
     ).toEqual(card)
+  })
+
+  it('allows video_duration and audio_duration only beside the matching URL', async () => {
+    const props = new Set(['video_url', 'audio_url', 'sync_mode'])
+    expect(
+      await toStoredRateCard(mediaCard('video_duration'), {
+        sourceUrl: SOURCE_URL,
+        now: NOW,
+        requestProperties: props,
+      }),
+    ).toEqual(mediaCard('video_duration'))
+    expect(
+      await toStoredRateCard(mediaCard('audio_duration'), {
+        sourceUrl: SOURCE_URL,
+        now: NOW,
+        requestProperties: props,
+      }),
+    ).toEqual(mediaCard('audio_duration'))
+    expect(
+      await toStoredRateCard(mediaCard('duration'), {
+        sourceUrl: SOURCE_URL,
+        now: NOW,
+        requestProperties: props,
+      }),
+    ).toBeNull()
+    expect(
+      await toStoredRateCard(mediaCard('video_duration'), {
+        sourceUrl: SOURCE_URL,
+        now: NOW,
+        requestProperties: new Set(['audio_url']),
+      }),
+    ).toBeNull()
   })
 
   it('allows documented card-level levers such as input_tokens', async () => {
@@ -250,6 +283,28 @@ describe('toStoredRateCard', () => {
         now: NOW,
       }),
     ).toEqual({ card: reparsed })
+  })
+
+  it('stores a Grok image card against the generation schema', async () => {
+    const card = await grokImageCard(
+      { id: 'grok-imagine-image', image_price: 200_000_000 },
+      0.002,
+    )
+    if (!card) throw new Error('did not compile')
+    const stored = await storeListedPricing(card, {
+      sourceUrl: SOURCE_URL,
+      now: NOW,
+      requestProperties: new Set([
+        'model',
+        'prompt',
+        'n',
+        'quality',
+        'resolution',
+      ]),
+    })
+    expect(stored.refused).toBeUndefined()
+    expect(stored.card?.inputs.image).toMatchObject({ kind: 'count' })
+    expect(stored.card?.inputs.images).toMatchObject({ kind: 'count' })
   })
 
   it('names invented_param vs uncompilable on refuse', async () => {

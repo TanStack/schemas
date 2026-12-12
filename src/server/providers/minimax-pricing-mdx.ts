@@ -56,11 +56,14 @@ const ESCAPES: Record<string, string> = {
 
 /** A reader over the subset of JS the MDX compiler emits for a body. */
 class MdxReader {
-  constructor(
-    private readonly source: string,
-    private at: number,
-    private readonly label: string,
-  ) {}
+  private readonly source: string
+  private at: number
+  private readonly label: string
+  constructor(source: string, at: number, label: string) {
+    this.source = source
+    this.at = at
+    this.label = label
+  }
 
   private fail(what: string): never {
     const near = JSON.stringify(this.source.slice(this.at, this.at + 40))

@@ -21,6 +21,7 @@ import {
   FAL_MEGAPIXEL_METHOD_URL,
 } from './fal-megapixel-estimate.ts'
 import { METHOD_PAGE, PRESETS_PAGE } from './fixtures/fal-megapixel-docs.ts'
+import { SYNC_BILLING_URL } from './fal-minutes-estimate.ts'
 import { modelDbId } from './poll-models.ts'
 import { POSTHOG_CAPTURE_URL } from './ingest-signals.ts'
 import type { PostHogBatch } from './ingest-signals.ts'
@@ -986,6 +987,50 @@ Your request will cost **$0.0002** per second of generated audio. For **$1** you
       await pricingSectionHash(pricingSection(UNIT_LLMS)),
     )
     expect(card?.source.url).toBe(falLlmsTxtUrl('fal-ai/unit'))
+  })
+
+  it('refreshes a compiled minutes card using the media schema on an unchanged price', async () => {
+    const providerId = 'extract-minutes-refresh'
+    const rawId = 'fal-ai/sync-lipsync/v3'
+    await seedProvider(providerId)
+    const id = await seedCandidate({
+      providerId,
+      rawId,
+      properties: {
+        video_url: { type: 'string' },
+        audio_url: { type: 'string' },
+        sync_mode: {
+          type: 'string',
+          enum: ['cut_off', 'loop'],
+          default: 'cut_off',
+        },
+      },
+    })
+    const llms =
+      '# Sync\n\n## Pricing\n\n- **Price**: $8 per minutes\n\n## API Information\n'
+    const billing =
+      'With sync_mode: "cut_off", the processed duration is the shorter of the video and audio tracks. A 10-second video bills 10 seconds.'
+    const deps = {
+      db: getDb(env),
+      kv: env.SCHEMA_CACHE,
+      secrets: {},
+      now: () => NOW,
+      providerId,
+      fetchText: (url: string) =>
+        Promise.resolve(url === SYNC_BILLING_URL ? billing : llms),
+    }
+    const read = async () =>
+      (await getDb(env).query.models.findFirst({ where: eq(models.id, id) }))
+        ?.pricing as RateCard
+    expect(await extractFalPricing(deps)).toMatchObject({ written: 1 })
+    expect(
+      priceDetailed(await read(), { video_duration: 10, audio_duration: 30 })
+        .amount,
+    ).toBeCloseTo(8 / 6)
+    expect(await extractFalPricing(deps)).toMatchObject({
+      written: 0,
+      hashSkipped: 1,
+    })
   })
 
   it("adds a megapixels estimate from each row's own image_size, to stored cards too (#760)", async () => {

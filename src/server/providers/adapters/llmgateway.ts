@@ -384,7 +384,9 @@ export function parseLlmGatewayModels(
       rowInfo({
         ...shared,
         displayName: name,
+        // The model field is the largest window across routes.
         contextWindow: positive(row.context_length),
+        contextPath: 'data[].context_length',
         maxOutput: activity === 'chat' ? positive(row.max_output) : null,
         pricing: bareCard,
         pricingRange: range,
@@ -417,9 +419,10 @@ export function parseLlmGatewayModels(
           ...shared,
           rawId: `${route.providerId}/${id}`,
           displayName: name ? `${name} (${route.providerId})` : null,
-          // The listed context is the model's largest; a pinned route
-          // may be a smaller deployment.
-          contextWindow: single ? positive(row.context_length) : null,
+          // Each route states its own window. A pinned deployment can be
+          // smaller than the model's largest, so a route that omits
+          // `context_length` stays empty unless it is the only route.
+          ...pinnedContext(route, row, single !== undefined),
           maxOutput:
             activity === 'chat' ? positive(route.row.max_output) : null,
           pricing: card,
@@ -451,16 +454,45 @@ function upstreamOf(
   }
 }
 
+/** The window a pinned route states, or the model's only when it is the sole route. */
+function pinnedContext(
+  route: Route,
+  row: Record<string, unknown>,
+  single: boolean,
+): { contextWindow: number | null; contextPath: string } {
+  const own = positive(route.row.context_length)
+  if (own != null) {
+    return {
+      contextWindow: own,
+      contextPath: 'data[].providers[].context_length',
+    }
+  }
+  if (single) {
+    return {
+      contextWindow: positive(row.context_length),
+      contextPath: 'data[].context_length',
+    }
+  }
+  return {
+    contextWindow: null,
+    contextPath: 'data[].providers[].context_length',
+  }
+}
+
 function rowInfo(
   info: ModelInfo & {
     pricePath: string
     flags: Array<string>
     params: Array<string>
     source: RateCard['source']
+    contextPath: string
   },
 ): ModelInfo {
-  const { pricePath, flags, params, source, ...model } = info
+  const { pricePath, flags, params, source, contextPath, ...model } = info
   const factSources: NonNullable<ModelInfo['factSources']> = {}
+  if (model.contextWindow != null) {
+    factSources.contextWindow = listed(source, contextPath)
+  }
   if (model.pricing) factSources.pricing = listed(source, pricePath)
   if (model.pricingRange) {
     factSources.pricingRange = listed(source, 'data[].providers[].pricing')

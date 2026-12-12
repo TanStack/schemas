@@ -1,19 +1,11 @@
 - huggingface: maxOutput — the router listing states only `context_length` per provider, no output cap, https://huggingface.co/docs/inference-providers/hub-api, checked 2026-10-06
 - huggingface: cacheRead — the router listing prices only `input` and `output`, https://huggingface.co/docs/inference-providers/hub-api, checked 2026-10-06
 
-- `huggingface/Qwen/Qwen3.8-27B`: reasoning — Native router catalog has no reasoning metadata for this exact hosted model; the host chat guide publishes no model-scoped reasoning declaration or control mode for it. Shared provider/model-dependent request enum and maker cards are not transferred., https://huggingface.co/docs/inference-providers/tasks/chat-completion, checked 2026-10-09
-
 - `huggingface/Qwen/Qwen3.8-27B`: replayReasoningContent — Native hosting/router/client/provider documentation publishes no exact-hosted-model reasoning-history replay requirement; local Transformers instructions do not describe hosted inference., https://huggingface.co/docs/inference-providers/tasks/chat-completion, checked 2026-10-09
-
-- `huggingface/deepseek-ai/DeepSeek-V4.1-Flash`: reasoning — Native router catalog has no reasoning metadata for this exact hosted model; the host chat guide publishes no model-scoped reasoning declaration or control mode for it. Shared provider/model-dependent request enum and maker cards are not transferred., https://huggingface.co/docs/inference-providers/tasks/chat-completion, checked 2026-10-09
 
 - `huggingface/deepseek-ai/DeepSeek-V4.1-Flash`: replayReasoningContent — Native hosting/router/client/provider documentation publishes no exact-hosted-model reasoning-history replay requirement; local Transformers instructions do not describe hosted inference., https://huggingface.co/docs/inference-providers/tasks/chat-completion, checked 2026-10-09
 
-- `huggingface/zai-org/GLM-5.3`: reasoning — Native router catalog has no reasoning metadata for this exact hosted model; the host chat guide publishes no model-scoped reasoning declaration or control mode for it. Shared provider/model-dependent request enum and maker cards are not transferred., https://huggingface.co/docs/inference-providers/tasks/chat-completion, checked 2026-10-09
-
 - `huggingface/zai-org/GLM-5.3`: replayReasoningContent — Native hosting/router/client/provider documentation publishes no exact-hosted-model reasoning-history replay requirement; local Transformers instructions do not describe hosted inference., https://huggingface.co/docs/inference-providers/tasks/chat-completion, checked 2026-10-09
-
-- `huggingface/zai-org/GLM-5.3-Flash`: reasoning — Native router catalog has no reasoning metadata for this exact hosted model; the host chat guide publishes no model-scoped reasoning declaration or control mode for it. Shared provider/model-dependent request enum and maker cards are not transferred., https://huggingface.co/docs/inference-providers/tasks/chat-completion, checked 2026-10-09
 
 - `huggingface/zai-org/GLM-5.3-Flash`: replayReasoningContent — Native hosting/router/client/provider documentation publishes no exact-hosted-model reasoning-history replay requirement; local Transformers instructions do not describe hosted inference., https://huggingface.co/docs/inference-providers/tasks/chat-completion, checked 2026-10-09
 
@@ -21,49 +13,33 @@
 
 - `huggingface/meta-llama/Llama-3.1-8B-Instruct`: replayReasoningContent — Native hosting/router/client/provider documentation publishes no exact-hosted-model reasoning-history replay requirement; local Transformers instructions do not describe hosted inference., https://huggingface.co/docs/inference-providers/tasks/chat-completion, checked 2026-10-09
 
-- `huggingface/moonshotai/Kimi-K3`: reasoning — Native router catalog has no reasoning metadata for this exact hosted model; the host chat guide publishes no model-scoped reasoning declaration or control mode for it. Shared provider/model-dependent request enum and maker cards are not transferred., https://huggingface.co/docs/inference-providers/tasks/chat-completion, checked 2026-10-09
-
 - `huggingface/moonshotai/Kimi-K3`: replayReasoningContent — Native hosting/router/client/provider documentation publishes no exact-hosted-model reasoning-history replay requirement; local Transformers instructions do not describe hosted inference., https://huggingface.co/docs/inference-providers/tasks/chat-completion, checked 2026-10-09
-
-- `huggingface/google/gemma-4-31B-it`: reasoning — Native router catalog has no reasoning metadata for this exact hosted model; the host chat guide publishes no model-scoped reasoning declaration or control mode for it. Shared provider/model-dependent request enum and maker cards are not transferred., https://huggingface.co/docs/inference-providers/tasks/chat-completion, checked 2026-10-09
 
 - `huggingface/google/gemma-4-31B-it`: replayReasoningContent — Native hosting/router/client/provider documentation publishes no exact-hosted-model reasoning-history replay requirement; local Transformers instructions do not describe hosted inference., https://huggingface.co/docs/inference-providers/tasks/chat-completion, checked 2026-10-09
 
-- `huggingface/XiaomiMiMo/MiMo-V2.6-Pro-RL`: reasoning — Native router catalog has no reasoning metadata for this exact hosted model; the host chat guide publishes no model-scoped reasoning declaration or control mode for it. Shared provider/model-dependent request enum and maker cards are not transferred., https://huggingface.co/docs/inference-providers/tasks/chat-completion, checked 2026-10-09
+- `huggingface/XiaomiMiMo/MiMo-V2.6-Pro-RL`: reasoning — The router listing's reasoning object names no effort list, no reasoning.max_tokens budget, and no default_enabled switch, so no request control is stored. The shared chat schema's reasoning_effort enum is not this model's list., https://huggingface.co/docs/inference-providers/hub-api, checked 2026-12-08
 
 - `huggingface/XiaomiMiMo/MiMo-V2.6-Pro-RL`: replayReasoningContent — Native hosting/router/client/provider documentation publishes no exact-hosted-model reasoning-history replay requirement; local Transformers instructions do not describe hosted inference., https://huggingface.co/docs/inference-providers/tasks/chat-completion, checked 2026-10-09
 
-- `huggingface/Qwen/Qwen3.6-35B-A3B`: reasoning — Native router catalog has no reasoning metadata for this exact hosted model; the host chat guide publishes no model-scoped reasoning declaration or control mode for it. Shared provider/model-dependent request enum and maker cards are not transferred., https://huggingface.co/docs/inference-providers/tasks/chat-completion, checked 2026-10-09
-
 - `huggingface/Qwen/Qwen3.6-35B-A3B`: replayReasoningContent — Native hosting/router/client/provider documentation publishes no exact-hosted-model reasoning-history replay requirement; local Transformers instructions do not describe hosted inference., https://huggingface.co/docs/inference-providers/tasks/chat-completion, checked 2026-10-09
 
-- `huggingface/Qwen/Qwen3.5-9B`: reasoning — Native router catalog has no reasoning metadata for this exact hosted model; the host chat guide publishes no model-scoped reasoning declaration or control mode for it. Shared provider/model-dependent request enum and maker cards are not transferred., https://huggingface.co/docs/inference-providers/tasks/chat-completion, checked 2026-10-09
+- `huggingface/Qwen/Qwen3.5-9B`: reasoning — The router listing's reasoning object names no effort list, no reasoning.max_tokens budget, and no default_enabled switch, so no request control is stored. The shared chat schema's reasoning_effort enum is not this model's list., https://huggingface.co/docs/inference-providers/hub-api, checked 2026-12-08
 
 - `huggingface/Qwen/Qwen3.5-9B`: replayReasoningContent — Native hosting/router/client/provider documentation publishes no exact-hosted-model reasoning-history replay requirement; local Transformers instructions do not describe hosted inference., https://huggingface.co/docs/inference-providers/tasks/chat-completion, checked 2026-10-09
 
-- `huggingface/openai/gpt-oss-20b`: reasoning — Native router catalog has no reasoning metadata for this exact hosted model; the host chat guide publishes no model-scoped reasoning declaration or control mode for it. Shared provider/model-dependent request enum and maker cards are not transferred., https://huggingface.co/docs/inference-providers/tasks/chat-completion, checked 2026-10-09
-
 - `huggingface/openai/gpt-oss-20b`: replayReasoningContent — Native hosting/router/client/provider documentation publishes no exact-hosted-model reasoning-history replay requirement; local Transformers instructions do not describe hosted inference., https://huggingface.co/docs/inference-providers/tasks/chat-completion, checked 2026-10-09
-
-- `huggingface/google/gemma-4-26B-A4B-it`: reasoning — Native router catalog has no reasoning metadata for this exact hosted model; the host chat guide publishes no model-scoped reasoning declaration or control mode for it. Shared provider/model-dependent request enum and maker cards are not transferred., https://huggingface.co/docs/inference-providers/tasks/chat-completion, checked 2026-10-09
 
 - `huggingface/google/gemma-4-26B-A4B-it`: replayReasoningContent — Native hosting/router/client/provider documentation publishes no exact-hosted-model reasoning-history replay requirement; local Transformers instructions do not describe hosted inference., https://huggingface.co/docs/inference-providers/tasks/chat-completion, checked 2026-10-09
 
-- `huggingface/openai/gpt-oss-120b`: reasoning — Native router catalog has no reasoning metadata for this exact hosted model; the host chat guide publishes no model-scoped reasoning declaration or control mode for it. Shared provider/model-dependent request enum and maker cards are not transferred., https://huggingface.co/docs/inference-providers/tasks/chat-completion, checked 2026-10-09
-
 - `huggingface/openai/gpt-oss-120b`: replayReasoningContent — Native hosting/router/client/provider documentation publishes no exact-hosted-model reasoning-history replay requirement; local Transformers instructions do not describe hosted inference., https://huggingface.co/docs/inference-providers/tasks/chat-completion, checked 2026-10-09
 
-- `huggingface/meta-models/Muse-Glimmer-30B`: reasoning — Native router catalog has no reasoning metadata for this exact hosted model; the host chat guide publishes no model-scoped reasoning declaration or control mode for it. Shared provider/model-dependent request enum and maker cards are not transferred., https://huggingface.co/docs/inference-providers/tasks/chat-completion, checked 2026-10-09
-
 - `huggingface/meta-models/Muse-Glimmer-30B`: replayReasoningContent — Native hosting/router/client/provider documentation publishes no exact-hosted-model reasoning-history replay requirement; local Transformers instructions do not describe hosted inference., https://huggingface.co/docs/inference-providers/tasks/chat-completion, checked 2026-10-09
-
-- `huggingface/deepseek-ai/DeepSeek-V4-Pro`: reasoning — Native router catalog has no reasoning metadata for this exact hosted model; the host chat guide publishes no model-scoped reasoning declaration or control mode for it. Shared provider/model-dependent request enum and maker cards are not transferred., https://huggingface.co/docs/inference-providers/tasks/chat-completion, checked 2026-10-09
 
 - `huggingface/deepseek-ai/DeepSeek-V4-Pro`: replayReasoningContent — Native hosting/router/client/provider documentation publishes no exact-hosted-model reasoning-history replay requirement; local Transformers instructions do not describe hosted inference., https://huggingface.co/docs/inference-providers/tasks/chat-completion, checked 2026-10-09
 
 - `huggingface/deepseek-ai/DeepSeek-R1`: replayReasoningContent — Native hosting/router/client/provider documentation publishes no exact-hosted-model reasoning-history replay requirement; local Transformers instructions do not describe hosted inference., https://huggingface.co/docs/inference-providers/tasks/chat-completion, checked 2026-10-09
 
-- `huggingface/XiaomiMiMo/MiMo-V2.6-Flash-RL`: reasoning — Native router catalog has no reasoning metadata for this exact hosted model; the host chat guide publishes no model-scoped reasoning declaration or control mode for it. Shared provider/model-dependent request enum and maker cards are not transferred., https://huggingface.co/docs/inference-providers/tasks/chat-completion, checked 2026-10-09
+- `huggingface/XiaomiMiMo/MiMo-V2.6-Flash-RL`: reasoning — The router listing's reasoning object names no effort list, no reasoning.max_tokens budget, and no default_enabled switch, so no request control is stored. The shared chat schema's reasoning_effort enum is not this model's list., https://huggingface.co/docs/inference-providers/hub-api, checked 2026-12-08
 
 - `huggingface/XiaomiMiMo/MiMo-V2.6-Flash-RL`: replayReasoningContent — Native hosting/router/client/provider documentation publishes no exact-hosted-model reasoning-history replay requirement; local Transformers instructions do not describe hosted inference., https://huggingface.co/docs/inference-providers/tasks/chat-completion, checked 2026-10-09
 
@@ -71,27 +47,17 @@
 
 - `huggingface/google/gemma-3-4b-it`: replayReasoningContent — Native hosting/router/client/provider documentation publishes no exact-hosted-model reasoning-history replay requirement; local Transformers instructions do not describe hosted inference., https://huggingface.co/docs/inference-providers/tasks/chat-completion, checked 2026-10-09
 
-- `huggingface/deepseek-ai/DeepSeek-V4-Flash-0731`: reasoning — Native router catalog has no reasoning metadata for this exact hosted model; the host chat guide publishes no model-scoped reasoning declaration or control mode for it. Shared provider/model-dependent request enum and maker cards are not transferred., https://huggingface.co/docs/inference-providers/tasks/chat-completion, checked 2026-10-09
-
 - `huggingface/deepseek-ai/DeepSeek-V4-Flash-0731`: replayReasoningContent — Native hosting/router/client/provider documentation publishes no exact-hosted-model reasoning-history replay requirement; local Transformers instructions do not describe hosted inference., https://huggingface.co/docs/inference-providers/tasks/chat-completion, checked 2026-10-09
 
 - `huggingface/meta-llama/Llama-3.3-70B-Instruct`: reasoning — Native router catalog has no reasoning metadata for this exact hosted model; the host chat guide publishes no model-scoped reasoning declaration or control mode for it. Shared provider/model-dependent request enum and maker cards are not transferred., https://huggingface.co/docs/inference-providers/tasks/chat-completion, checked 2026-10-09
 
 - `huggingface/meta-llama/Llama-3.3-70B-Instruct`: replayReasoningContent — Native hosting/router/client/provider documentation publishes no exact-hosted-model reasoning-history replay requirement; local Transformers instructions do not describe hosted inference., https://huggingface.co/docs/inference-providers/tasks/chat-completion, checked 2026-10-09
 
-- `huggingface/zai-org/GLM-5.2`: reasoning — Native router catalog has no reasoning metadata for this exact hosted model; the host chat guide publishes no model-scoped reasoning declaration or control mode for it. Shared provider/model-dependent request enum and maker cards are not transferred., https://huggingface.co/docs/inference-providers/tasks/chat-completion, checked 2026-10-09
-
 - `huggingface/zai-org/GLM-5.2`: replayReasoningContent — Native hosting/router/client/provider documentation publishes no exact-hosted-model reasoning-history replay requirement; local Transformers instructions do not describe hosted inference., https://huggingface.co/docs/inference-providers/tasks/chat-completion, checked 2026-10-09
-
-- `huggingface/Qwen/Qwen3.8-2.4T-A95B`: reasoning — Native router catalog has no reasoning metadata for this exact hosted model; the host chat guide publishes no model-scoped reasoning declaration or control mode for it. Shared provider/model-dependent request enum and maker cards are not transferred., https://huggingface.co/docs/inference-providers/tasks/chat-completion, checked 2026-10-09
 
 - `huggingface/Qwen/Qwen3.8-2.4T-A95B`: replayReasoningContent — Native hosting/router/client/provider documentation publishes no exact-hosted-model reasoning-history replay requirement; local Transformers instructions do not describe hosted inference., https://huggingface.co/docs/inference-providers/tasks/chat-completion, checked 2026-10-09
 
-- `huggingface/deepseek-ai/DeepSeek-V4-Flash`: reasoning — Native router catalog has no reasoning metadata for this exact hosted model; the host chat guide publishes no model-scoped reasoning declaration or control mode for it. Shared provider/model-dependent request enum and maker cards are not transferred., https://huggingface.co/docs/inference-providers/tasks/chat-completion, checked 2026-10-09
-
 - `huggingface/deepseek-ai/DeepSeek-V4-Flash`: replayReasoningContent — Native hosting/router/client/provider documentation publishes no exact-hosted-model reasoning-history replay requirement; local Transformers instructions do not describe hosted inference., https://huggingface.co/docs/inference-providers/tasks/chat-completion, checked 2026-10-09
-
-- `huggingface/thinkingmachines/Inkling`: reasoning — Native router catalog has no reasoning metadata for this exact hosted model; the host chat guide publishes no model-scoped reasoning declaration or control mode for it. Shared provider/model-dependent request enum and maker cards are not transferred., https://huggingface.co/docs/inference-providers/tasks/chat-completion, checked 2026-10-09
 
 - `huggingface/thinkingmachines/Inkling`: replayReasoningContent — Native hosting/router/client/provider documentation publishes no exact-hosted-model reasoning-history replay requirement; local Transformers instructions do not describe hosted inference., https://huggingface.co/docs/inference-providers/tasks/chat-completion, checked 2026-10-09
 
@@ -99,7 +65,7 @@
 
 - `huggingface/Qwen/Qwen3-8B`: replayReasoningContent — Native hosting/router/client/provider documentation publishes no exact-hosted-model reasoning-history replay requirement; local Transformers instructions do not describe hosted inference., https://huggingface.co/docs/inference-providers/tasks/chat-completion, checked 2026-10-09
 
-- `huggingface/MiniMaxAI/MiniMax-M3`: reasoning — Native router catalog has no reasoning metadata for this exact hosted model; the host chat guide publishes no model-scoped reasoning declaration or control mode for it. Shared provider/model-dependent request enum and maker cards are not transferred., https://huggingface.co/docs/inference-providers/tasks/chat-completion, checked 2026-10-09
+- `huggingface/MiniMaxAI/MiniMax-M3`: reasoning — The router listing's reasoning object names no effort list, no reasoning.max_tokens budget, and no default_enabled switch, so no request control is stored. The shared chat schema's reasoning_effort enum is not this model's list., https://huggingface.co/docs/inference-providers/hub-api, checked 2026-12-08
 
 - `huggingface/MiniMaxAI/MiniMax-M3`: replayReasoningContent — Native hosting/router/client/provider documentation publishes no exact-hosted-model reasoning-history replay requirement; local Transformers instructions do not describe hosted inference., https://huggingface.co/docs/inference-providers/tasks/chat-completion, checked 2026-10-09
 
@@ -107,11 +73,7 @@
 
 - `huggingface/prism-ml/Ternary-Bonsai-27B-gguf`: replayReasoningContent — Native hosting/router/client/provider documentation publishes no exact-hosted-model reasoning-history replay requirement; local Transformers instructions do not describe hosted inference., https://huggingface.co/docs/inference-providers/tasks/chat-completion, checked 2026-10-09
 
-- `huggingface/deepseek-ai/DeepSeek-V4-Pro-0813`: reasoning — Native router catalog has no reasoning metadata for this exact hosted model; the host chat guide publishes no model-scoped reasoning declaration or control mode for it. Shared provider/model-dependent request enum and maker cards are not transferred., https://huggingface.co/docs/inference-providers/tasks/chat-completion, checked 2026-10-09
-
 - `huggingface/deepseek-ai/DeepSeek-V4-Pro-0813`: replayReasoningContent — Native hosting/router/client/provider documentation publishes no exact-hosted-model reasoning-history replay requirement; local Transformers instructions do not describe hosted inference., https://huggingface.co/docs/inference-providers/tasks/chat-completion, checked 2026-10-09
-
-- `huggingface/inclusionAI/Ling-3.0-flash`: reasoning — Native router catalog has no reasoning metadata for this exact hosted model; the host chat guide publishes no model-scoped reasoning declaration or control mode for it. Shared provider/model-dependent request enum and maker cards are not transferred., https://huggingface.co/docs/inference-providers/tasks/chat-completion, checked 2026-10-09
 
 - `huggingface/inclusionAI/Ling-3.0-flash`: replayReasoningContent — Native hosting/router/client/provider documentation publishes no exact-hosted-model reasoning-history replay requirement; local Transformers instructions do not describe hosted inference., https://huggingface.co/docs/inference-providers/tasks/chat-completion, checked 2026-10-09
 
@@ -123,11 +85,11 @@
 
 - `huggingface/google/gemma-3-12b-it`: replayReasoningContent — Native hosting/router/client/provider documentation publishes no exact-hosted-model reasoning-history replay requirement; local Transformers instructions do not describe hosted inference., https://huggingface.co/docs/inference-providers/tasks/chat-completion, checked 2026-10-09
 
-- `huggingface/deepseek-ai/DeepSeek-R1-0528`: reasoning — Native router catalog has no reasoning metadata for this exact hosted model; the host chat guide publishes no model-scoped reasoning declaration or control mode for it. Shared provider/model-dependent request enum and maker cards are not transferred., https://huggingface.co/docs/inference-providers/tasks/chat-completion, checked 2026-10-09
+- `huggingface/deepseek-ai/DeepSeek-R1-0528`: reasoning — The router listing's reasoning object names no effort list, no reasoning.max_tokens budget, and no default_enabled switch, so no request control is stored. The shared chat schema's reasoning_effort enum is not this model's list., https://huggingface.co/docs/inference-providers/hub-api, checked 2026-12-08
 
 - `huggingface/deepseek-ai/DeepSeek-R1-0528`: replayReasoningContent — Native hosting/router/client/provider documentation publishes no exact-hosted-model reasoning-history replay requirement; local Transformers instructions do not describe hosted inference., https://huggingface.co/docs/inference-providers/tasks/chat-completion, checked 2026-10-09
 
-- `huggingface/Qwen/Qwen3.5-35B-A3B`: reasoning — Native router catalog has no reasoning metadata for this exact hosted model; the host chat guide publishes no model-scoped reasoning declaration or control mode for it. Shared provider/model-dependent request enum and maker cards are not transferred., https://huggingface.co/docs/inference-providers/tasks/chat-completion, checked 2026-10-09
+- `huggingface/Qwen/Qwen3.5-35B-A3B`: reasoning — The router listing's reasoning object names no effort list, no reasoning.max_tokens budget, and no default_enabled switch, so no request control is stored. The shared chat schema's reasoning_effort enum is not this model's list., https://huggingface.co/docs/inference-providers/hub-api, checked 2026-12-08
 
 - `huggingface/Qwen/Qwen3.5-35B-A3B`: replayReasoningContent — Native hosting/router/client/provider documentation publishes no exact-hosted-model reasoning-history replay requirement; local Transformers instructions do not describe hosted inference., https://huggingface.co/docs/inference-providers/tasks/chat-completion, checked 2026-10-09
 
@@ -151,7 +113,7 @@
 
 - `huggingface/nvidia/NVIDIA-Nemotron-3-Ultra-550B-A55B-NVFP4`: replayReasoningContent — Native hosting/router/client/provider documentation publishes no exact-hosted-model reasoning-history replay requirement; local Transformers instructions do not describe hosted inference., https://huggingface.co/docs/inference-providers/tasks/chat-completion, checked 2026-10-09
 
-- `huggingface/Qwen/Qwen3-14B`: reasoning — Native router catalog has no reasoning metadata for this exact hosted model; the host chat guide publishes no model-scoped reasoning declaration or control mode for it. Shared provider/model-dependent request enum and maker cards are not transferred., https://huggingface.co/docs/inference-providers/tasks/chat-completion, checked 2026-10-09
+- `huggingface/Qwen/Qwen3-14B`: reasoning — The router listing's reasoning object names no effort list, no reasoning.max_tokens budget, and no default_enabled switch, so no request control is stored. The shared chat schema's reasoning_effort enum is not this model's list., https://huggingface.co/docs/inference-providers/hub-api, checked 2026-12-08
 
 - `huggingface/Qwen/Qwen3-14B`: replayReasoningContent — Native hosting/router/client/provider documentation publishes no exact-hosted-model reasoning-history replay requirement; local Transformers instructions do not describe hosted inference., https://huggingface.co/docs/inference-providers/tasks/chat-completion, checked 2026-10-09
 
@@ -162,8 +124,6 @@
 - `huggingface/ibm-granite/granite-4.2-3b`: reasoning — Native router catalog has no reasoning metadata for this exact hosted model; the host chat guide publishes no model-scoped reasoning declaration or control mode for it. Shared provider/model-dependent request enum and maker cards are not transferred., https://huggingface.co/docs/inference-providers/tasks/chat-completion, checked 2026-10-09
 
 - `huggingface/ibm-granite/granite-4.2-3b`: replayReasoningContent — Native hosting/router/client/provider documentation publishes no exact-hosted-model reasoning-history replay requirement; local Transformers instructions do not describe hosted inference., https://huggingface.co/docs/inference-providers/tasks/chat-completion, checked 2026-10-09
-
-- `huggingface/ibm-granite/granite-4.2-8b`: reasoning — Native router catalog has no reasoning metadata for this exact hosted model; the host chat guide publishes no model-scoped reasoning declaration or control mode for it. Shared provider/model-dependent request enum and maker cards are not transferred., https://huggingface.co/docs/inference-providers/tasks/chat-completion, checked 2026-10-09
 
 - `huggingface/ibm-granite/granite-4.2-8b`: replayReasoningContent — Native hosting/router/client/provider documentation publishes no exact-hosted-model reasoning-history replay requirement; local Transformers instructions do not describe hosted inference., https://huggingface.co/docs/inference-providers/tasks/chat-completion, checked 2026-10-09
 
@@ -187,19 +147,13 @@
 
 - `huggingface/deepseek-ai/DeepSeek-V3-0324`: replayReasoningContent — Native hosting/router/client/provider documentation publishes no exact-hosted-model reasoning-history replay requirement; local Transformers instructions do not describe hosted inference., https://huggingface.co/docs/inference-providers/tasks/chat-completion, checked 2026-10-09
 
-- `huggingface/zai-org/GLM-4.7-Flash`: reasoning — Native router catalog has no reasoning metadata for this exact hosted model; the host chat guide publishes no model-scoped reasoning declaration or control mode for it. Shared provider/model-dependent request enum and maker cards are not transferred., https://huggingface.co/docs/inference-providers/tasks/chat-completion, checked 2026-10-09
-
 - `huggingface/zai-org/GLM-4.7-Flash`: replayReasoningContent — Native hosting/router/client/provider documentation publishes no exact-hosted-model reasoning-history replay requirement; local Transformers instructions do not describe hosted inference., https://huggingface.co/docs/inference-providers/tasks/chat-completion, checked 2026-10-09
-
-- `huggingface/inclusionAI/Ling-3.0-flash-VL`: reasoning — Native router catalog has no reasoning metadata for this exact hosted model; the host chat guide publishes no model-scoped reasoning declaration or control mode for it. Shared provider/model-dependent request enum and maker cards are not transferred., https://huggingface.co/docs/inference-providers/tasks/chat-completion, checked 2026-10-09
 
 - `huggingface/inclusionAI/Ling-3.0-flash-VL`: replayReasoningContent — Native hosting/router/client/provider documentation publishes no exact-hosted-model reasoning-history replay requirement; local Transformers instructions do not describe hosted inference., https://huggingface.co/docs/inference-providers/tasks/chat-completion, checked 2026-10-09
 
 - `huggingface/tencent/Hy4-preview`: reasoning — Native router catalog has no reasoning metadata for this exact hosted model; the host chat guide publishes no model-scoped reasoning declaration or control mode for it. Shared provider/model-dependent request enum and maker cards are not transferred., https://huggingface.co/docs/inference-providers/tasks/chat-completion, checked 2026-10-09
 
 - `huggingface/tencent/Hy4-preview`: replayReasoningContent — Native hosting/router/client/provider documentation publishes no exact-hosted-model reasoning-history replay requirement; local Transformers instructions do not describe hosted inference., https://huggingface.co/docs/inference-providers/tasks/chat-completion, checked 2026-10-09
-
-- `huggingface/deepseek-ai/DeepSeek-V4-Flash-Vision-Exp`: reasoning — Native router catalog has no reasoning metadata for this exact hosted model; the host chat guide publishes no model-scoped reasoning declaration or control mode for it. Shared provider/model-dependent request enum and maker cards are not transferred., https://huggingface.co/docs/inference-providers/tasks/chat-completion, checked 2026-10-09
 
 - `huggingface/deepseek-ai/DeepSeek-V4-Flash-Vision-Exp`: replayReasoningContent — Native hosting/router/client/provider documentation publishes no exact-hosted-model reasoning-history replay requirement; local Transformers instructions do not describe hosted inference., https://huggingface.co/docs/inference-providers/tasks/chat-completion, checked 2026-10-09
 
@@ -211,11 +165,9 @@
 
 - `huggingface/CohereLabs/tiny-aya-global`: replayReasoningContent — Native hosting/router/client/provider documentation publishes no exact-hosted-model reasoning-history replay requirement; local Transformers instructions do not describe hosted inference., https://huggingface.co/docs/inference-providers/tasks/chat-completion, checked 2026-10-09
 
-- `huggingface/nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16`: reasoning — Native router catalog has no reasoning metadata for this exact hosted model; the host chat guide publishes no model-scoped reasoning declaration or control mode for it. Shared provider/model-dependent request enum and maker cards are not transferred., https://huggingface.co/docs/inference-providers/tasks/chat-completion, checked 2026-10-09
+- `huggingface/nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16`: reasoning — The router listing's reasoning object names no effort list, no reasoning.max_tokens budget, and no default_enabled switch, so no request control is stored. The shared chat schema's reasoning_effort enum is not this model's list., https://huggingface.co/docs/inference-providers/hub-api, checked 2026-12-08
 
 - `huggingface/nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16`: replayReasoningContent — Native hosting/router/client/provider documentation publishes no exact-hosted-model reasoning-history replay requirement; local Transformers instructions do not describe hosted inference., https://huggingface.co/docs/inference-providers/tasks/chat-completion, checked 2026-10-09
-
-- `huggingface/Qwen/Qwen3.6-27B`: reasoning — Native router catalog has no reasoning metadata for this exact hosted model; the host chat guide publishes no model-scoped reasoning declaration or control mode for it. Shared provider/model-dependent request enum and maker cards are not transferred., https://huggingface.co/docs/inference-providers/tasks/chat-completion, checked 2026-10-09
 
 - `huggingface/Qwen/Qwen3.6-27B`: replayReasoningContent — Native hosting/router/client/provider documentation publishes no exact-hosted-model reasoning-history replay requirement; local Transformers instructions do not describe hosted inference., https://huggingface.co/docs/inference-providers/tasks/chat-completion, checked 2026-10-09
 
@@ -231,7 +183,7 @@
 
 - `huggingface/Qwen/Qwen2.5-Coder-7B-Instruct`: replayReasoningContent — Native hosting/router/client/provider documentation publishes no exact-hosted-model reasoning-history replay requirement; local Transformers instructions do not describe hosted inference., https://huggingface.co/docs/inference-providers/tasks/chat-completion, checked 2026-10-09
 
-- `huggingface/MiniMaxAI/MiniMax-M2.7`: reasoning — Native router catalog has no reasoning metadata for this exact hosted model; the host chat guide publishes no model-scoped reasoning declaration or control mode for it. Shared provider/model-dependent request enum and maker cards are not transferred., https://huggingface.co/docs/inference-providers/tasks/chat-completion, checked 2026-10-09
+- `huggingface/MiniMaxAI/MiniMax-M2.7`: reasoning — The router listing's reasoning object names no effort list, no reasoning.max_tokens budget, and no default_enabled switch, so no request control is stored. The shared chat schema's reasoning_effort enum is not this model's list., https://huggingface.co/docs/inference-providers/hub-api, checked 2026-12-08
 
 - `huggingface/MiniMaxAI/MiniMax-M2.7`: replayReasoningContent — Native hosting/router/client/provider documentation publishes no exact-hosted-model reasoning-history replay requirement; local Transformers instructions do not describe hosted inference., https://huggingface.co/docs/inference-providers/tasks/chat-completion, checked 2026-10-09
 
@@ -255,7 +207,7 @@
 
 - `huggingface/deepseek-ai/DeepSeek-R1-Distill-Llama-8B`: replayReasoningContent — Native hosting/router/client/provider documentation publishes no exact-hosted-model reasoning-history replay requirement; local Transformers instructions do not describe hosted inference., https://huggingface.co/docs/inference-providers/tasks/chat-completion, checked 2026-10-09
 
-- `huggingface/Qwen/Qwen3.5-397B-A17B`: reasoning — Native router catalog has no reasoning metadata for this exact hosted model; the host chat guide publishes no model-scoped reasoning declaration or control mode for it. Shared provider/model-dependent request enum and maker cards are not transferred., https://huggingface.co/docs/inference-providers/tasks/chat-completion, checked 2026-10-09
+- `huggingface/Qwen/Qwen3.5-397B-A17B`: reasoning — The router listing's reasoning object names no effort list, no reasoning.max_tokens budget, and no default_enabled switch, so no request control is stored. The shared chat schema's reasoning_effort enum is not this model's list., https://huggingface.co/docs/inference-providers/hub-api, checked 2026-12-08
 
 - `huggingface/Qwen/Qwen3.5-397B-A17B`: replayReasoningContent — Native hosting/router/client/provider documentation publishes no exact-hosted-model reasoning-history replay requirement; local Transformers instructions do not describe hosted inference., https://huggingface.co/docs/inference-providers/tasks/chat-completion, checked 2026-10-09
 
@@ -271,11 +223,7 @@
 
 - `huggingface/meta-llama/Llama-4-Maverick-17B-128E-Instruct-FP8`: replayReasoningContent — Native hosting/router/client/provider documentation publishes no exact-hosted-model reasoning-history replay requirement; local Transformers instructions do not describe hosted inference., https://huggingface.co/docs/inference-providers/tasks/chat-completion, checked 2026-10-09
 
-- `huggingface/nvidia/NVIDIA-Nemotron-3-Ultra-550B-A55B-BF16`: reasoning — Native router catalog has no reasoning metadata for this exact hosted model; the host chat guide publishes no model-scoped reasoning declaration or control mode for it. Shared provider/model-dependent request enum and maker cards are not transferred., https://huggingface.co/docs/inference-providers/tasks/chat-completion, checked 2026-10-09
-
 - `huggingface/nvidia/NVIDIA-Nemotron-3-Ultra-550B-A55B-BF16`: replayReasoningContent — Native hosting/router/client/provider documentation publishes no exact-hosted-model reasoning-history replay requirement; local Transformers instructions do not describe hosted inference., https://huggingface.co/docs/inference-providers/tasks/chat-completion, checked 2026-10-09
-
-- `huggingface/moonshotai/Kimi-K2.5`: reasoning — Native router catalog has no reasoning metadata for this exact hosted model; the host chat guide publishes no model-scoped reasoning declaration or control mode for it. Shared provider/model-dependent request enum and maker cards are not transferred., https://huggingface.co/docs/inference-providers/tasks/chat-completion, checked 2026-10-09
 
 - `huggingface/moonshotai/Kimi-K2.5`: replayReasoningContent — Native hosting/router/client/provider documentation publishes no exact-hosted-model reasoning-history replay requirement; local Transformers instructions do not describe hosted inference., https://huggingface.co/docs/inference-providers/tasks/chat-completion, checked 2026-10-09
 
@@ -283,7 +231,7 @@
 
 - `huggingface/ibm-granite/granite-4.2-30b`: replayReasoningContent — Native hosting/router/client/provider documentation publishes no exact-hosted-model reasoning-history replay requirement; local Transformers instructions do not describe hosted inference., https://huggingface.co/docs/inference-providers/tasks/chat-completion, checked 2026-10-09
 
-- `huggingface/Qwen/Qwen3.5-27B`: reasoning — Native router catalog has no reasoning metadata for this exact hosted model; the host chat guide publishes no model-scoped reasoning declaration or control mode for it. Shared provider/model-dependent request enum and maker cards are not transferred., https://huggingface.co/docs/inference-providers/tasks/chat-completion, checked 2026-10-09
+- `huggingface/Qwen/Qwen3.5-27B`: reasoning — The router listing's reasoning object names no effort list, no reasoning.max_tokens budget, and no default_enabled switch, so no request control is stored. The shared chat schema's reasoning_effort enum is not this model's list., https://huggingface.co/docs/inference-providers/hub-api, checked 2026-12-08
 
 - `huggingface/Qwen/Qwen3.5-27B`: replayReasoningContent — Native hosting/router/client/provider documentation publishes no exact-hosted-model reasoning-history replay requirement; local Transformers instructions do not describe hosted inference., https://huggingface.co/docs/inference-providers/tasks/chat-completion, checked 2026-10-09
 
@@ -291,19 +239,13 @@
 
 - `huggingface/google/gemma-3-27b-it`: replayReasoningContent — Native hosting/router/client/provider documentation publishes no exact-hosted-model reasoning-history replay requirement; local Transformers instructions do not describe hosted inference., https://huggingface.co/docs/inference-providers/tasks/chat-completion, checked 2026-10-09
 
-- `huggingface/moonshotai/Kimi-K2.6`: reasoning — Native router catalog has no reasoning metadata for this exact hosted model; the host chat guide publishes no model-scoped reasoning declaration or control mode for it. Shared provider/model-dependent request enum and maker cards are not transferred., https://huggingface.co/docs/inference-providers/tasks/chat-completion, checked 2026-10-09
-
 - `huggingface/moonshotai/Kimi-K2.6`: replayReasoningContent — Native hosting/router/client/provider documentation publishes no exact-hosted-model reasoning-history replay requirement; local Transformers instructions do not describe hosted inference., https://huggingface.co/docs/inference-providers/tasks/chat-completion, checked 2026-10-09
 
 - `huggingface/Qwen/Qwen3-VL-235B-A22B-Instruct`: reasoning — Native router catalog has no reasoning metadata for this exact hosted model; the host chat guide publishes no model-scoped reasoning declaration or control mode for it. Shared provider/model-dependent request enum and maker cards are not transferred., https://huggingface.co/docs/inference-providers/tasks/chat-completion, checked 2026-10-09
 
 - `huggingface/Qwen/Qwen3-VL-235B-A22B-Instruct`: replayReasoningContent — Native hosting/router/client/provider documentation publishes no exact-hosted-model reasoning-history replay requirement; local Transformers instructions do not describe hosted inference., https://huggingface.co/docs/inference-providers/tasks/chat-completion, checked 2026-10-09
 
-- `huggingface/moonshotai/Kimi-K2.7-Code`: reasoning — Native router catalog has no reasoning metadata for this exact hosted model; the host chat guide publishes no model-scoped reasoning declaration or control mode for it. Shared provider/model-dependent request enum and maker cards are not transferred., https://huggingface.co/docs/inference-providers/tasks/chat-completion, checked 2026-10-09
-
 - `huggingface/moonshotai/Kimi-K2.7-Code`: replayReasoningContent — Native hosting/router/client/provider documentation publishes no exact-hosted-model reasoning-history replay requirement; local Transformers instructions do not describe hosted inference., https://huggingface.co/docs/inference-providers/tasks/chat-completion, checked 2026-10-09
-
-- `huggingface/thinkingmachines/Inkling-Small`: reasoning — Native router catalog has no reasoning metadata for this exact hosted model; the host chat guide publishes no model-scoped reasoning declaration or control mode for it. Shared provider/model-dependent request enum and maker cards are not transferred., https://huggingface.co/docs/inference-providers/tasks/chat-completion, checked 2026-10-09
 
 - `huggingface/thinkingmachines/Inkling-Small`: replayReasoningContent — Native hosting/router/client/provider documentation publishes no exact-hosted-model reasoning-history replay requirement; local Transformers instructions do not describe hosted inference., https://huggingface.co/docs/inference-providers/tasks/chat-completion, checked 2026-10-09
 
@@ -326,8 +268,6 @@
 - `huggingface/moonshotai/Kimi-K2-Instruct-0905`: reasoning — Native router catalog has no reasoning metadata for this exact hosted model; the host chat guide publishes no model-scoped reasoning declaration or control mode for it. Shared provider/model-dependent request enum and maker cards are not transferred., https://huggingface.co/docs/inference-providers/tasks/chat-completion, checked 2026-10-09
 
 - `huggingface/moonshotai/Kimi-K2-Instruct-0905`: replayReasoningContent — Native hosting/router/client/provider documentation publishes no exact-hosted-model reasoning-history replay requirement; local Transformers instructions do not describe hosted inference., https://huggingface.co/docs/inference-providers/tasks/chat-completion, checked 2026-10-09
-
-- `huggingface/Qwen/Qwen3-30B-A3B`: reasoning — Native router catalog has no reasoning metadata for this exact hosted model; the host chat guide publishes no model-scoped reasoning declaration or control mode for it. Shared provider/model-dependent request enum and maker cards are not transferred., https://huggingface.co/docs/inference-providers/tasks/chat-completion, checked 2026-10-09
 
 - `huggingface/Qwen/Qwen3-30B-A3B`: replayReasoningContent — Native hosting/router/client/provider documentation publishes no exact-hosted-model reasoning-history replay requirement; local Transformers instructions do not describe hosted inference., https://huggingface.co/docs/inference-providers/tasks/chat-completion, checked 2026-10-09
 
@@ -373,7 +313,7 @@
 
 - `huggingface/CohereLabs/aya-expanse-32b`: replayReasoningContent — Native hosting/router/client/provider documentation publishes no exact-hosted-model reasoning-history replay requirement; local Transformers instructions do not describe hosted inference., https://huggingface.co/docs/inference-providers/tasks/chat-completion, checked 2026-10-09
 
-- `huggingface/deepseek-ai/DeepSeek-V3.1`: reasoning — Native router catalog has no reasoning metadata for this exact hosted model; the host chat guide publishes no model-scoped reasoning declaration or control mode for it. Shared provider/model-dependent request enum and maker cards are not transferred., https://huggingface.co/docs/inference-providers/tasks/chat-completion, checked 2026-10-09
+- `huggingface/deepseek-ai/DeepSeek-V3.1`: reasoning — The router listing's reasoning object names no effort list, no reasoning.max_tokens budget, and no default_enabled switch, so no request control is stored. The shared chat schema's reasoning_effort enum is not this model's list., https://huggingface.co/docs/inference-providers/hub-api, checked 2026-12-08
 
 - `huggingface/deepseek-ai/DeepSeek-V3.1`: replayReasoningContent — Native hosting/router/client/provider documentation publishes no exact-hosted-model reasoning-history replay requirement; local Transformers instructions do not describe hosted inference., https://huggingface.co/docs/inference-providers/tasks/chat-completion, checked 2026-10-09
 
@@ -381,7 +321,7 @@
 
 - `huggingface/zai-org/AutoGLM-Phone-9B-Multilingual`: replayReasoningContent — Native hosting/router/client/provider documentation publishes no exact-hosted-model reasoning-history replay requirement; local Transformers instructions do not describe hosted inference., https://huggingface.co/docs/inference-providers/tasks/chat-completion, checked 2026-10-09
 
-- `huggingface/zai-org/GLM-4.6`: reasoning — Native router catalog has no reasoning metadata for this exact hosted model; the host chat guide publishes no model-scoped reasoning declaration or control mode for it. Shared provider/model-dependent request enum and maker cards are not transferred., https://huggingface.co/docs/inference-providers/tasks/chat-completion, checked 2026-10-09
+- `huggingface/zai-org/GLM-4.6`: reasoning — The router listing's reasoning object names no effort list, no reasoning.max_tokens budget, and no default_enabled switch, so no request control is stored. The shared chat schema's reasoning_effort enum is not this model's list., https://huggingface.co/docs/inference-providers/hub-api, checked 2026-12-08
 
 - `huggingface/zai-org/GLM-4.6`: replayReasoningContent — Native hosting/router/client/provider documentation publishes no exact-hosted-model reasoning-history replay requirement; local Transformers instructions do not describe hosted inference., https://huggingface.co/docs/inference-providers/tasks/chat-completion, checked 2026-10-09
 
@@ -389,15 +329,11 @@
 
 - `huggingface/CohereLabs/c4ai-command-r7b-12-2024`: replayReasoningContent — Native hosting/router/client/provider documentation publishes no exact-hosted-model reasoning-history replay requirement; local Transformers instructions do not describe hosted inference., https://huggingface.co/docs/inference-providers/tasks/chat-completion, checked 2026-10-09
 
-- `huggingface/deepseek-ai/DeepSeek-V3.2`: reasoning — Native router catalog has no reasoning metadata for this exact hosted model; the host chat guide publishes no model-scoped reasoning declaration or control mode for it. Shared provider/model-dependent request enum and maker cards are not transferred., https://huggingface.co/docs/inference-providers/tasks/chat-completion, checked 2026-10-09
-
 - `huggingface/deepseek-ai/DeepSeek-V3.2`: replayReasoningContent — Native hosting/router/client/provider documentation publishes no exact-hosted-model reasoning-history replay requirement; local Transformers instructions do not describe hosted inference., https://huggingface.co/docs/inference-providers/tasks/chat-completion, checked 2026-10-09
 
 - `huggingface/stepfun-ai/Step-3.7-Flash`: reasoning — Native router catalog has no reasoning metadata for this exact hosted model; the host chat guide publishes no model-scoped reasoning declaration or control mode for it. Shared provider/model-dependent request enum and maker cards are not transferred., https://huggingface.co/docs/inference-providers/tasks/chat-completion, checked 2026-10-09
 
 - `huggingface/stepfun-ai/Step-3.7-Flash`: replayReasoningContent — Native hosting/router/client/provider documentation publishes no exact-hosted-model reasoning-history replay requirement; local Transformers instructions do not describe hosted inference., https://huggingface.co/docs/inference-providers/tasks/chat-completion, checked 2026-10-09
-
-- `huggingface/zai-org/GLM-4.7`: reasoning — Native router catalog has no reasoning metadata for this exact hosted model; the host chat guide publishes no model-scoped reasoning declaration or control mode for it. Shared provider/model-dependent request enum and maker cards are not transferred., https://huggingface.co/docs/inference-providers/tasks/chat-completion, checked 2026-10-09
 
 - `huggingface/zai-org/GLM-4.7`: replayReasoningContent — Native hosting/router/client/provider documentation publishes no exact-hosted-model reasoning-history replay requirement; local Transformers instructions do not describe hosted inference., https://huggingface.co/docs/inference-providers/tasks/chat-completion, checked 2026-10-09
 
@@ -413,8 +349,6 @@
 
 - `huggingface/Qwen/Qwen3-235B-A22B-Instruct-2507`: replayReasoningContent — Native hosting/router/client/provider documentation publishes no exact-hosted-model reasoning-history replay requirement; local Transformers instructions do not describe hosted inference., https://huggingface.co/docs/inference-providers/tasks/chat-completion, checked 2026-10-09
 
-- `huggingface/zai-org/GLM-5`: reasoning — Native router catalog has no reasoning metadata for this exact hosted model; the host chat guide publishes no model-scoped reasoning declaration or control mode for it. Shared provider/model-dependent request enum and maker cards are not transferred., https://huggingface.co/docs/inference-providers/tasks/chat-completion, checked 2026-10-09
-
 - `huggingface/zai-org/GLM-5`: replayReasoningContent — Native hosting/router/client/provider documentation publishes no exact-hosted-model reasoning-history replay requirement; local Transformers instructions do not describe hosted inference., https://huggingface.co/docs/inference-providers/tasks/chat-completion, checked 2026-10-09
 
 - `huggingface/CohereLabs/c4ai-command-a-03-2025`: reasoning — Native router catalog has no reasoning metadata for this exact hosted model; the host chat guide publishes no model-scoped reasoning declaration or control mode for it. Shared provider/model-dependent request enum and maker cards are not transferred., https://huggingface.co/docs/inference-providers/tasks/chat-completion, checked 2026-10-09
@@ -429,7 +363,7 @@
 
 - `huggingface/prism-ml/Ternary-Bonsai-27B-AWQ-4bit`: replayReasoningContent — Native hosting/router/client/provider documentation publishes no exact-hosted-model reasoning-history replay requirement; local Transformers instructions do not describe hosted inference., https://huggingface.co/docs/inference-providers/tasks/chat-completion, checked 2026-10-09
 
-- `huggingface/MiniMaxAI/MiniMax-M2.5`: reasoning — Native router catalog has no reasoning metadata for this exact hosted model; the host chat guide publishes no model-scoped reasoning declaration or control mode for it. Shared provider/model-dependent request enum and maker cards are not transferred., https://huggingface.co/docs/inference-providers/tasks/chat-completion, checked 2026-10-09
+- `huggingface/MiniMaxAI/MiniMax-M2.5`: reasoning — The router listing's reasoning object names no effort list, no reasoning.max_tokens budget, and no default_enabled switch, so no request control is stored. The shared chat schema's reasoning_effort enum is not this model's list., https://huggingface.co/docs/inference-providers/hub-api, checked 2026-12-08
 
 - `huggingface/MiniMaxAI/MiniMax-M2.5`: replayReasoningContent — Native hosting/router/client/provider documentation publishes no exact-hosted-model reasoning-history replay requirement; local Transformers instructions do not describe hosted inference., https://huggingface.co/docs/inference-providers/tasks/chat-completion, checked 2026-10-09
 
@@ -441,11 +375,11 @@
 
 - `huggingface/zai-org/GLM-4.7-FP8`: replayReasoningContent — Native hosting/router/client/provider documentation publishes no exact-hosted-model reasoning-history replay requirement; local Transformers instructions do not describe hosted inference., https://huggingface.co/docs/inference-providers/tasks/chat-completion, checked 2026-10-09
 
-- `huggingface/Qwen/Qwen3-32B`: reasoning — Native router catalog has no reasoning metadata for this exact hosted model; the host chat guide publishes no model-scoped reasoning declaration or control mode for it. Shared provider/model-dependent request enum and maker cards are not transferred., https://huggingface.co/docs/inference-providers/tasks/chat-completion, checked 2026-10-09
+- `huggingface/Qwen/Qwen3-32B`: reasoning — The router listing's reasoning object names no effort list, no reasoning.max_tokens budget, and no default_enabled switch, so no request control is stored. The shared chat schema's reasoning_effort enum is not this model's list., https://huggingface.co/docs/inference-providers/hub-api, checked 2026-12-08
 
 - `huggingface/Qwen/Qwen3-32B`: replayReasoningContent — Native hosting/router/client/provider documentation publishes no exact-hosted-model reasoning-history replay requirement; local Transformers instructions do not describe hosted inference., https://huggingface.co/docs/inference-providers/tasks/chat-completion, checked 2026-10-09
 
-- `huggingface/openai/gpt-oss-safeguard-20b`: reasoning — Native router catalog has no reasoning metadata for this exact hosted model; the host chat guide publishes no model-scoped reasoning declaration or control mode for it. Shared provider/model-dependent request enum and maker cards are not transferred., https://huggingface.co/docs/inference-providers/tasks/chat-completion, checked 2026-10-09
+- `huggingface/openai/gpt-oss-safeguard-20b`: reasoning — The router listing's reasoning object names no effort list, no reasoning.max_tokens budget, and no default_enabled switch, so no request control is stored. The shared chat schema's reasoning_effort enum is not this model's list., https://huggingface.co/docs/inference-providers/hub-api, checked 2026-12-08
 
 - `huggingface/openai/gpt-oss-safeguard-20b`: replayReasoningContent — Native hosting/router/client/provider documentation publishes no exact-hosted-model reasoning-history replay requirement; local Transformers instructions do not describe hosted inference., https://huggingface.co/docs/inference-providers/tasks/chat-completion, checked 2026-10-09
 
@@ -508,3 +442,69 @@
 - `huggingface/zai-org/GLM-4.5V`: reasoning — The image-text-to-text task page replaced Recommended models with Available models, a hub search that names no hosted model (checked 2026-12-08, #869). The page states no mode, mandatory flag, or effort enum., https://huggingface.co/docs/inference-providers/tasks/image-text-to-text, checked 2026-12-08
 
 - `huggingface/Qwen/Qwen3-4B-Thinking-2507`: reasoning — The text-generation task page replaced Recommended models with Available models, a hub search that names no hosted model (checked 2026-12-08, #869). The page states no mode, mandatory flag, or effort enum., https://huggingface.co/docs/inference-providers/tasks/text-generation, checked 2026-12-08
+
+- `huggingface/LiquidAI/LFM3-1.7B`: reasoning — The router listing's reasoning object names no effort list, no reasoning.max_tokens budget, and no default_enabled switch, so no request control is stored. The shared chat schema's reasoning_effort enum is not this model's list., https://huggingface.co/docs/inference-providers/hub-api, checked 2026-12-08
+
+- `huggingface/LiquidAI/LFM3-1.7B`: replayReasoningContent — The router listing's reasoning object does not say whether prior reasoning must be sent back, and the shared chat schema states no per-model replay field., https://huggingface.co/docs/inference-providers/hub-api, checked 2026-12-08
+
+- `huggingface/XiaomiMiMo/MiMo-V2.6-Flash-MOPD`: reasoning — The router listing's reasoning object names no effort list, no reasoning.max_tokens budget, and no default_enabled switch, so no request control is stored. The shared chat schema's reasoning_effort enum is not this model's list., https://huggingface.co/docs/inference-providers/hub-api, checked 2026-12-08
+
+- `huggingface/XiaomiMiMo/MiMo-V2.6-Flash-MOPD`: replayReasoningContent — The router listing's reasoning object does not say whether prior reasoning must be sent back, and the shared chat schema states no per-model replay field., https://huggingface.co/docs/inference-providers/hub-api, checked 2026-12-08
+
+- `huggingface/LiquidAI/LFM2.5-24B-A2B`: reasoning — The router listing's reasoning object names no effort list, no reasoning.max_tokens budget, and no default_enabled switch, so no request control is stored. The shared chat schema's reasoning_effort enum is not this model's list., https://huggingface.co/docs/inference-providers/hub-api, checked 2026-12-08
+
+- `huggingface/LiquidAI/LFM2.5-24B-A2B`: replayReasoningContent — The router listing's reasoning object does not say whether prior reasoning must be sent back, and the shared chat schema states no per-model replay field., https://huggingface.co/docs/inference-providers/hub-api, checked 2026-12-08
+
+- `huggingface/nvidia/NVIDIA-Nemotron-3.5-Super-VL-120B-A12B-BF16`: reasoning — The router listing's reasoning object names no effort list, no reasoning.max_tokens budget, and no default_enabled switch, so no request control is stored. The shared chat schema's reasoning_effort enum is not this model's list., https://huggingface.co/docs/inference-providers/hub-api, checked 2026-12-08
+
+- `huggingface/nvidia/NVIDIA-Nemotron-3.5-Super-VL-120B-A12B-BF16`: replayReasoningContent — The router listing's reasoning object does not say whether prior reasoning must be sent back, and the shared chat schema states no per-model replay field., https://huggingface.co/docs/inference-providers/hub-api, checked 2026-12-08
+
+- `huggingface/NousResearch/Hermes-4-405B`: reasoning — The router listing's reasoning object names no effort list, no reasoning.max_tokens budget, and no default_enabled switch, so no request control is stored. The shared chat schema's reasoning_effort enum is not this model's list., https://huggingface.co/docs/inference-providers/hub-api, checked 2026-12-08
+
+- `huggingface/NousResearch/Hermes-4-405B`: replayReasoningContent — The router listing's reasoning object does not say whether prior reasoning must be sent back, and the shared chat schema states no per-model replay field., https://huggingface.co/docs/inference-providers/hub-api, checked 2026-12-08
+
+- `huggingface/nvidia/NVIDIA-Nemotron-3-Nano-30B-A3B-BF16`: reasoning — The router listing's reasoning object names no effort list, no reasoning.max_tokens budget, and no default_enabled switch, so no request control is stored. The shared chat schema's reasoning_effort enum is not this model's list., https://huggingface.co/docs/inference-providers/hub-api, checked 2026-12-08
+
+- `huggingface/nvidia/NVIDIA-Nemotron-3-Nano-30B-A3B-BF16`: replayReasoningContent — The router listing's reasoning object does not say whether prior reasoning must be sent back, and the shared chat schema states no per-model replay field., https://huggingface.co/docs/inference-providers/hub-api, checked 2026-12-08
+
+- `huggingface/tngtech/DeepSeek-TNG-R1T2-Chimera`: reasoning — The router listing's reasoning object names no effort list, no reasoning.max_tokens budget, and no default_enabled switch, so no request control is stored. The shared chat schema's reasoning_effort enum is not this model's list., https://huggingface.co/docs/inference-providers/hub-api, checked 2026-12-08
+
+- `huggingface/tngtech/DeepSeek-TNG-R1T2-Chimera`: replayReasoningContent — The router listing's reasoning object does not say whether prior reasoning must be sent back, and the shared chat schema states no per-model replay field., https://huggingface.co/docs/inference-providers/hub-api, checked 2026-12-08
+
+- `huggingface/RekaAI/reka-edge-2603`: reasoning — The router listing's reasoning object names no effort list, no reasoning.max_tokens budget, and no default_enabled switch, so no request control is stored. The shared chat schema's reasoning_effort enum is not this model's list., https://huggingface.co/docs/inference-providers/hub-api, checked 2026-12-08
+
+- `huggingface/RekaAI/reka-edge-2603`: replayReasoningContent — The router listing's reasoning object does not say whether prior reasoning must be sent back, and the shared chat schema states no per-model replay field., https://huggingface.co/docs/inference-providers/hub-api, checked 2026-12-08
+
+- `huggingface/CohereLabs/command-a-plus-05-2026-bf16`: reasoning — The router listing's reasoning object names no effort list, no reasoning.max_tokens budget, and no default_enabled switch, so no request control is stored. The shared chat schema's reasoning_effort enum is not this model's list., https://huggingface.co/docs/inference-providers/hub-api, checked 2026-12-08
+
+- `huggingface/CohereLabs/command-a-plus-05-2026-bf16`: replayReasoningContent — The router listing's reasoning object does not say whether prior reasoning must be sent back, and the shared chat schema states no per-model replay field., https://huggingface.co/docs/inference-providers/hub-api, checked 2026-12-08
+
+- `huggingface/Qwen/Qwen4-35B-A3B`: replayReasoningContent — The router listing's reasoning object does not say whether prior reasoning must be sent back, and the shared chat schema states no per-model replay field., https://huggingface.co/docs/inference-providers/hub-api, checked 2026-12-08
+
+- `huggingface/Amazon-FMR/Ergo`: replayReasoningContent — The router listing's reasoning object does not say whether prior reasoning must be sent back, and the shared chat schema states no per-model replay field., https://huggingface.co/docs/inference-providers/hub-api, checked 2026-12-08
+
+- `huggingface/thinkingmachines/Inkling-2-Mini`: replayReasoningContent — The router listing's reasoning object does not say whether prior reasoning must be sent back, and the shared chat schema states no per-model replay field., https://huggingface.co/docs/inference-providers/hub-api, checked 2026-12-08
+
+- `huggingface/deepseek-ai/DeepSeek-V4.1-Flash-1017`: replayReasoningContent — The router listing's reasoning object does not say whether prior reasoning must be sent back, and the shared chat schema states no per-model replay field., https://huggingface.co/docs/inference-providers/hub-api, checked 2026-12-08
+
+- `huggingface/moonshotai/Kimi-K3.1-Pro`: replayReasoningContent — The router listing's reasoning object does not say whether prior reasoning must be sent back, and the shared chat schema states no per-model replay field., https://huggingface.co/docs/inference-providers/hub-api, checked 2026-12-08
+
+- `huggingface/thinkingmachines/Inkling-2-Small`: replayReasoningContent — The router listing's reasoning object does not say whether prior reasoning must be sent back, and the shared chat schema states no per-model replay field., https://huggingface.co/docs/inference-providers/hub-api, checked 2026-12-08
+
+- `huggingface/MiniMaxAI/MiniMax-M3.1-Flash`: replayReasoningContent — The router listing's reasoning object does not say whether prior reasoning must be sent back, and the shared chat schema states no per-model replay field., https://huggingface.co/docs/inference-providers/hub-api, checked 2026-12-08
+
+- `huggingface/tencent/Hy4`: replayReasoningContent — The router listing's reasoning object does not say whether prior reasoning must be sent back, and the shared chat schema states no per-model replay field., https://huggingface.co/docs/inference-providers/hub-api, checked 2026-12-08
+
+- `huggingface/RadixArk/DaisyRose-27B`: replayReasoningContent — The router listing's reasoning object does not say whether prior reasoning must be sent back, and the shared chat schema states no per-model replay field., https://huggingface.co/docs/inference-providers/hub-api, checked 2026-12-08
+
+- `huggingface/inclusionAI/LingSante-3.1-air-VL`: replayReasoningContent — The router listing's reasoning object does not say whether prior reasoning must be sent back, and the shared chat schema states no per-model replay field., https://huggingface.co/docs/inference-providers/hub-api, checked 2026-12-08
+
+- `huggingface/tencent/Hy4-flash`: replayReasoningContent — The router listing's reasoning object does not say whether prior reasoning must be sent back, and the shared chat schema states no per-model replay field., https://huggingface.co/docs/inference-providers/hub-api, checked 2026-12-08
+
+- `huggingface/mistralai/Mistral-Large-4-1T-A52B`: replayReasoningContent — The router listing's reasoning object does not say whether prior reasoning must be sent back, and the shared chat schema states no per-model replay field., https://huggingface.co/docs/inference-providers/hub-api, checked 2026-12-08
+
+- `huggingface/meta-models/Muse-Spark-Open-816B-A42B`: replayReasoningContent — The router listing's reasoning object does not say whether prior reasoning must be sent back, and the shared chat schema states no per-model replay field., https://huggingface.co/docs/inference-providers/hub-api, checked 2026-12-08
+
+- `huggingface/reflection/Beam-1.0-501B-A23B`: replayReasoningContent — The router listing's reasoning object does not say whether prior reasoning must be sent back, and the shared chat schema states no per-model replay field., https://huggingface.co/docs/inference-providers/hub-api, checked 2026-12-08
+
+- `huggingface/nvidia/NVIDIA-Nemotron-3-Super-120B-A12B-FP8`: replayReasoningContent — The router listing's reasoning object does not say whether prior reasoning must be sent back, and the shared chat schema states no per-model replay field., https://huggingface.co/docs/inference-providers/hub-api, checked 2026-12-08

@@ -5,7 +5,7 @@
 # staged version on npmjs.com. See README "Releasing on npm".
 #
 # Trusted-publisher config on every package MUST match:
-#   repository: modelschemas/modelschemas
+#   repository: TanStack/schemas
 #   workflow filename: publish.yml
 #   environment: npm
 #   allowed action: npm stage publish only

@@ -16,7 +16,16 @@ const config = defineConfig({
     // @cloudflare/vitest-plugin instead — see PLAN.md task 0.3).
     ...(process.env.VITEST
       ? []
-      : [cloudflare({ viteEnvironment: { name: 'ssr' } })]),
+      : [
+          cloudflare({
+            viteEnvironment: { name: 'ssr' },
+            // LOCAL_BINDINGS_ONLY=1: no remote BROWSER or AI binding, so the
+            // dev server needs no Cloudflare token (the fill-gaps job).
+            ...(process.env.LOCAL_BINDINGS_ONLY
+              ? { remoteBindings: false }
+              : {}),
+          }),
+        ]),
     tailwindcss(),
     tanstackStart(),
     viteReact(),

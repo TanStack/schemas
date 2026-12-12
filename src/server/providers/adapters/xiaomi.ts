@@ -223,6 +223,24 @@ const XIAOMI_PAGE = z.object({
   extractedAt: z.string(),
 })
 
+/**
+ * MiMo's edge answers a page that exists with an upstream 404 on about a
+ * third of requests (#880: same URL, same bytes on the next request). A
+ * 404 is asked again at the same URL, never another one; a page that is
+ * really gone still fails with the 404 after the last attempt.
+ */
+const PAGE_ATTEMPTS = 5
+async function fetchPage(url: string): Promise<string> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await fetchText(url)
+    } catch (error) {
+      const notFound = error instanceof Error && error.message.includes('→ 404')
+      if (!notFound || attempt === PAGE_ATTEMPTS) throw error
+    }
+  }
+}
+
 async function load(
   url: string,
   kv?: KVNamespace,
@@ -232,7 +250,7 @@ async function load(
     kv,
     url,
     async () => {
-      const text = await fetchText(url)
+      const text = await fetchPage(url)
       return {
         text,
         hash: await sha256Text(text),

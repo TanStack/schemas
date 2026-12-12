@@ -120,10 +120,11 @@ describe('parseFishAudioPricing', () => {
 })
 
 describe('parseFishAudioPricing promotion mentions', () => {
-  // The 2026-12-08 failure (25 polls) said only "a promotion sentence did
-  // not parse". The live page was not reachable from the fix job, so these
-  // pages are edits of the 2026-11-10 excerpt, not upstream text: they pin
-  // that the throw now quotes the paragraph that failed.
+  // The 2026-12-08 (25 polls) and 2026-12-12 (24 polls) failures said only
+  // "a promotion sentence did not parse". The live page was not reachable
+  // from the fix job, so these pages are edits of the 2026-11-10 excerpt,
+  // not upstream text: they pin that the throw now quotes the paragraph
+  // that failed.
   const SENTENCE = PRICING_PAGE.slice(
     PRICING_PAGE.indexOf('Through November 30, 2026'),
     PRICING_PAGE.indexOf('price above.') + 'price above.'.length,
