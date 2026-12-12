@@ -374,56 +374,59 @@ describe('Meta native docs', () => {
       await expect(provider.listModels({})).rejects.toThrow(error)
     }
   })
-  it('names the row and the check when a model row is unreadable or duplicated', () => {
-    // Production failed 28 times with the bare 'invalid or duplicate model
-    // row', which five checks shared; each now states where it broke.
+  // Production reported only "meta docs: invalid or duplicate model row"
+  // (28 failures over 24 polls, 2026-12-12), one message for five checks,
+  // so the row that changed could not be found. Each check now names its
+  // page or section and the row's own text.
+  it('names the page and row of an unreadable or duplicate model row', () => {
     const models = docs[META_MODELS] ?? ''
     const spark = pages['muse-spark']
-    const row11 =
-      '<td>Muse Spark 1.1 (<code>muse-spark-1.1</code>)</td><td>Standard mode</td><td>Not available</td>'
     for (const [html, family, error] of [
       [
         models,
-        spark.replace(
-          row11,
-          '<td>Muse Spark 1.1 (<code>muse-spark-1.1</code>)</td><td>Standard mode</td>',
-        ),
-        'meta docs: Muse Spark availability row has 2 cells for 3 headers: Muse Spark 1.1 (muse-spark-1.1) | Standard mode',
+        {
+          'muse-spark': spark.replace(
+            '<td>Muse Spark 1.1 (<code>muse-spark-1.1</code>)</td>',
+            '<td>Muse Spark 1.1</td>',
+          ),
+        },
+        'meta docs: Muse Spark page availability row "Muse Spark 1.1 | Standard mode | Not available" names no model ID',
       ],
       [
         models,
-        spark.replace(
-          row11,
-          '<td>Muse Spark 1.1</td><td>Standard mode</td><td>Not available</td>',
+        {
+          'muse-spark': spark.replace(
+            '<td>Muse Spark 1.1 (<code>muse-spark-1.1</code>)</td><td>Standard mode</td>',
+            '<td>Muse Spark 1.1 (<code>muse-spark-1.1</code>)</td>',
+          ),
+        },
+        'meta docs: Muse Spark page availability row "Muse Spark 1.1 (muse-spark-1.1) | Not available" has 2 cells, the header has 3',
+      ],
+      [
+        models.replace(
+          '<code>muse-spark-1.1</code></td>',
+          '<code>muse-spark-1.1</code> (legacy)</td>',
         ),
-        'meta docs: Muse Spark availability row names no model ID: Muse Spark 1.1',
+        {},
+        'meta docs: models page Muse Spark row "muse-spark-1.3, muse-spark-1.2, muse-spark-1.1 (legacy) | Text, image, video, audio, PDF | Text | 1,048,576 tokens" has an unreadable model ID "muse-spark-1.1 (legacy)"',
+      ],
+      [
+        models.replace(
+          '<code>sam-3.1</code>',
+          '<code>sam-3.1</code>, <code>sam-3</code>',
+        ),
+        {},
+        'meta docs: models page Segment Anything Model row "sam-3.1, sam-3" lists more than one ID in a table without a line page',
       ],
       [
         models.replace('<code>sam-3.1</code>', '<code>muse-image-1.0</code>'),
-        spark,
+        {},
         'meta docs: duplicate model ID muse-image-1.0',
       ],
-      [
-        models.replace(
-          '<code>muse-spark-1.1</code>',
-          '<code>muse_spark_1.1</code>',
-        ),
-        spark,
-        'meta docs: unreadable Muse Spark model ID row: muse-spark-1.3, muse-spark-1.2, muse_spark_1.1 | Text, image, video, audio, PDF | Text | 1,048,576 tokens',
-      ],
-      [
-        models.replace(
-          '<code>muse-image-1.0</code>',
-          '<code>muse-image-1.0</code>, <code>muse-image-1.1</code>',
-        ),
-        spark,
-        'meta docs: Muse Image lists several IDs in one row: muse-image-1.0, muse-image-1.1',
-      ],
-    ] as const) {
-      expect(() =>
-        parseMetaModels(html, { ...pages, 'muse-spark': family }),
-      ).toThrow(error)
-    }
+    ] as const)
+      expect(() => parseMetaModels(html, { ...pages, ...family })).toThrow(
+        error,
+      )
   })
   it('reads every output modality the line page states', () => {
     const models = parseMetaModels(docs[META_MODELS] ?? '', {

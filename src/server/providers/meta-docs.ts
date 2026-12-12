@@ -124,19 +124,19 @@ function parseMetaFamily(html: string, family: string): Array<ModelInfo> {
   const capabilities = capabilityLinks(source)
   const out: Array<ModelInfo> = []
   for (const row of rows.slice(1)) {
+    // Each failure names the line's page and the row's own text, so a
+    // reported error says which upstream row changed shape.
+    const where = `${family} page availability row ${JSON.stringify(row.join(' | '))}`
     if (row.length !== head.length)
-      fail(
-        `${family} availability row has ${row.length} cells for ${head.length} headers: ${row.join(' | ')}`,
-      )
+      fail(`${where} has ${row.length} cells, the header has ${head.length}`)
     if (row[1] === 'Not available') continue
     const id = /^(.+) \(([a-z0-9][a-z0-9.-]*)\)$/.exec(row[0] ?? '')
     const tier =
       /^(?:Available \()?(Standard|Contributor) mode(?: only\))?$/.exec(
         row[1] ?? '',
       )?.[1]
-    if (!id?.[1] || !id[2])
-      fail(`${family} availability row names no model ID: ${row[0] ?? ''}`)
-    if (!tier) fail('unreadable model availability')
+    if (!id?.[1] || !id[2]) fail(`${where} names no model ID`)
+    if (!tier) fail(`unreadable model availability in ${where}`)
     out.push({
       rawId: id[2],
       displayName: id[1],
@@ -171,11 +171,14 @@ export function parseMetaModels(
       if (head[0] !== 'Model ID') continue
       const ids = rows.slice(1).flatMap((row) => {
         const cell = (row[0] ?? '').split(/,\s*/)
-        if (
-          row.length !== head.length ||
-          cell.some((id) => !/^[a-z0-9][a-z0-9.-]*$/.test(id))
-        )
-          fail(`unreadable ${section.name} model ID row: ${row.join(' | ')}`)
+        const where = `models page ${section.name} row ${JSON.stringify(row.join(' | '))}`
+        if (row.length !== head.length)
+          fail(
+            `${where} has ${row.length} cells, the header has ${head.length}`,
+          )
+        const bad = cell.find((id) => !/^[a-z0-9][a-z0-9.-]*$/.test(id))
+        if (bad !== undefined)
+          fail(`${where} has an unreadable model ID ${JSON.stringify(bad)}`)
         return cell
       })
       if (isChatTable(head)) {
@@ -200,7 +203,9 @@ export function parseMetaModels(
       if (inputCol < 0 || outputCol < 0) fail('model modality headers changed')
       for (const row of rows.slice(1)) {
         if ((row[0] ?? '').includes(','))
-          fail(`${section.name} lists several IDs in one row: ${row[0] ?? ''}`)
+          fail(
+            `models page ${section.name} row ${JSON.stringify(row[0])} lists more than one ID in a table without a line page`,
+          )
         const rawId = row[0] ?? ''
         const input = row[inputCol]
         const output = row[outputCol]
