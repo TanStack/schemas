@@ -10,7 +10,8 @@
  * (`self.__next_f.push([1,"…"])`, a JSON string). Its
  * `_createMdxContent` returns a JSX tree: values are
  * template literals with no `${…}`, and a key that is not an identifier is
- * a double-quoted string.
+ * a double-quoted string. An asset path is Mintlify's
+ * `` (typeof _mintAsset===`function`?_mintAsset(…):…) `` with one path twice.
  *
  * This parses that tree and renders the `## <heading>` section back to the
  * MDX `parseMinimaxPricing` reads: tabs, accordions, callouts, and headings
@@ -165,6 +166,30 @@ class MdxReader {
     return { kind: 'element', type, props }
   }
 
+  /**
+   * Mintlify's asset path, served since 2026-12-12:
+   * `` (typeof _mintAsset===`function`?_mintAsset(`/p.png`):`/p.png`) ``,
+   * read after `(typeof _mintAsset`. Both branches must be the same
+   * string, which is the value; any other form throws.
+   */
+  private mintAsset(): string {
+    const start = this.at
+    this.expect('===')
+    if (this.value() !== 'function') this.fail('an unread `typeof` test')
+    this.expect('?')
+    this.expect('_mintAsset(')
+    const path = this.value()
+    this.expect(')')
+    this.expect(':')
+    const fallback = this.value()
+    this.expect(')')
+    if (typeof path !== 'string' || path !== fallback) {
+      this.at = start
+      this.fail('a `_mintAsset` path whose branches differ')
+    }
+    return path
+  }
+
   value(): MdxValue {
     this.skip()
     const char = this.source[this.at]
@@ -173,6 +198,7 @@ class MdxReader {
     if (char === '[') return this.array()
     if (char === '{') return { kind: 'object', props: this.object() }
     if (this.next('_jsxs(') || this.next('_jsx(')) return this.element()
+    if (this.next('(typeof _mintAsset')) return this.mintAsset()
     const scalar = SCALAR.exec(this.source.slice(this.at))?.[0]
     if (scalar === undefined) this.fail('an unreadable value')
     this.at += scalar.length

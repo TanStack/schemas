@@ -204,6 +204,43 @@ describe('minimaxPricingSection', () => {
     )
   })
 
+  // The ingest_failed of 2026-12-12: 'minimax pricing page: an unreadable
+  // value in the compiled MDX at 33534 ("(typeof _mintAsset===`function`?_mintAss")'.
+  // Mintlify now wraps an asset path in a _mintAsset test.
+  const MINT_ASSET =
+    '(typeof _mintAsset===`function`?_mintAsset(`/images/pricing/banner.png`):`/images/pricing/banner.png`)'
+  const withImage = (asset: string) =>
+    minimaxPricingHtml(
+      `_jsx(_components.p,{children:_jsx(_components.img,{src:${asset},alt:\`Pricing\`})})`,
+      MINIMAX_PRICING_LLM_MDX,
+      MINIMAX_PRICING_AUDIO_MDX,
+    )
+
+  it('reads a _mintAsset path outside the price section', () => {
+    const html = withImage(MINT_ASSET)
+    expect(html).toContain('(typeof _mintAsset===`function`?_mintAss')
+    expect(section(html)).toBe(section(EN))
+    expect(prices(html)).toEqual(prices(EN))
+  })
+
+  it('throws on a _mintAsset path whose branches differ', () => {
+    const html = withImage(MINT_ASSET.replace(':`/images/', ':`/other/'))
+    expect(() => section(html)).toThrow(
+      'minimax: a `_mintAsset` path whose branches differ in the compiled MDX',
+    )
+  })
+
+  it('throws on a _mintAsset image inside the price section', () => {
+    const html = minimaxPricingHtml(
+      MINIMAX_PRICING_LLM_MDX.replace(
+        '_jsx(_components.p,',
+        `_jsx(_components.img,{src:${MINT_ASSET}}),_jsx(_components.p,`,
+      ),
+    )
+    expect(html).toContain('_mintAsset(')
+    expect(() => section(html)).toThrow('minimax: <img> in the price section')
+  })
+
   it('throws when the page has no compiled MDX body', () => {
     expect(() => section('<!DOCTYPE html><html></html>')).toThrow(
       'minimax: page has no compiled MDX body',
