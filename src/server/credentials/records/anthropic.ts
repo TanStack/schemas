@@ -14,7 +14,22 @@ export const record: CredentialInput = {
   keyFormat:
     'A developer key starts with sk-ant-api. An admin key starts with sk-ant-admin and calls the Admin API, not the model APIs.',
   consoleUrl: 'https://platform.claude.com/keys/api-keys',
-  signupUrl: null,
+  signup: {
+    url: 'https://platform.claude.com/',
+    runbook:
+      "Open https://platform.claude.com/ and create a Claude Console account for the person. The page offers Continue with Google and Continue with email. The person supplies the Google account or the email. Continuing agrees to Anthropic's Commercial Terms and Usage Policy, and that acceptance is the person's. The page does not state a card, phone, KYC, or CAPTCHA. If it asks for one, hand it back to the person.",
+    loginMethods: ['google', 'email'],
+    gates: [
+      {
+        kind: 'terms',
+        detail:
+          "The sign-up page says that by continuing, the person agrees to Anthropic's Commercial Terms and Usage Policy. That acceptance is theirs.",
+      },
+    ],
+    sourceUrl: 'https://platform.claude.com/',
+    derivation: 'docs',
+    verifiedAt: '2026-12-13',
+  },
   freeCredit: null,
   methods: [
     {

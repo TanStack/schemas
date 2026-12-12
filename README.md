@@ -35,10 +35,14 @@ that provider's API key: an ordered list of methods (`api`, then `cli`,
 then `oauth`, then `browser`), the gates each method states, the env var,
 and a short runbook. A known provider with no file returns
 `{ provider, recorded: false }`. modelschemas never mints, proxies, or
-stores the key. A gate, a CAPTCHA, or any step the provider reserves for
-a person is handed back to that person. Nothing in a record describes a
-way around it. A method verified more than 90 days ago stays served;
-`GET /v1/status` counts those on `staleCredentials`.
+stores the key. `signup` is how the account is created (`url`, `runbook`,
+`loginMethods`, `gates`, `sourceUrl`, `derivation`, `verifiedAt`, and a
+served `stale`), or null when the source says nothing about creating one.
+**Breaking:** `signupUrl` is gone. Read `signup` instead. A gate, a
+CAPTCHA, email verification, accepting the terms, or any step the provider
+reserves for a person is handed back to that person. Nothing in a record
+describes a way around it. A method or a signup verified more than 90 days
+ago stays served; `GET /v1/status` counts each of those on `staleCredentials`.
 
 ## Build-time schema pulls (vite plugin + CLI)
 

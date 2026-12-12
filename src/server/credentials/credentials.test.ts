@@ -30,6 +30,9 @@ describe('credential records', () => {
       expect(record, seed.id).toBeDefined()
       if (seed.authEnvVar) expect(record?.envVar).toBe(seed.authEnvVar)
       expect(record?.methods.length).toBeGreaterThan(0)
+      expect(record?.signup?.derivation, seed.id).toBe('docs')
+      expect(record?.signup?.url, seed.id).toMatch(/^https:\/\//)
+      expect(record?.signup?.sourceUrl, seed.id).toMatch(/^https:\/\//)
     }
   })
 
@@ -43,6 +46,7 @@ describe('credential records', () => {
     expect(served.recorded).toBe(true)
     expect(served.handoff).toBe(CREDENTIAL_HANDOFF)
     expect(served.stale).toBe(false)
+    expect(served.signup?.stale).toBe(false)
     expect(served.methods.every((method) => method.derivation === 'docs')).toBe(
       true,
     )
@@ -85,6 +89,20 @@ describe('credential records', () => {
     expect(
       staleCredentialCount('openai', new Date('2027-03-09T00:00:00Z')),
     ).toBe(openai.methods.length)
+    const signupStale = serveCredentialRecord(
+      openai,
+      new Date('2027-03-14T00:00:00Z'),
+    )
+    expect(signupStale.signup?.stale).toBe(true)
+    expect(
+      staleCredentialCount('openai', new Date('2027-03-14T00:00:00Z')),
+    ).toBe(openai.methods.length + 1)
+    const withoutSignup = serveCredentialRecord(
+      { ...openai, signup: null },
+      new Date('2027-03-14T00:00:00Z'),
+    )
+    expect(withoutSignup.signup).toBeNull()
+    expect(withoutSignup.stale).toBe(true)
     expect(
       staleCredentialCount('mistral', new Date('2027-03-09T00:00:00Z')),
     ).toBe(0)
@@ -106,6 +124,10 @@ describe('credential records', () => {
   it('does not describe a way around a human gate', () => {
     for (const record of credentialRecords.values()) {
       expect(record.freeCredit ?? '').not.toMatch(bypass)
+      expect(record.signup?.runbook ?? '').not.toMatch(bypass)
+      for (const gate of record.signup?.gates ?? []) {
+        expect(gate.detail.toLowerCase()).toContain('person')
+      }
       for (const method of record.methods) {
         expect(method.runbook).not.toMatch(bypass)
         expect(method.summary).not.toMatch(bypass)
