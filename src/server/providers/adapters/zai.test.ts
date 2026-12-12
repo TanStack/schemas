@@ -747,6 +747,19 @@ Prices per 1M tokens.
     ).toThrow(/states no output cap/)
   })
 
+  it('names the request and quotes the text of an unread max_tokens', () => {
+    // Production (2026-12-12) logged only "zai: max_tokens description
+    // states no output cap", with no path and no text to fix the parser by.
+    expect(() =>
+      zaiSpecFacts(spec({ textMaxTokens: 'Up to 128K for every model.' })),
+    ).toThrow(
+      /^zai: max_tokens description states no output cap at \/paas\/v4\/chat\/completions \(glm-[^)]*\): "Up to 128K for every model\."$/,
+    )
+    expect(() => parseZaiOutputCaps('')).toThrow(
+      /^zai: max_tokens description states no output cap: no description$/,
+    )
+  })
+
   it('drops a flag whose "supported by" clause it cannot read', () => {
     expect(zaiSupportedBy('A list of tools. A max of 128.', 'glm-5')).toBeNull()
     expect(
