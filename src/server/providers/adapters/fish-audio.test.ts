@@ -155,6 +155,16 @@ describe('parseFishAudioPricing promotion mentions', () => {
     )
   })
 
+  it('reads a sentence that ends after the unit or gives a one-digit hour', () => {
+    const variant = SENTENCE.replace('08:00 UTC', '8:00 UTC').replace(
+      ', 80% off the list\nprice above.',
+      '. That is 80% off the list price above.',
+    )
+    expect(variant).not.toBe(SENTENCE)
+    const rows = parseFishAudioPricing(PRICING_PAGE.replace(SENTENCE, variant))
+    expect(rows.get('drama-3')?.promo).toEqual({ usd: 10, endsAt: PROMO_END })
+  })
+
   it('accepts the parsed sentence and a page with no promotion', () => {
     expect(parseFishAudioPricing(PRICING_PAGE).get('drama-3')?.promo).toEqual({
       usd: 10,

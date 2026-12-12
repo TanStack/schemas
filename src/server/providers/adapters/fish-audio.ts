@@ -60,8 +60,10 @@ const UNITS: Record<string, { param: string | null; per: number }> = {
 }
 
 const PRICE = /^\\?\$([\d,]*\.?\d+)\s*\/\s*(.+)$/
+// The sentence may end after the unit (`.`) or go on (`,`), and the hour
+// may be written with one digit (`8:00 UTC`).
 const PROMO =
-  /Through ([A-Z][a-z]+ \d{1,2}, \d{4})\s+\(until [^)]*?(\d{2}):(\d{2})\s+UTC\),\s+`([^`]+)`\s+is\s+billed\s+at\s+a\s+launch\s+promotion\s+price\s+of\s+\\?\$([\d.]+)\s*\/\s*([^,.]+?)\s*,/g
+  /Through ([A-Z][a-z]+ \d{1,2}, \d{4})\s+\(until [^)]*?(\d{1,2}):(\d{2})\s+UTC\),\s+`([^`]+)`\s+is\s+billed\s+at\s+a\s+launch\s+promotion\s+price\s+of\s+\\?\$([\d.]+)\s*\/\s*([^,.]+?)\s*[,.]/g
 const DAY_MS = 86_400_000
 
 export interface FishAudioRow {
