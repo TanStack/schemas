@@ -321,15 +321,14 @@ export function parseZaiOutputCaps(
 ): Array<OutputCap> {
   const [first = '', ...rest] = description.split(wording.supports)
   if (rest.length === 0) {
-    // Name the request and quote the text, so the new wording can be read
-    // from the failure itself.
-    const quoted =
+    // Name the variant and quote what was read: a reworded sentence and a
+    // dropped description both land here and need different fixes.
+    const read =
       description.trim() === ''
         ? 'no description'
-        : JSON.stringify(description.slice(0, 300))
-    const location = where === undefined ? '' : ` at ${where}`
+        : JSON.stringify(description.slice(0, 500))
     throw new Error(
-      `${wording.label}: max_tokens description states no output cap${location}: ${quoted}`,
+      `${wording.label}: max_tokens description states no output cap${where ? ` at ${where}` : ''}: ${read}`,
     )
   }
   const caps: Array<OutputCap> = []
@@ -615,7 +614,7 @@ export function zaiSpecFacts(
                 caps: parseZaiOutputCaps(
                   asText(at(spec, props.max_tokens, 'description')),
                   wording,
-                  `${path} (${ids.join(', ')})`,
+                  `${schemaEndpointId} (model ${ids.join(', ')})`,
                 ),
                 input: userInputs(spec, props.messages, wording.label),
               }
