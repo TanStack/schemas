@@ -124,14 +124,18 @@ function parseMetaFamily(html: string, family: string): Array<ModelInfo> {
   const capabilities = capabilityLinks(source)
   const out: Array<ModelInfo> = []
   for (const row of rows.slice(1)) {
-    if (row.length !== head.length) fail('invalid or duplicate model row')
+    if (row.length !== head.length)
+      fail(
+        `${family} availability row has ${row.length} cells for ${head.length} headers: ${row.join(' | ')}`,
+      )
     if (row[1] === 'Not available') continue
     const id = /^(.+) \(([a-z0-9][a-z0-9.-]*)\)$/.exec(row[0] ?? '')
     const tier =
       /^(?:Available \()?(Standard|Contributor) mode(?: only\))?$/.exec(
         row[1] ?? '',
       )?.[1]
-    if (!id?.[1] || !id[2]) fail('invalid or duplicate model row')
+    if (!id?.[1] || !id[2])
+      fail(`${family} availability row names no model ID: ${row[0] ?? ''}`)
     if (!tier) fail('unreadable model availability')
     out.push({
       rawId: id[2],
@@ -156,7 +160,7 @@ export function parseMetaModels(
   const out: Array<ModelInfo> = []
   const seen = new Set<string>()
   const add = (model: ModelInfo) => {
-    if (seen.has(model.rawId)) fail('invalid or duplicate model row')
+    if (seen.has(model.rawId)) fail(`duplicate model ID ${model.rawId}`)
     seen.add(model.rawId)
     out.push(model)
   }
@@ -171,7 +175,7 @@ export function parseMetaModels(
           row.length !== head.length ||
           cell.some((id) => !/^[a-z0-9][a-z0-9.-]*$/.test(id))
         )
-          fail('invalid or duplicate model row')
+          fail(`unreadable ${section.name} model ID row: ${row.join(' | ')}`)
         return cell
       })
       if (isChatTable(head)) {
@@ -195,7 +199,8 @@ export function parseMetaModels(
       )
       if (inputCol < 0 || outputCol < 0) fail('model modality headers changed')
       for (const row of rows.slice(1)) {
-        if ((row[0] ?? '').includes(',')) fail('invalid or duplicate model row')
+        if ((row[0] ?? '').includes(','))
+          fail(`${section.name} lists several IDs in one row: ${row[0] ?? ''}`)
         const rawId = row[0] ?? ''
         const input = row[inputCol]
         const output = row[outputCol]

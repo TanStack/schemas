@@ -374,6 +374,57 @@ describe('Meta native docs', () => {
       await expect(provider.listModels({})).rejects.toThrow(error)
     }
   })
+  it('names the row and the check when a model row is unreadable or duplicated', () => {
+    // Production failed 28 times with the bare 'invalid or duplicate model
+    // row', which five checks shared; each now states where it broke.
+    const models = docs[META_MODELS] ?? ''
+    const spark = pages['muse-spark']
+    const row11 =
+      '<td>Muse Spark 1.1 (<code>muse-spark-1.1</code>)</td><td>Standard mode</td><td>Not available</td>'
+    for (const [html, family, error] of [
+      [
+        models,
+        spark.replace(
+          row11,
+          '<td>Muse Spark 1.1 (<code>muse-spark-1.1</code>)</td><td>Standard mode</td>',
+        ),
+        'meta docs: Muse Spark availability row has 2 cells for 3 headers: Muse Spark 1.1 (muse-spark-1.1) | Standard mode',
+      ],
+      [
+        models,
+        spark.replace(
+          row11,
+          '<td>Muse Spark 1.1</td><td>Standard mode</td><td>Not available</td>',
+        ),
+        'meta docs: Muse Spark availability row names no model ID: Muse Spark 1.1',
+      ],
+      [
+        models.replace('<code>sam-3.1</code>', '<code>muse-image-1.0</code>'),
+        spark,
+        'meta docs: duplicate model ID muse-image-1.0',
+      ],
+      [
+        models.replace(
+          '<code>muse-spark-1.1</code>',
+          '<code>muse_spark_1.1</code>',
+        ),
+        spark,
+        'meta docs: unreadable Muse Spark model ID row: muse-spark-1.3, muse-spark-1.2, muse_spark_1.1 | Text, image, video, audio, PDF | Text | 1,048,576 tokens',
+      ],
+      [
+        models.replace(
+          '<code>muse-image-1.0</code>',
+          '<code>muse-image-1.0</code>, <code>muse-image-1.1</code>',
+        ),
+        spark,
+        'meta docs: Muse Image lists several IDs in one row: muse-image-1.0, muse-image-1.1',
+      ],
+    ] as const) {
+      expect(() =>
+        parseMetaModels(html, { ...pages, 'muse-spark': family }),
+      ).toThrow(error)
+    }
+  })
   it('reads every output modality the line page states', () => {
     const models = parseMetaModels(docs[META_MODELS] ?? '', {
       ...pages,
