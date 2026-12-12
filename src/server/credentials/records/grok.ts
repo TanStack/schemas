@@ -10,7 +10,22 @@ export const record: CredentialInput = {
   envVar: 'XAI_API_KEY',
   keyFormat: null,
   consoleUrl: 'https://console.x.ai/',
-  signupUrl: null,
+  signup: {
+    url: 'https://console.x.ai/login?mode=sign-up',
+    runbook:
+      "The quickstart says to sign up at console.x.ai and then load the account with credits. The accounts FAQ names sign-up with an X account, which links that X account, and says accounts made with different sign-in methods on one email are separate accounts. No docs page lists the other sign-in options. API requests are rejected once prepaid credits run out and invoiced billing is off by default, so the first credit purchase comes before any call, and it is the person's. The docs state no email, phone, KYC, waitlist, region or CAPTCHA step for signup. This record did not read the sign-up page or the terms at https://x.ai/legal, so hand back anything the page asks beyond the form, and the terms, to the person.",
+    loginMethods: null,
+    gates: [
+      {
+        kind: 'card',
+        detail:
+          'The account must be loaded with prepaid credits before the API works. The person buys them, and the card is kept on file.',
+      },
+    ],
+    sourceUrl: 'https://docs.grok.com/developers/quickstart',
+    derivation: 'docs',
+    verifiedAt: '2026-12-13',
+  },
   freeCredit: null,
   methods: [
     {

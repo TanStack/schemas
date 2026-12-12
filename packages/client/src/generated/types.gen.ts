@@ -647,7 +647,7 @@ export type CredentialMethod = {
    */
   summary: string
   /**
-   * A few sentences of markdown. Starts from a person who already owns the account. No click-path. A human-only step is named so the agent stops and hands it back.
+   * A few sentences of markdown. Starts from an account that exists, with the person signed in (signup says how it is created). No click-path. A human-only step is named so the agent stops and hands it back.
    */
   runbook: string
   /**
@@ -657,13 +657,21 @@ export type CredentialMethod = {
     'email' | 'google' | 'github' | 'apple' | 'microsoft' | 'phone' | 'sso'
   > | null
   /**
-   * Gates the source states for this method. Empty means the source names none of card, phone, KYC, waitlist, region, or CAPTCHA. It does not mean the console cannot ask.
+   * Gates the source states for this method or signup. Empty means the source names none. It does not mean the console cannot ask.
    */
   gates: Array<{
     /**
-     * A human-only step the source states. The agent stops and hands it back.
+     * A human-only step the source states. The agent stops and hands it back. email is a verification message sent to the person. terms is an agreement the person accepts.
      */
-    kind: 'card' | 'phone' | 'kyc' | 'waitlist' | 'region' | 'captcha'
+    kind:
+      | 'card'
+      | 'phone'
+      | 'kyc'
+      | 'waitlist'
+      | 'region'
+      | 'captcha'
+      | 'email'
+      | 'terms'
     /**
      * What the source says about this gate, including the handoff.
      */
@@ -687,6 +695,63 @@ export type CredentialMethod = {
   verifiedAt: string
   /**
    * True when verifiedAt is more than 90 days before the response. The method is still served.
+   */
+  stale: boolean
+}
+
+/**
+ * How an account is created at this provider. The methods start from this account.
+ */
+export type CredentialSignup = {
+  /**
+   * Where an account is created.
+   */
+  url: string
+  /**
+   * A few sentences of markdown on how an agent creates the account for its person, with that person's details and consent. No click-path. Each gate is a step where the agent stops and hands back to the person.
+   */
+  runbook: string
+  /**
+   * How the source says a person signs in. null when the source does not say. An empty array is not used.
+   */
+  loginMethods: Array<
+    'email' | 'google' | 'github' | 'apple' | 'microsoft' | 'phone' | 'sso'
+  > | null
+  /**
+   * Gates the source states for this method or signup. Empty means the source names none. It does not mean the console cannot ask.
+   */
+  gates: Array<{
+    /**
+     * A human-only step the source states. The agent stops and hands it back. email is a verification message sent to the person. terms is an agreement the person accepts.
+     */
+    kind:
+      | 'card'
+      | 'phone'
+      | 'kyc'
+      | 'waitlist'
+      | 'region'
+      | 'captcha'
+      | 'email'
+      | 'terms'
+    /**
+     * What the source says about this gate, including the handoff.
+     */
+    detail: string
+  }>
+  /**
+   * The provider page this method was read from.
+   */
+  sourceUrl: string
+  /**
+   * docs: read from the provider documentation on verifiedAt. performed: an agent ran this method on verifiedAt. A docs record is not a performed one.
+   */
+  derivation: 'docs' | 'performed'
+  /**
+   * YYYY-MM-DD. For derivation docs, the day the source was read. For derivation performed, the day an agent ran the flow. A date older than 90 days is still served and counted on GET /v1/status staleCredentials.
+   */
+  verifiedAt: string
+  /**
+   * True when verifiedAt is more than 90 days before the response. Still served.
    */
   stale: boolean
 }
@@ -720,10 +785,6 @@ export type CredentialRecord = {
    */
   consoleUrl: string | null
   /**
-   * Where a person creates an account. null when the source names no separate signup URL. Runbooks do not perform signup.
-   */
-  signupUrl: string | null
-  /**
    * What the source says about free credit or a free tier, including that it states no amount. null when the source says nothing about credit.
    */
   freeCredit: string | null
@@ -736,11 +797,15 @@ export type CredentialRecord = {
    */
   recorded: true
   /**
+   * How an account is created. null when the source says nothing about creating one.
+   */
+  signup: CredentialSignup | null
+  /**
    * Ordered cheapest and least fragile first: api, cli, oauth, browser.
    */
   methods: Array<CredentialMethod>
   /**
-   * True when any method is stale. Stale methods are still served.
+   * True when the signup or any method is stale. Stale entries are still served.
    */
   stale: boolean
   /**

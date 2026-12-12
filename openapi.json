@@ -2668,7 +2668,7 @@
           },
           "runbook": {
             "type": "string",
-            "description": "A few sentences of markdown. Starts from a person who already owns the account. No click-path. A human-only step is named so the agent stops and hands it back."
+            "description": "A few sentences of markdown. Starts from an account that exists, with the person signed in (signup says how it is created). No click-path. A human-only step is named so the agent stops and hands it back."
           },
           "loginMethods": {
             "anyOf": [
@@ -2706,9 +2706,11 @@
                     "kyc",
                     "waitlist",
                     "region",
-                    "captcha"
+                    "captcha",
+                    "email",
+                    "terms"
                   ],
-                  "description": "A human-only step the source states. The agent stops and hands it back."
+                  "description": "A human-only step the source states. The agent stops and hands it back. email is a verification message sent to the person. terms is an agreement the person accepts."
                 },
                 "detail": {
                   "type": "string",
@@ -2721,7 +2723,7 @@
               ],
               "additionalProperties": false
             },
-            "description": "Gates the source states for this method. Empty means the source names none of card, phone, KYC, waitlist, region, or CAPTCHA. It does not mean the console cannot ask."
+            "description": "Gates the source states for this method or signup. Empty means the source names none. It does not mean the console cannot ask."
           },
           "scopes": {
             "anyOf": [
@@ -2773,6 +2775,107 @@
         ],
         "additionalProperties": false
       },
+      "CredentialSignup": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "description": "Where an account is created."
+          },
+          "runbook": {
+            "type": "string",
+            "description": "A few sentences of markdown on how an agent creates the account for its person, with that person's details and consent. No click-path. Each gate is a step where the agent stops and hands back to the person."
+          },
+          "loginMethods": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "email",
+                    "google",
+                    "github",
+                    "apple",
+                    "microsoft",
+                    "phone",
+                    "sso"
+                  ]
+                }
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How the source says a person signs in. null when the source does not say. An empty array is not used."
+          },
+          "gates": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "card",
+                    "phone",
+                    "kyc",
+                    "waitlist",
+                    "region",
+                    "captcha",
+                    "email",
+                    "terms"
+                  ],
+                  "description": "A human-only step the source states. The agent stops and hands it back. email is a verification message sent to the person. terms is an agreement the person accepts."
+                },
+                "detail": {
+                  "type": "string",
+                  "description": "What the source says about this gate, including the handoff."
+                }
+              },
+              "required": [
+                "kind",
+                "detail"
+              ],
+              "additionalProperties": false
+            },
+            "description": "Gates the source states for this method or signup. Empty means the source names none. It does not mean the console cannot ask."
+          },
+          "sourceUrl": {
+            "type": "string",
+            "description": "The provider page this method was read from."
+          },
+          "derivation": {
+            "type": "string",
+            "enum": [
+              "docs",
+              "performed"
+            ],
+            "description": "docs: read from the provider documentation on verifiedAt. performed: an agent ran this method on verifiedAt. A docs record is not a performed one."
+          },
+          "verifiedAt": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "description": "YYYY-MM-DD. For derivation docs, the day the source was read. For derivation performed, the day an agent ran the flow. A date older than 90 days is still served and counted on GET /v1/status staleCredentials."
+          },
+          "stale": {
+            "type": "boolean",
+            "description": "True when verifiedAt is more than 90 days before the response. Still served."
+          }
+        },
+        "required": [
+          "url",
+          "runbook",
+          "loginMethods",
+          "gates",
+          "sourceUrl",
+          "derivation",
+          "verifiedAt",
+          "stale"
+        ],
+        "additionalProperties": false,
+        "description": "How an account is created at this provider. The methods start from this account."
+      },
       "CredentialRecord": {
         "type": "object",
         "properties": {
@@ -2817,13 +2920,6 @@
               "null"
             ]
           },
-          "signupUrl": {
-            "description": "Where a person creates an account. null when the source names no separate signup URL. Runbooks do not perform signup.",
-            "type": [
-              "string",
-              "null"
-            ]
-          },
           "freeCredit": {
             "description": "What the source says about free credit or a free tier, including that it states no amount. null when the source says nothing about credit.",
             "type": [
@@ -2841,6 +2937,17 @@
             "const": true,
             "description": "This provider has a credential record."
           },
+          "signup": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CredentialSignup"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How an account is created. null when the source says nothing about creating one."
+          },
           "methods": {
             "type": "array",
             "items": {
@@ -2850,7 +2957,7 @@
           },
           "stale": {
             "type": "boolean",
-            "description": "True when any method is stale. Stale methods are still served."
+            "description": "True when the signup or any method is stale. Stale entries are still served."
           },
           "_links": {
             "type": "object",
@@ -2929,10 +3036,10 @@
           "envVar",
           "keyFormat",
           "consoleUrl",
-          "signupUrl",
           "freeCredit",
           "handoff",
           "recorded",
+          "signup",
           "methods",
           "stale",
           "_links"

@@ -16,6 +16,8 @@ export const credentialGateKinds = [
   'waitlist',
   'region',
   'captcha',
+  'email',
+  'terms',
 ] as const
 
 export const credentialLoginMethods = [
@@ -54,7 +56,7 @@ const methodFields = {
   }),
   runbook: z.string().meta({
     description:
-      'A few sentences of markdown. Starts from a person who already owns the account. No click-path. A human-only step is named so the agent stops and hands it back.',
+      'A few sentences of markdown. Starts from an account that exists, with the person signed in (signup says how it is created). No click-path. A human-only step is named so the agent stops and hands it back.',
   }),
   loginMethods: z.array(z.enum(credentialLoginMethods)).nullable().meta({
     description:
@@ -65,7 +67,7 @@ const methodFields = {
       z.object({
         kind: z.enum(credentialGateKinds).meta({
           description:
-            'A human-only step the source states. The agent stops and hands it back.',
+            'A human-only step the source states. The agent stops and hands it back. email is a verification message sent to the person. terms is an agreement the person accepts.',
         }),
         detail: z.string().meta({
           description:
@@ -75,7 +77,7 @@ const methodFields = {
     )
     .meta({
       description:
-        'Gates the source states for this method. Empty means the source names none of card, phone, KYC, waitlist, region, or CAPTCHA. It does not mean the console cannot ask.',
+        'Gates the source states for this method or signup. Empty means the source names none. It does not mean the console cannot ask.',
     }),
   scopes: z.array(z.string()).nullable().meta({
     description:
@@ -103,6 +105,41 @@ export const credentialMethodSchema = credentialMethodInputSchema
   })
   .meta({ id: 'CredentialMethod' })
 
+const staleField = z.boolean().meta({
+  description:
+    'True when verifiedAt is more than 90 days before the response. Still served.',
+})
+
+const {
+  kind: _kind,
+  summary: _summary,
+  scopes: _scopes,
+  ...sharedFields
+} = methodFields
+
+/** What a records/*.ts file gives as `signup`. */
+export const credentialSignupInputSchema = z.object({
+  url: z.string().meta({
+    description: 'Where an account is created.',
+  }),
+  ...sharedFields,
+  runbook: z.string().meta({
+    description:
+      "A few sentences of markdown on how an agent creates the account for its person, with that person's details and consent. No click-path. Each gate is a step where the agent stops and hands back to the person.",
+  }),
+})
+
+export const credentialSignupSchema = credentialSignupInputSchema
+  .extend({ stale: staleField })
+  .meta({
+    id: 'CredentialSignup',
+    description:
+      'How an account is created at this provider. The methods start from this account.',
+  })
+
+const signupDescription =
+  'How an account is created. null when the source says nothing about creating one.'
+
 const recordFields = {
   provider: z
     .string()
@@ -127,10 +164,6 @@ const recordFields = {
     description:
       'Page where a signed-in person mints or views a key. null when the source names none.',
   }),
-  signupUrl: z.string().nullable().meta({
-    description:
-      'Where a person creates an account. null when the source names no separate signup URL. Runbooks do not perform signup.',
-  }),
   freeCredit: z.string().nullable().meta({
     description:
       'What the source says about free credit or a free tier, including that it states no amount. null when the source says nothing about credit.',
@@ -143,6 +176,9 @@ const recordFields = {
 export const credentialInputSchema = z.object({
   ...recordFields,
   handoff: z.undefined().optional(),
+  signup: credentialSignupInputSchema
+    .nullable()
+    .meta({ description: signupDescription }),
   methods: z.array(credentialMethodInputSchema),
 })
 
@@ -170,13 +206,16 @@ export const credentialRecordSchema = z
     recorded: z.literal(true).meta({
       description: 'This provider has a credential record.',
     }),
+    signup: credentialSignupSchema
+      .nullable()
+      .meta({ description: signupDescription }),
     methods: z.array(credentialMethodSchema).meta({
       description:
         'Ordered cheapest and least fragile first: api, cli, oauth, browser.',
     }),
     stale: z.boolean().meta({
       description:
-        'True when any method is stale. Stale methods are still served.',
+        'True when the signup or any method is stale. Stale entries are still served.',
     }),
     _links: linksSchema,
   })

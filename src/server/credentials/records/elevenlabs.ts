@@ -10,7 +10,27 @@ export const record: CredentialInput = {
   keyFormat:
     'The secret is shown once, as the response field xi-api-key on the service-account create call. The dashboard then shows the name and the last four characters.',
   consoleUrl: 'https://elevenlabs.io/app/api/api-keys',
-  signupUrl: null,
+  signup: {
+    url: 'https://elevenlabs.io/app/sign-up',
+    runbook:
+      "Open https://elevenlabs.io/app/sign-up. The page offers Google, SSO, or an email and password. Use the person's own email and accurate details, with their consent: the Terms of Service require accurate information, and someone registering for another person must be authorised by them. With email, ElevenLabs sends a verification link that must be clicked before the service can be used. A Google sign-up is verified automatically. Signing up agrees to the Terms of Service, which require age 18 or the age of majority. The Free plan is $0 and no page states a card for it. The CLI method can also create the account in the browser. The agreement and the verification link are the person's.",
+    loginMethods: ['email', 'google', 'sso'],
+    gates: [
+      {
+        kind: 'terms',
+        detail:
+          'Signing up agrees to the Terms of Service and acknowledges the Privacy Policy. The person must be 18 or the age of majority, and accepts them.',
+      },
+      {
+        kind: 'email',
+        detail:
+          'An email sign-up gets a verification link from ElevenLabs. The person clicks it from their own inbox.',
+      },
+    ],
+    sourceUrl: 'https://elevenlabs.io/docs/overview/administration/account',
+    derivation: 'docs',
+    verifiedAt: '2026-12-13',
+  },
   freeCredit: null,
   methods: [
     {

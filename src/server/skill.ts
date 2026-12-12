@@ -45,11 +45,12 @@ availability and schema questions.
    - \`GET /v1/providers/{provider}\` — one provider's status, counts, and
      live models per activity (the \`?activity=\` values).
    - \`GET /v1/providers/{provider}/credentials\` — how to obtain that
-     provider's API key: methods in order api, cli, oauth, then browser,
+     provider's API key: \`signup\` (how the account is created, null
+     when unstated), then methods in order api, cli, oauth, then browser,
      plus gates and the env var. \`recorded: false\` means there is no
      record yet. modelschemas does not mint or store the key. A gate, a
      CAPTCHA, or any step the provider reserves for a person is handed
-     back to that person. A method older than 90 days is still served;
+     back to that person. A method or signup older than 90 days is still served;
      \`GET /v1/status\` counts those on \`staleCredentials\`.
    - \`GET /v1/openapi/{provider}\` — connectable generation OpenAPI.
      FAL is one queue document: the model id is the \`endpoint_id\` path

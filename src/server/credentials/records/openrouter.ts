@@ -14,7 +14,27 @@ export const record: CredentialInput = {
   keyFormat:
     'sk-or-v1- followed by 64 lowercase hexadecimal characters (73 characters in total).',
   consoleUrl: 'https://openrouter.ai/keys',
-  signupUrl: null,
+  signup: {
+    url: 'https://openrouter.ai/sign-up',
+    runbook:
+      "Open https://openrouter.ai/sign-up. OpenRouter's guide says to pick any sign-in method on the page and follow the prompts, and to sign in with the work email when the company uses SSO. No page read for this record lists the sign-in methods. Use the person's own details, with their consent: the Terms require the person to be 18 and the information to be accurate, and forbid several accounts for one user to get past use limits. The FAQ says to create an account, add credits on the Credits page, then create API keys. New users get a small free allowance, and free models are limited to 50 requests a day until 10 credits are bought. Cards, AliPay and USDC are accepted. The agreement and the credit purchase are the person's. The oauth method also lets the person sign in or sign up in their own browser.",
+    loginMethods: null,
+    gates: [
+      {
+        kind: 'terms',
+        detail:
+          'The Terms of Service require the person to be at least 18 and to give accurate information. The person accepts them.',
+      },
+      {
+        kind: 'card',
+        detail:
+          'The Terms say users purchase Credits to make API calls. The person buys them on the Credits page.',
+      },
+    ],
+    sourceUrl: 'https://openrouter.ai/docs/faq',
+    derivation: 'docs',
+    verifiedAt: '2026-12-13',
+  },
   freeCredit: null,
   methods: [
     {

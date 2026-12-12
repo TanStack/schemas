@@ -36,6 +36,13 @@ export function assertCredentialInput(value: unknown): CredentialInput {
       throw new Error(`${parsed.provider}: sourceUrl must be https`)
     }
   }
+  if (parsed.signup) {
+    for (const url of [parsed.signup.url, parsed.signup.sourceUrl]) {
+      if (!url.startsWith('https://')) {
+        throw new Error(`${parsed.provider}: signup URLs must be https`)
+      }
+    }
+  }
   if (parsed.obtains === 'key') {
     if (parsed.methods.length === 0) {
       throw new Error(`${parsed.provider}: a key record needs a method`)

@@ -81,10 +81,17 @@ describe('credential records', () => {
       new Date('2027-03-09T00:00:00Z'),
     )
     expect(stale.stale).toBe(true)
+    expect(stale.signup?.stale).toBe(false)
     expect(stale.methods.length).toBe(openai.methods.length)
     expect(
       staleCredentialCount('openai', new Date('2027-03-09T00:00:00Z')),
     ).toBe(openai.methods.length)
+    // The signup was read later, so it goes stale later, and is counted.
+    const later = new Date('2027-03-14T00:00:00Z')
+    expect(serveCredentialRecord(openai, later).signup?.stale).toBe(true)
+    expect(staleCredentialCount('openai', later)).toBe(
+      openai.methods.length + 1,
+    )
     expect(
       staleCredentialCount('mistral', new Date('2027-03-09T00:00:00Z')),
     ).toBe(0)
@@ -106,6 +113,11 @@ describe('credential records', () => {
   it('does not describe a way around a human gate', () => {
     for (const record of credentialRecords.values()) {
       expect(record.freeCredit ?? '').not.toMatch(bypass)
+      expect(record.signup, record.provider).not.toBeNull()
+      expect(record.signup?.runbook ?? '').not.toMatch(bypass)
+      for (const gate of record.signup?.gates ?? []) {
+        expect(gate.detail.toLowerCase()).toContain('person')
+      }
       for (const method of record.methods) {
         expect(method.runbook).not.toMatch(bypass)
         expect(method.summary).not.toMatch(bypass)

@@ -11,7 +11,38 @@ export const record: CredentialInput = {
   keyFormat:
     'The admin examples show an sk- prefix. The full secret is returned only when the key is created.',
   consoleUrl: 'https://platform.openai.com/settings/organization/api-keys',
-  signupUrl: null,
+  signup: {
+    url: 'https://platform.openai.com/signup',
+    runbook:
+      "The docs link no signup page by name. https://platform.openai.com/signup is the platform's Create an account page. The help centre says an account signs in with an email address and password, with a Google, Microsoft, or Apple account, or through the organisation's SSO. Use the person's own address and accurate details, with their consent: the Services Agreement requires accurate account information, forbids sharing login credentials, and for an entity requires authority to bind it. Every organisation includes a Default project, so no project is created first. Before the first API key the platform requires phone verification by SMS or WhatsApp. New API accounts use prepaid billing with a $5 minimum purchase. Signing up or creating a key from an unsupported country gives an error. The agreement, the phone code and the payment are the person's.",
+    loginMethods: ['email', 'google', 'microsoft', 'apple', 'sso'],
+    gates: [
+      {
+        kind: 'terms',
+        detail:
+          'Using the Services agrees to the OpenAI Services Agreement. The person accepts it, or confirms they have authority to accept it for their organisation.',
+      },
+      {
+        kind: 'phone',
+        detail:
+          'Phone verification is required on platform.openai.com before the first API key. The code comes by SMS or WhatsApp to a mobile number. Landline, VoIP, Google Voice and premium numbers are not supported. Hand it back to the person.',
+      },
+      {
+        kind: 'card',
+        detail:
+          'New API accounts use prepaid billing. The minimum purchase is $5 and auto-reload is on by default during setup. The person enters the payment details and decides on auto-reload.',
+      },
+      {
+        kind: 'region',
+        detail:
+          'Access from outside the supported countries list can block or suspend the account. The person confirms where they are. https://developers.openai.com/api/docs/supported-countries',
+      },
+    ],
+    sourceUrl:
+      'https://help.openai.com/en/articles/8983040-what-does-phone-verification-look-like',
+    derivation: 'docs',
+    verifiedAt: '2026-12-13',
+  },
   freeCredit: null,
   methods: [
     {

@@ -483,8 +483,9 @@ ones).
 Credential records (#837) live in `src/server/credentials/records/<id>.ts`,
 one file per provider, and are served at
 `GET /v1/providers/{p}/credentials` (MCP `get_provider_credentials`).
-A known provider with no file is `{ recorded: false }`. `staleCredentials`
-on `/v1/status` counts methods whose `verifiedAt` is older than 90 days
+A known provider with no file is `{ recorded: false }`. `signup` (#897)
+says how the account is created; methods start from that account.
+`staleCredentials` on `/v1/status` counts methods and signups whose `verifiedAt` is older than 90 days
 and does not change `status`. Human-only gates are handed back to the person.
 
 API map: `GET /v1` (index) · `/v1/status` · `/v1/providers[/{p}[/models|/credentials]]` ·

@@ -13,7 +13,27 @@ export const record: CredentialInput = {
   envVar: 'FAL_KEY',
   keyFormat: 'key_id:key_secret',
   consoleUrl: 'https://fal.ai/dashboard/keys',
-  signupUrl: null,
+  signup: {
+    url: 'https://fal.ai/login',
+    runbook:
+      'fal has one page for login and signup, https://fal.ai/login, with GitHub, Google, Microsoft, or SSO. There is no email and password option, so the person needs one of those accounts and completes that sign-in. Each one is a separate fal account. Continuing agrees to the Terms of Service and Privacy Policy. The terms require age 18 or the age of majority, and say not to develop scripts or software that interact with the Services unless fal authorises it in writing, so the person clicks through this page themselves. The terms require credits bought in advance, by card or ACH. Free credits and coupons work only in Sandbox and the Playground, not through the API. Serverless deploys need access that fal approves; model APIs do not.',
+    loginMethods: ['github', 'google', 'microsoft', 'sso'],
+    gates: [
+      {
+        kind: 'terms',
+        detail:
+          'Continuing agrees to the Terms of Service and Privacy Policy, which restrict scripts that interact with the Services. The person signs in and accepts them.',
+      },
+      {
+        kind: 'card',
+        detail:
+          'The terms require credits purchased in advance, and free credits cannot be used through the API. The person pays by card or ACH.',
+      },
+    ],
+    sourceUrl: 'https://fal.ai/terms',
+    derivation: 'docs',
+    verifiedAt: '2026-12-13',
+  },
   freeCredit: null,
   methods: [
     {

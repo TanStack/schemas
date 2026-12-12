@@ -10,7 +10,38 @@ export const record: CredentialInput = {
   keyFormat:
     'Keys created after 2026-09-17 12:00 UTC+8 use a new plaintext format. The obtain page does not print the pattern. Older keys stay valid.',
   consoleUrl: 'https://ai.byteplus.com/ark/region:ap-southeast-1/apikey',
-  signupUrl: null,
+  signup: {
+    url: 'https://console.byteplus.com/auth/signup',
+    runbook:
+      'The account is created at https://console.byteplus.com/auth/signup with an email, a user name of 5 to 20 characters that starts with a letter, and a password. The Acceptable Use Policy says not to use automated functionality to interact with the services unless BytePlus expressly permits it, and the terms allow one account per email address, so the person submits these forms. Next is the account profile, required before ordering and billing: the phone number is verified by a one-time password, and the account type and country cannot be changed after the profile is submitted. A personal account can use ModelArk. Then billing information, a card or PayPal: the Terms of Service require a valid form of payment. New users get a free inference quota. ModelArk is offered only in the countries on its availability page. Real name verification applies only to organisations that use mainland China nodes.',
+    loginMethods: ['email'],
+    gates: [
+      {
+        kind: 'terms',
+        detail:
+          'The Acceptable Use Policy restricts automated interaction with the services. The person submits the signup and accepts the Terms of Service.',
+      },
+      {
+        kind: 'phone',
+        detail:
+          'The account profile verifies the phone number by one-time password. The person receives it.',
+      },
+      {
+        kind: 'card',
+        detail:
+          'The Terms of Service require a valid form of payment, a card or PayPal, added as billing information. The person adds it.',
+      },
+      {
+        kind: 'region',
+        detail:
+          'ModelArk is available only in the listed countries, and the country on the profile cannot be changed later. The person chooses it. https://docs.byteplus.com/en/docs/ModelArk/availability',
+      },
+    ],
+    sourceUrl:
+      'https://docs.byteplus.com/en/docs/byteplus-platform/docs-signing-up-your-account',
+    derivation: 'docs',
+    verifiedAt: '2026-12-13',
+  },
   freeCredit:
     'The quick start says the free tier needs no card. It states no credit amount.',
   methods: [
