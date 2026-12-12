@@ -30,17 +30,19 @@ export type RateCardErrorCode =
   | 'mixed-usage'
 
 export class RateCardError extends Error {
+  // Plain fields, not parameter properties: Node's type stripping (the
+  // scripts run this file as source) refuses those.
+  readonly code: RateCardErrorCode
+  readonly input?: string
   /**
    * @param input The card input (its key in `card.inputs`) the caller did
    *   not supply, on `bad-input` "required" and `estimate-unavailable`.
    */
-  constructor(
-    readonly code: RateCardErrorCode,
-    message: string,
-    readonly input?: string,
-  ) {
+  constructor(code: RateCardErrorCode, message: string, input?: string) {
     super(message)
     this.name = 'RateCardError'
+    this.code = code
+    this.input = input
   }
 }
 
