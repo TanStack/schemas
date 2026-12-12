@@ -148,12 +148,21 @@ export default defineAgentWorkflow('fill-gaps', {
           }
           // ponytail: a failed fill leaves no pull request, and a job
           // cannot see the runs of its workflow, so the lowest provider
-          // would be picked on every tick. Each tick takes the next of the
-          // 8 lowest instead (8 ticks a day): a provider that keeps
-          // failing is tried once a day and starves nobody. Replace with a
-          // look at the failed runs when forge() can list them.
+          // would be picked on every tick. Each of the 8 ticks of a day is
+          // the slot of one of the 8 lowest instead, and a slot past the
+          // end of the list picks nothing: a provider that keeps failing
+          // is tried once a day and starves nobody. Replace with a look at
+          // the failed runs when forge() can list them.
           const tick = Math.floor(Date.now() / (TICK_HOURS * 60 * 60 * 1000))
-          ctx.setOutput({ picks: [open[tick % Math.min(open.length, 8)]] })
+          const slot = tick % (24 / TICK_HOURS)
+          if (slot >= open.length) {
+            console.log(
+              `Slot ${slot} of the day has no provider (${open.length} qualify): no fill.`,
+            )
+            ctx.setOutput({ picks: [] })
+            return
+          }
+          ctx.setOutput({ picks: [open[slot]] })
         },
       },
     ],
