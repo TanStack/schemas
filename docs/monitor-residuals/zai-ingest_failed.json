@@ -1,8 +1,0 @@
-[
-  {
-    "providerId": "zai",
-    "event": "ingest_failed",
-    "errorIncludes": "states no output",
-    "reason": "Z.AI's published OpenAPI document changed how its chat request's token limit is worded, and the parser refuses on purpose until someone captures the new wording and adapts it to that text."
-  }
-]

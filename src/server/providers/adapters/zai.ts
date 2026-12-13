@@ -317,11 +317,18 @@ function onlyNames(text: string, filler: string): boolean {
 export function parseZaiOutputCaps(
   description: string,
   wording: GlmWording = ZAI_WORDING,
+  /** Where the description sits, for the error: path and model ids. */
+  location?: string,
 ): Array<OutputCap> {
   const [first = '', ...rest] = description.split(wording.supports)
   if (rest.length === 0) {
+    const where = location === undefined ? '' : ` at ${location}`
+    const text =
+      description.trim() === ''
+        ? '(no description)'
+        : JSON.stringify(description)
     throw new Error(
-      `${wording.label}: max_tokens description states no output cap`,
+      `${wording.label}: max_tokens description states no output cap${where}: ${text}`,
     )
   }
   const caps: Array<OutputCap> = []
@@ -607,6 +614,7 @@ export function zaiSpecFacts(
                 caps: parseZaiOutputCaps(
                   asText(at(spec, props.max_tokens, 'description')),
                   wording,
+                  `${path} (model ${ids.join(', ')})`,
                 ),
                 input: userInputs(spec, props.messages, wording.label),
               }
