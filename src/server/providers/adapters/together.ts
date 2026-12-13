@@ -5,6 +5,7 @@
  * null. listModels requires TOGETHER_API_KEY; Together returns a bare array.
  */
 import {
+  TOGETHER_NATIVE_THINKING_URLS,
   togetherNativeThinking,
   applyTogetherNativeThinking,
 } from '../together-native-thinking.ts'
@@ -290,11 +291,12 @@ async function listModels(
     }
     models.push(model)
   }
-  const nativeThinking = models.some((model) => model.activity === 'chat')
-    ? await togetherNativeThinking(kv)
-    : []
-  const supported = await togetherSupportedFacts(key)
   const docs = docsRun()
+  const hasChat = models.some((model) => model.activity === 'chat')
+  const nativeThinking = hasChat ? await togetherNativeThinking(kv, docs) : []
+  const nativeComplete =
+    !hasChat || nativeThinking.length === TOGETHER_NATIVE_THINKING_URLS.length
+  const supported = await togetherSupportedFacts(key)
   const [chatDocs, reasoningPage, quickstarts] = await Promise.all([
     tryDocs(
       docs,
@@ -388,6 +390,7 @@ async function listModels(
           pageMeta.loaded ? pageMeta : null,
         ),
         nativeThinking,
+        nativeComplete,
       )
     }),
     docsFailures: docsReport(docs),

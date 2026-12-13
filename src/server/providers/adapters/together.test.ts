@@ -304,7 +304,12 @@ function jsonKv(): KVNamespace {
   } as KVNamespace
 }
 
-function installTogetherFetch(docsFetches?: { count: number }): () => void {
+function installTogetherFetch(
+  docsFetches?: { count: number },
+  deepseekMarkdown: string = nativeDocs[
+    'https://docs.together.ai/docs/deepseek-v4-quickstart.md'
+  ],
+): () => void {
   const original = globalThis.fetch
   globalThis.fetch = ((url: string, init?: RequestInit) => {
     const target = String(url)
@@ -340,9 +345,7 @@ function installTogetherFetch(docsFetches?: { count: number }): () => void {
     }
     if (target.includes('.md') && docsFetches) docsFetches.count += 1
     if (target.includes('/deepseek-v4-quickstart.md'))
-      return textResponse(
-        nativeDocs['https://docs.together.ai/docs/deepseek-v4-quickstart.md'],
-      )
+      return textResponse(deepseekMarkdown)
     if (target.includes('/serverless/models.md')) {
       return textResponse(LIST_DOCS)
     }
@@ -602,6 +605,48 @@ describe('together fetchSpec', () => {
       ).toBe(true)
     } finally {
       globalThis.fetch = original
+    }
+  })
+})
+
+describe('together native-thinking pages', () => {
+  // Production, 2026-12-12: "together native thinking: parsed no evidence
+  // from https://docs.together.ai/docs/deepseek-v4-quickstart.md" failed
+  // the whole Together poll, because these pages were loaded outside
+  // tryDocs. The quickstart here no longer states its model ID sentence,
+  // so the strict parser reads nothing from it.
+  const DEEPSEEK_URL = 'https://docs.together.ai/docs/deepseek-v4-quickstart.md'
+  const unreadable = nativeDocs[DEEPSEEK_URL].replace(
+    /The model ID is `[^`]+`\. /,
+    '',
+  )
+
+  it('reports a page that parses nothing as a docs failure, not a failed poll', async () => {
+    expect(unreadable).not.toContain('The model ID is')
+    const restore = installTogetherFetch(undefined, unreadable)
+    try {
+      const result = await provider.listModels({ TOGETHER_API_KEY: 'test-key' })
+      expect(result.docsFailures?.failed).toBe(1)
+      expect(result.docsFailures?.first).toEqual([
+        expect.objectContaining({
+          source: DEEPSEEK_URL,
+          error: `together native thinking: parsed no evidence from ${DEEPSEEK_URL}`,
+        }),
+      ])
+      const byId = Object.fromEntries(
+        result.models.map((model) => [model.rawId, model]),
+      )
+      // The pages that were read still apply.
+      expect(byId['zai-org/GLM-5.3']?.requestMap?.replayReasoningContent).toBe(
+        true,
+      )
+      // A chat row no read page names keeps its stored map: the unread
+      // page may be the one that names it.
+      expect(byId['org/vision-only']?.absent?.requestMap).toBe('unavailable')
+      // Non-chat rows are untouched.
+      expect(byId['BAAI/bge-large-en-v1.5']?.absent?.requestMap).toBeUndefined()
+    } finally {
+      restore()
     }
   })
 })

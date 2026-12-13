@@ -2,7 +2,8 @@ import { isCapabilityMap } from '#/lib/capabilities.ts'
 /** Host-owned reasoning and replay evidence, independently of mode controls. */
 import { z } from 'zod'
 
-import { cachedDocs, markdownTableRows } from './model-facts.ts'
+import { cachedDocs, markdownTableRows, tryDocs } from './model-facts.ts'
+import type { DocsRun } from './model-facts.ts'
 import { fetchText, sha256Text } from './types.ts'
 import type { ChatRequestMap } from './request-map.ts'
 import type { ModelInfo } from './types.ts'
@@ -110,43 +111,80 @@ const NATIVE_THINKING = z.object({
   url: z.string(),
 })
 
-export async function togetherNativeThinking(
-  kv?: KVNamespace,
-): Promise<Array<Evidence>> {
-  return Promise.all(
-    [
-      TOGETHER_DEEPSEEK_URL,
-      TOGETHER_GLM_URL,
-      TOGETHER_NATIVE_REASONING_URL,
-      TOGETHER_KIMI_REPLAY_URL,
-    ].map((url) =>
-      cachedDocs(
-        kv,
-        `${url}#native-thinking`,
-        async () => {
-          const markdown = await fetchText(url, {
-            signal: AbortSignal.timeout(20_000),
-          })
-          const facts = parseTogetherNativeThinking(markdown)
-          if (!facts.ids.length && !facts.replay.length)
-            throw new Error(
-              `together native thinking: parsed no evidence from ${url}`,
-            )
-          return { ...facts, url, hash: await sha256Text(markdown) }
-        },
-        NATIVE_THINKING,
-      ),
-    ),
+export const TOGETHER_NATIVE_THINKING_URLS = [
+  TOGETHER_DEEPSEEK_URL,
+  TOGETHER_GLM_URL,
+  TOGETHER_NATIVE_REASONING_URL,
+  TOGETHER_KIMI_REPLAY_URL,
+] as const
+
+function loadNativeThinking(
+  kv: KVNamespace | undefined,
+  cached: typeof cachedDocs,
+  url: string,
+): Promise<Evidence> {
+  return cached(
+    kv,
+    `${url}#native-thinking`,
+    async () => {
+      const markdown = await fetchText(url, {
+        signal: AbortSignal.timeout(20_000),
+      })
+      const facts = parseTogetherNativeThinking(markdown)
+      if (!facts.ids.length && !facts.replay.length)
+        throw new Error(
+          `together native thinking: parsed no evidence from ${url}`,
+        )
+      return { ...facts, url, hash: await sha256Text(markdown) }
+    },
+    NATIVE_THINKING,
   )
 }
+
+/**
+ * Every native-thinking page. With a `run`, each page is its own `tryDocs`
+ * source: a page that fails or parses nothing is counted in the run's
+ * `docsFailures` and left out, so the provider's listing still polls.
+ * Without one, the first failure throws.
+ */
+export async function togetherNativeThinking(
+  kv?: KVNamespace,
+  run?: DocsRun,
+): Promise<Array<Evidence>> {
+  if (!run)
+    return Promise.all(
+      TOGETHER_NATIVE_THINKING_URLS.map((url) =>
+        loadNativeThinking(kv, cachedDocs, url),
+      ),
+    )
+  const loaded = await Promise.all(
+    TOGETHER_NATIVE_THINKING_URLS.map((url) =>
+      tryDocs(run, url, (cached) => loadNativeThinking(kv, cached, url)),
+    ),
+  )
+  return loaded.filter((doc): doc is Evidence => doc !== null)
+}
+/**
+ * `complete` is false when a native-thinking page was not read this poll.
+ * A chat row that no page read names then keeps its stored request map
+ * and capabilities (`unavailable`) when the listing gives none: the page
+ * that was not read may be the one that names it.
+ */
 export function applyTogetherNativeThinking(
   model: ModelInfo,
   docs: Array<Evidence>,
+  complete = true,
 ): ModelInfo {
   if (model.activity !== 'chat') return model
   const reason = docs.find((doc) => doc.ids.includes(model.rawId))
   const replay = docs.find((doc) => doc.replay.includes(model.rawId))
-  if (!reason && !replay) return model
+  if (!reason && !replay) {
+    if (complete) return model
+    const absent = { ...model.absent }
+    if (model.requestMap == null) absent.requestMap = 'unavailable'
+    if (model.capabilities == null) absent.capabilities = 'unavailable'
+    return Object.keys(absent).length > 0 ? { ...model, absent } : model
+  }
   if (replay && model.requestMap?.replayReasoningContent === false)
     throw new Error(
       'together: native replay contradicts existing explicit rejection',
