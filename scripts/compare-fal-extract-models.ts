@@ -3,7 +3,7 @@
  * Pricing sections, through the production prompt, checks and repair turn
  * (`extractRateCard` over `gatewayChat`, as production runs). Only the
  * gateway hop is swapped: a stand-in binding sends the Anthropic adapter's
- * request to Anthropic with the dev key (env or Doppler `dev`). The gateway
+ * request to Anthropic with the dev key (env or Source `development`). The gateway
  * passes provider rates through, so the cost column matches what Unified
  * Billing would charge (before its 5% fee).
  *

@@ -638,6 +638,8 @@ async function listModels(
 export const provider: ProviderConfig = {
   id: 'kling',
   makesOwnModels: true,
+  // Vercel lists Kling as `klingai/…` (#905).
+  modelNamespaces: ['klingai'],
   displayName: 'Kling AI',
   authEnvVar: 'KLING_API_KEY',
   specSourceUrl: KLING_DOCS_URL,

@@ -879,8 +879,8 @@ export function classifyZaiPath(path: string): Activity | null {
 export const provider: ProviderConfig = {
   id: 'zai',
   makesOwnModels: true,
-  // Hosts' `maker/model` ids (Novita `zai-org/glm-5.3`).
-  modelNamespaces: ['zai-org'],
+  // Novita `zai-org/…`, OpenRouter `z-ai/…` (#905).
+  modelNamespaces: ['zai-org', 'z-ai'],
   displayName: 'Z.AI',
   specSourceUrl: ZAI_OPENAPI_URL,
   modelsEndpoint: ZAI_OPENAPI_URL,

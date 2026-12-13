@@ -9,10 +9,13 @@ import {
   DASHSCOPE_CN_COMPAT,
   DASHSCOPE_CN_DEEP_RESEARCH,
   DASHSCOPE_CN_REALTIME,
+  DASHSCOPE_CN_SUPPLIER_PAGES,
+  dashscopeCnPageNames,
   dashscopeFamilyMatches,
   parseDashscopeCnCompat,
   parseDashscopeCnDeepResearch,
   parseDashscopeCnRealtime,
+  parseDashscopeCnSupplierRoute,
 } from './dashscope-cn-compat.ts'
 import type { DashscopeCnCompat } from './dashscope-cn-compat.ts'
 import { classifyOpenCodeRoute, routeOnlyChatSpec } from './opencode-routes.ts'
@@ -97,6 +100,26 @@ const CN_COMPAT = z.object({
 
 const CN_EXCLUDED_FAMILIES = z.array(z.string())
 
+const CN_SUPPLIER_PAGE = z.object({
+  url: z.string(),
+  route: z.string(),
+  text: z.string(),
+  hash: z.string(),
+})
+type CnSupplierPage = z.infer<typeof CN_SUPPLIER_PAGE>
+
+function loadSupplierPage(url: string): () => Promise<CnSupplierPage> {
+  return async () => {
+    const text = await fetchText(url, { signal: AbortSignal.timeout(30_000) })
+    return {
+      url,
+      route: parseDashscopeCnSupplierRoute(text),
+      text,
+      hash: await sha256Text(text),
+    }
+  }
+}
+
 async function loadCompat(): Promise<DashscopeCnCompat & { hash: string }> {
   const text = await fetchText(DASHSCOPE_CN_COMPAT, {
     signal: AbortSignal.timeout(30_000),
@@ -114,22 +137,24 @@ function loadExcluded(
 }
 
 /**
- * Binds a chat row the compat page's supported-models line names, unless
- * a page states its family is on another protocol. While any of those
- * pages is unread, no chat row binds.
+ * Binds a chat row the compat page's supported-models line names, or one
+ * a supplier page names by its exact id, unless a page states its family
+ * is on another protocol. While any exclusion page is unread, no chat row
+ * binds; while a supplier page is unread, a row nothing else binds keeps
+ * its stored route.
  */
 function withCompatRoute(
   model: ModelInfo,
   compat: (DashscopeCnCompat & { hash: string }) | null,
   excluded: Array<Array<string> | null>,
+  suppliers: Array<CnSupplierPage | null>,
 ): ModelInfo {
   if (model.activity !== 'chat') return model
-  if (!compat || excluded.some((tokens) => tokens === null))
-    return {
-      ...model,
-      absent: { ...model.absent, schemaEndpointId: 'unavailable' },
-    }
-  if (!dashscopeCompatCovers(model.rawId, compat.scope)) return model
+  const unavailable = {
+    ...model,
+    absent: { ...model.absent, schemaEndpointId: 'unavailable' as const },
+  }
+  if (!compat || excluded.some((tokens) => tokens === null)) return unavailable
   if (
     excluded.some(
       (tokens) =>
@@ -137,6 +162,14 @@ function withCompatRoute(
     )
   )
     return model
+  const page = dashscopeCompatCovers(model.rawId, compat.scope)
+    ? null
+    : suppliers.find(
+        (supplier) =>
+          supplier?.route === compat.route &&
+          dashscopeCnPageNames(supplier.text, model.rawId),
+      )
+  if (page === undefined) return suppliers.includes(null) ? unavailable : model
   return {
     ...model,
     schemaEndpointId: compat.route,
@@ -144,9 +177,11 @@ function withCompatRoute(
       ...model.factSources,
       schemaEndpointId: {
         derivation: 'docs-derived',
-        sourceUrl: DASHSCOPE_CN_COMPAT,
-        sourceHash: compat.hash,
-        path: '完整访问endpoint 北京; 支持的模型',
+        sourceUrl: page?.url ?? DASHSCOPE_CN_COMPAT,
+        sourceHash: page?.hash ?? compat.hash,
+        path: page
+          ? '北京 chat/completions; model id'
+          : '完整访问endpoint 北京; 支持的模型',
       },
     },
   }
@@ -188,8 +223,17 @@ export const provider: ProviderConfig = {
         ),
       ),
     ]
+    const suppliers: Array<CnSupplierPage | null> = []
+    for (const url of DASHSCOPE_CN_SUPPLIER_PAGES)
+      suppliers.push(
+        await tryDocs(run, url, (cached) =>
+          cached(kv, `${url}#route`, loadSupplierPage(url), CN_SUPPLIER_PAGE),
+        ),
+      )
     return {
-      models: models.map((model) => withCompatRoute(model, compat, excluded)),
+      models: models.map((model) =>
+        withCompatRoute(model, compat, excluded, suppliers),
+      ),
       docsFailures: docsReport(run),
     }
   },

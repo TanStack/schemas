@@ -11,7 +11,23 @@ export const record: CredentialInput = {
   keyFormat:
     'The admin examples show an sk- prefix. The full secret is returned only when the key is created.',
   consoleUrl: 'https://platform.openai.com/settings/organization/api-keys',
-  signupUrl: null,
+  signup: {
+    url: 'https://platform.openai.com/signup',
+    runbook:
+      "Open https://platform.openai.com/signup and register the person's account. The help article says the sign-up methods are a username and password, Continue with Google, Continue with Microsoft, Continue with Apple, and Continue with phone. The person chooses one and supplies their own details. If the page sends a verification email, the person opens it. The article does not state a card, KYC, waitlist, or CAPTCHA on that page. If the page asks for one, hand it back to the person.",
+    loginMethods: ['email', 'google', 'microsoft', 'apple', 'phone'],
+    gates: [
+      {
+        kind: 'email',
+        detail:
+          'The help article says a sign-up can send a verification email, and that a missing one means the person restarts sign-up. Opening that email is theirs.',
+      },
+    ],
+    sourceUrl:
+      'https://help.openai.com/en/articles/6613629-troubleshooting-openai-api-platform-sign-in',
+    derivation: 'docs',
+    verifiedAt: '2026-12-13',
+  },
   freeCredit: null,
   methods: [
     {

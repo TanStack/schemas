@@ -34,7 +34,7 @@ spec syncs daily. Responses are JSON unless noted (\`text/typescript\`,
   \`priceClearsRefused\`, \`updateStorm\`, \`staleProbes\`, or
   \`staleCredentials\` while its stored docs facts or prices may be stale,
   one poll rewrote most of its live rows, a probed fact is older than 90
-  days, or a credential method was verified more than 90 days ago. A model row's
+  days, or a credential method or signup was verified more than 90 days ago. A model row's
   \`requiredRequestHeaders\` lists client-supplied connect headers.
   \`trainsOnRequestData: true\` means that id's own source says it trains
   on request data.

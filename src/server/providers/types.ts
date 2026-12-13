@@ -65,6 +65,21 @@ export interface OpenApiDocument {
 /** Secrets a provider may need; mirrors `providers.auth_env_var` values. */
 export interface ProviderSecrets {
   OPENAI_API_KEY?: string
+  /**
+   * Azure OpenAI resource key for the probe cron (#877). The catalog
+   * stays keyless. Absent: the probe skips.
+   */
+  AZURE_OPENAI_API_KEY?: string
+  /**
+   * Azure OpenAI resource base, `https://<name>.openai.azure.com`.
+   * The probe appends `/openai/v1/chat/completions`.
+   */
+  AZURE_OPENAI_ENDPOINT?: string
+  /**
+   * Stated `deployment=rawId` pairs for that resource. When set, this
+   * is the probe's deployment map and the deployments list is not read.
+   */
+  AZURE_OPENAI_DEPLOYMENTS?: string
   ANTHROPIC_API_KEY?: string
   GEMINI_API_KEY?: string
   XAI_API_KEY?: string
@@ -836,6 +851,7 @@ export interface ProviderConfig {
   /**
    * Names other providers' model ids use for this provider (`google/…` →
    * gemini). Stored in `provider_model_namespaces`; used only for sameAs.
+   * Matched case-insensitively, so one spelling covers the rest.
    */
   modelNamespaces?: Array<string>
   /**

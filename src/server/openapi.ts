@@ -446,7 +446,7 @@ export const openApiDocument = {
         operationId: 'getProviderCredentials',
         summary: "How an agent obtains this provider's API key",
         description:
-          'The record of how to obtain a key. modelschemas does not mint, store, or proxy the key. recorded false means this provider has no record yet, and the body is that object rather than an empty method list. Methods are ordered api, cli, oauth, browser. A method older than 90 days stays served; GET /v1/status counts it on staleCredentials. A gate, a CAPTCHA, or any step the provider reserves for a person is handed back to that person.',
+          'The record of how to obtain a key, and how the account is created when signup is set. modelschemas does not mint, store, or proxy the key. recorded false means this provider has no record yet, and the body is that object rather than an empty method list. Methods are ordered api, cli, oauth, browser. signup replaces signupUrl. A method or a signup older than 90 days stays served; GET /v1/status counts each on staleCredentials. A gate, a CAPTCHA, email verification, accepting the terms, or any step the provider reserves for a person is handed back to that person.',
         parameters: [providerParam],
         responses: {
           '200': {
@@ -1093,7 +1093,7 @@ export const openApiDocument = {
                 staleCredentials: {
                   type: 'integer',
                   description:
-                    'Present only when a credential method on this provider was verified more than 90 days ago. The method stays served. Does not change status. Update the provider file under src/server/credentials/records/.',
+                    'Present only when a credential method or the signup on this provider was verified more than 90 days ago. Each stale entry counts as one. The record stays served. Does not change status. Update the provider file under src/server/credentials/records/.',
                 },
                 priceClearsRefused: {
                   type: 'object',
