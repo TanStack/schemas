@@ -1,0 +1,8 @@
+[
+  {
+    "providerId": "openai",
+    "event": "ingest_failed",
+    "errorIncludes": "no Flex tier",
+    "reason": "OpenAI said it was winding down the Flex beta and its pricing page no longer has the Flex section the service-tier parser needs, so the parser is right to fail until someone reads the live page and decides how to handle a retired tier."
+  }
+]
