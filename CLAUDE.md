@@ -413,6 +413,8 @@ ones).
   only what changed. Names gateways use for a provider (`google` → gemini)
   are rows in `provider_model_namespaces`, mirrored from
   `ProviderConfig.modelNamespaces` on each poll by `ensureProviderRow`.
+  The match is case-insensitive (`inclusionAI` and `inclusionai` are one
+  claim); a spelling that is not a case fold is another row on that provider.
   `reconcileSameAs` runs once per poll run, across all providers, and
   resolves evidence to `same_as_model_id`: exact id, then alias, then
   dots-as-hyphens, each case-insensitive; ambiguous or missing → null;

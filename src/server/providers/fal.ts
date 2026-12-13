@@ -791,6 +791,8 @@ export function falUpstreamIdentity(
 
 export const falProvider: ProviderConfig = {
   id: 'fal',
+  // LLM Gateway's route name (`fal-ai`, #905).
+  modelNamespaces: ['fal-ai'],
   upstreamModelIdentity: falUpstreamIdentity,
   displayName: 'FAL',
   authEnvVar: 'FAL_KEY',
