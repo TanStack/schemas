@@ -1,0 +1,4 @@
+{
+  "provider": "minimax-cn",
+  "reason": "Every minimax-cn source on platform.minimaxi.com now answers 302 to platform.minimax.cn, which this job's egress refuses, so a person must add platform.minimax.cn to FILL_HOSTS['minimax-cn'] in .source/agent-workflows/fill-gaps.ts (and the job's network allow list)."
+}
