@@ -766,6 +766,8 @@ async function listModels(
 
 export const falProvider: ProviderConfig = {
   id: 'fal',
+  // LLM Gateway's route name (`fal-ai`, #905).
+  modelNamespaces: ['fal-ai'],
   displayName: 'FAL',
   authEnvVar: 'FAL_KEY',
   defaultDerivation: 'upstream-spec',

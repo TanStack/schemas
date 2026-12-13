@@ -125,7 +125,8 @@ async function load(url: string, env: ProviderEnvironment, kv?: KVNamespace) {
 export const provider: ProviderConfig = {
   id: 'ant-ling',
   makesOwnModels: true,
-  // Ant's Hugging Face org (`inclusionAI/Ling-3.1-flash`).
+  // Ant's Hugging Face org (`inclusionAI/Ling-3.1-flash`). Gateways
+  // also write `inclusionai`; the namespace match folds case (#905).
   modelNamespaces: ['inclusionAI'],
   displayName: 'Ant Ling',
   specSourceUrl: ANT_OPENAI,

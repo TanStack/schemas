@@ -836,6 +836,7 @@ export interface ProviderConfig {
   /**
    * Names other providers' model ids use for this provider (`google/…` →
    * gemini). Stored in `provider_model_namespaces`; used only for sameAs.
+   * Matched case-insensitively, so one spelling covers the rest.
    */
   modelNamespaces?: Array<string>
   /**

@@ -40,6 +40,8 @@ function fetchSpec(_env: ProviderSecrets): Promise<SpecFetchResult> {
 export const provider: ProviderConfig = {
   id: 'deepseek',
   makesOwnModels: true,
+  // Hugging Face org (`deepseek-ai/DeepSeek-V3`, #905).
+  modelNamespaces: ['deepseek-ai'],
   displayName: 'DeepSeek',
   authEnvVar: 'DEEPSEEK_API_KEY',
   specSourceUrl: DEEPSEEK_CHAT_DOCS,
