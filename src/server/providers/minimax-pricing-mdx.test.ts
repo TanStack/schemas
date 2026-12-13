@@ -204,6 +204,53 @@ describe('minimaxPricingSection', () => {
     )
   })
 
+  // 2026-12-13 (ingest_failed x29): the live page failed at
+  //   (typeof _mintAsset===`function`?_mintAss
+  // the first 40 characters of Mintlify's asset guard on an image src.
+  // The rest of the guard below is its shape; the path is a stand-in.
+  const ASSET =
+    '(typeof _mintAsset===`function`?_mintAsset(`/images/pricing/banner.png`):`/images/pricing/banner.png`)'
+  const IMAGE = `_jsx(_components.p,{children:_jsx(_components.img,{src:${ASSET},alt:\`Pricing\`})})`
+
+  it('reads a page whose image src is a _mintAsset guard', () => {
+    const imaged = minimaxPricingHtml(
+      MINIMAX_PRICING_LLM_MDX,
+      MINIMAX_PRICING_AUDIO_MDX.replace(/\]\}\)$/, `,${IMAGE}]})`),
+    )
+    expect(imaged).toContain('typeof _mintAsset===`function`?_mintAsset(')
+    expect(section(imaged)).toBe(section(EN))
+    expect([...prices(imaged)]).toEqual([...prices(EN)])
+  })
+
+  it('throws on an image inside the price section', () => {
+    const imaged = minimaxPricingHtml(
+      MINIMAX_PRICING_LLM_MDX.replace(/\]\}\)$/, `,${IMAGE}]})`),
+    )
+    expect(() => section(imaged)).toThrow('minimax: <img>')
+  })
+
+  it('throws on a _mintAsset guard whose branches name two paths', () => {
+    const split = minimaxPricingHtml(
+      MINIMAX_PRICING_LLM_MDX,
+      MINIMAX_PRICING_AUDIO_MDX.replace(
+        /\]\}\)$/,
+        `,${IMAGE.replace(':`/images/pricing/banner.png`', ':`/images/other.png`')}]})`,
+      ),
+    )
+    expect(() => section(split)).toThrow('branches name two paths')
+  })
+
+  it('throws on any other parenthesised expression', () => {
+    const other = minimaxPricingHtml(
+      MINIMAX_PRICING_LLM_MDX,
+      MINIMAX_PRICING_AUDIO_MDX.replace(
+        /\]\}\)$/,
+        ',_jsx(_components.p,{children:(props.x)})]})',
+      ),
+    )
+    expect(() => section(other)).toThrow('an unreadable value')
+  })
+
   it('throws when the page has no compiled MDX body', () => {
     expect(() => section('<!DOCTYPE html><html></html>')).toThrow(
       'minimax: page has no compiled MDX body',

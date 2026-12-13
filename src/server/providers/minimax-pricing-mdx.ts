@@ -10,7 +10,9 @@
  * (`self.__next_f.push([1,"…"])`, a JSON string). Its
  * `_createMdxContent` returns a JSX tree: values are
  * template literals with no `${…}`, and a key that is not an identifier is
- * a double-quoted string.
+ * a double-quoted string. Since 2026-12-13 an asset path (an image `src`)
+ * is Mintlify's guard `(typeof _mintAsset===…?_mintAsset(…):…)`, read as
+ * the path when both branches name the same literal.
  *
  * This parses that tree and renders the `## <heading>` section back to the
  * MDX `parseMinimaxPricing` reads: tabs, accordions, callouts, and headings
@@ -165,9 +167,48 @@ class MdxReader {
     return { kind: 'element', type, props }
   }
 
+  /**
+   * Mintlify's asset guard: `(typeof _mintAsset===` the literal `function`,
+   * `?_mintAsset(` a path literal `):` the same path literal `)`. Its value
+   * is that path, read only when both branches state the same literal. Any other parenthesised expression
+   * is not read.
+   */
+  private mintAsset(): string {
+    const start = this.at
+    this.expect('(')
+    if (!this.next('typeof')) {
+      this.at = start
+      this.fail('an unreadable value')
+    }
+    this.expect('_mintAsset')
+    this.expect('===')
+    this.skip()
+    if (this.source[this.at] !== '`' || this.literal() !== 'function') {
+      this.fail('an unreadable `_mintAsset` guard')
+    }
+    this.expect('?')
+    this.expect('_mintAsset(')
+    const resolved = this.assetPath()
+    this.expect(')')
+    this.expect(':')
+    const plain = this.assetPath()
+    if (plain !== resolved) {
+      this.fail('a `_mintAsset` guard whose branches name two paths')
+    }
+    this.expect(')')
+    return plain
+  }
+
+  private assetPath(): string {
+    this.skip()
+    if (this.source[this.at] !== '`') this.fail('an unreadable asset path')
+    return this.literal()
+  }
+
   value(): MdxValue {
     this.skip()
     const char = this.source[this.at]
+    if (char === '(') return this.mintAsset()
     if (char === '`') return this.literal()
     if (char === '"') return this.string()
     if (char === '[') return this.array()
