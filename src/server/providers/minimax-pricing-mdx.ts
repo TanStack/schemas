@@ -54,6 +54,12 @@ const ESCAPES: Record<string, string> = {
   $: '$',
 }
 
+/**
+ * `(typeof _mintAsset===\`function\`?_mintAsset:value=>value)(…)`: the
+ * wrapper Mintlify emits around a callout's `icon` prop (seen 2026-12).
+ */
+const MINT_ASSET = '(typeof _mintAsset===`function`?_mintAsset:value=>value)('
+
 /** A reader over the subset of JS the MDX compiler emits for a body. */
 class MdxReader {
   private readonly source: string
@@ -173,6 +179,13 @@ class MdxReader {
     if (char === '[') return this.array()
     if (char === '{') return { kind: 'object', props: this.object() }
     if (this.next('_jsxs(') || this.next('_jsx(')) return this.element()
+    if (this.next(MINT_ASSET)) {
+      // Mintlify's asset hook, the identity where it is not defined: the
+      // value is the call's one argument.
+      const inner = this.value()
+      this.expect(')')
+      return inner
+    }
     const scalar = SCALAR.exec(this.source.slice(this.at))?.[0]
     if (scalar === undefined) this.fail('an unreadable value')
     this.at += scalar.length

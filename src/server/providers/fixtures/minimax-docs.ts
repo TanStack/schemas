@@ -461,6 +461,14 @@ export const MINIMAX_CN_PRICING_LLM_MDX =
 export const MINIMAX_PRICING_AUDIO_MDX =
   '_jsxs(`section`,{id:`models/speech`,className:`pricing-section`,children:[_jsx(Heading,{level:`2`,id:`audio`,children:`Audio`}),_jsxs(Table,{children:[_jsx(_components.thead,{children:_jsxs(_components.tr,{children:[_jsx(_components.th,{children:_jsx(_components.strong,{children:`Model`})}),_jsx(_components.th,{children:`Price`})]})}),_jsx(_components.tbody,{children:_jsxs(_components.tr,{children:[_jsx(_components.td,{children:_jsx(_components.strong,{children:`MiniMax-M9`})}),_jsx(_components.td,{children:`$9`})]})})]})]})'
 
+/**
+ * The Image section as platform.minimax.io served it on 2026-12: a
+ * `<Warning>` whose `icon` prop is wrapped in Mintlify's `_mintAsset`
+ * hook. Trimmed to the wrapper, the callout, and one row.
+ */
+export const MINIMAX_PRICING_IMAGE_MDX =
+  '_jsxs(`section`,{id:`models/image`,className:`pricing-section`,"data-pricing-title":`Image`,children:[_jsx(Heading,{level:`2`,id:`image`,children:`Image`}),_jsx(Warning,{icon:(typeof _mintAsset===`function`?_mintAsset:value=>value)(_jsx(_components.span,{"aria-hidden":`true`,style:{fontSize:`18px`,lineHeight:1},children:`🔔`})),children:_jsx(_components.p,{children:`Image prices.`})}),_jsxs(Table,{children:[_jsx(_components.thead,{children:_jsxs(_components.tr,{children:[_jsx(_components.th,{children:`Model`}),_jsx(_components.th,{children:`Price`})]})}),_jsx(_components.tbody,{children:_jsxs(_components.tr,{children:[_jsx(_components.td,{children:`image-01`}),_jsx(_components.td,{children:`$0.0035`})]})})]})]})'
+
 /** A compiled MDX module whose body is a `<div>` around `sections`. */
 function minimaxPricingModule(sections: Array<string>): string {
   return [

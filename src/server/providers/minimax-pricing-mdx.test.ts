@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import {
   MINIMAX_CN_PRICING_LLM_MDX,
   MINIMAX_PRICING_AUDIO_MDX,
+  MINIMAX_PRICING_IMAGE_MDX,
   MINIMAX_PRICING_LLM_MDX,
   minimaxPricingHtml,
   minimaxPricingRscHtml,
@@ -72,6 +73,32 @@ describe('minimaxPricingSection', () => {
     })
     expect(cn.get('MiniMax-M3')?.base.input_tokens).toBe(2.1 / 1e6)
     expect(cn.get('MiniMax-M3')?.tiers[0]?.rates.input_tokens).toBe(4.2 / 1e6)
+  })
+
+  it('reads past a callout icon in the _mintAsset wrapper (2026-12 page)', () => {
+    const withIcon = minimaxPricingHtml(
+      MINIMAX_PRICING_LLM_MDX,
+      MINIMAX_PRICING_IMAGE_MDX,
+    )
+    expect(withIcon).toContain('_mintAsset')
+    expect(section(withIcon)).toBe(section(EN))
+    expect([...prices(withIcon).keys()]).toEqual([
+      'MiniMax-M3.1-Flash',
+      'MiniMax-M3',
+    ])
+  })
+
+  it('throws on a callout icon inside the price section', () => {
+    const icon = MINIMAX_PRICING_IMAGE_MDX.match(/icon:(.*?\)\)),/)?.[1]
+    expect(icon).toBeDefined()
+    const inLlm = minimaxPricingHtml(
+      MINIMAX_PRICING_LLM_MDX.replace(
+        '_jsx(_components.p,',
+        `_jsx(Warning,{icon:${icon ?? ''},children:\`Note\`}),_jsx(_components.p,`,
+      ),
+    )
+    expect(inLlm).toContain('_mintAsset')
+    expect(() => section(inLlm)).toThrow('minimax: <Warning> icon')
   })
 
   it('keeps each tab a tab, the struck price, and the badge', () => {

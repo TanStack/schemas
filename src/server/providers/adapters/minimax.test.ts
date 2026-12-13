@@ -12,6 +12,7 @@ import {
   MINIMAX_PRICING_URL,
   MINIMAX_SDK_URL,
 } from '../minimax-docs.ts'
+import { MINIMAX_MEDIA_ROUTES } from '../minimax-media.ts'
 import { MINIMAX_MODELS_URL, provider } from './minimax.ts'
 
 /** Excerpt of platform.minimax.io models-intro.md (2026-10-04). */
@@ -55,7 +56,84 @@ const CHAT_SPEC = {
   },
 }
 
+/** One media document: a POST at `path` whose request names `models`. */
+function mediaSpec(
+  path: string,
+  models: Array<string>,
+  properties: Record<string, unknown>,
+): string {
+  return JSON.stringify({
+    openapi: '3.1.0',
+    paths: {
+      [path]: {
+        post: {
+          requestBody: {
+            content: {
+              'application/json': {
+                schema: { $ref: '#/components/schemas/Req' },
+              },
+            },
+          },
+        },
+      },
+    },
+    components: {
+      schemas: {
+        Req: {
+          type: 'object',
+          properties: {
+            model: { type: 'string', enum: models },
+            ...properties,
+          },
+        },
+        ContentItem: {
+          type: 'object',
+          properties: {
+            type: {
+              type: 'string',
+              enum: ['text', 'image_url', 'video_url', 'audio_url'],
+            },
+          },
+        },
+      },
+    },
+  })
+}
+
+/**
+ * Trimmed from the platform.minimax.io api-reference documents
+ * (2026-12-13): the `model` enum and the request properties that name media.
+ */
+const [IMAGE, EDITS, VIDEO, SPEECH] = MINIMAX_MEDIA_ROUTES.map(
+  (route) => route.url,
+)
+const MEDIA_PAGES: Record<string, string> = {
+  [IMAGE ?? '']: mediaSpec(
+    '/v1/images/generations',
+    ['MiniMax-H3-Image', 'MiniMax-H3-Image-Highspeed'],
+    { prompt: { type: 'string' }, n: { type: 'integer' } },
+  ),
+  [EDITS ?? '']: mediaSpec(
+    '/v1/images/edits',
+    ['MiniMax-H3-Image', 'MiniMax-H3-Image-Highspeed'],
+    { prompt: { type: 'string' }, images: { type: 'array' } },
+  ),
+  [VIDEO ?? '']: mediaSpec('/v2/video_generation', ['MiniMax-H3'], {
+    content: {
+      type: 'array',
+      items: { $ref: '#/components/schemas/ContentItem' },
+    },
+    duration: { type: 'integer' },
+  }),
+  [SPEECH ?? '']: mediaSpec(
+    '/v1/t2a_v2',
+    ['speech-2.8-hd', 'speech-2.8-turbo', 'speech-02-hd'],
+    { text: { type: 'string' }, voice_setting: { type: 'object' } },
+  ),
+}
+
 const PAGES: Record<string, string> = {
+  ...MEDIA_PAGES,
   [MINIMAX_MODELS_URL]: FIXTURE,
   [MINIMAX_SDK_URL]: MINIMAX_SDK_PAGE,
   [MINIMAX_PRICING_URL]: minimaxPricingHtml(MINIMAX_PRICING_LLM_MDX),
@@ -118,13 +196,86 @@ describe('minimax', () => {
         pricing: { sourceUrl: MINIMAX_PRICING_URL },
       },
     })
-    // Speech rows stay as listed: the chat pages say nothing about them.
+    // Speech rows bind the route whose `model` enum names them.
     expect(
       listed.models.find((model) => model.rawId === 'speech-2.8-hd'),
-    ).toEqual({ rawId: 'speech-2.8-hd', activity: 'audio', pricing: null })
+    ).toMatchObject({
+      rawId: 'speech-2.8-hd',
+      activity: 'audio',
+      pricing: null,
+      schemaEndpointId: 'v1/t2a_v2',
+      otherSchemaEndpointIds: null,
+      modalities: { input: ['text'], output: ['audio'] },
+      factSources: {
+        schemaEndpointId: { derivation: 'upstream-spec', sourceUrl: SPEECH },
+        modalities: { derivation: 'upstream-spec', sourceUrl: SPEECH },
+      },
+    })
+    expect(listed.docsFailures?.failed).toBe(0)
     expect(listed.models.some((model) => model.rawId === 'fal.ai')).toBe(false)
     expect(listed.models.some((model) => model.rawId === 'MiniMax H3')).toBe(
       false,
+    )
+  })
+
+  it('binds image and video rows from their documents', async () => {
+    mockFetch({
+      ...PAGES,
+      [MINIMAX_MODELS_URL]: [
+        '### Video',
+        '',
+        '| **Models** | **Description** |',
+        '| :- | :- |',
+        '| [MiniMax-H3](/docs/api-reference/video-generation-v2-create) | Video |',
+        '| [MiniMax-H9](/docs/api-reference/video-generation-v2-create) | Unnamed |',
+        '',
+        '### Image',
+        '',
+        '| **Models** | **Description** |',
+        '| :- | :- |',
+        '| [MiniMax-H3-Image](/docs/api-reference/image-generation-h3-generations) | Image |',
+      ].join('\n'),
+    })
+
+    const listed = await provider.listModels({})
+    const row = (id: string) =>
+      listed.models.find((model) => model.rawId === id)
+
+    expect(row('MiniMax-H3')).toMatchObject({
+      schemaEndpointId: 'v2/video_generation',
+      modalities: {
+        input: ['text', 'image', 'audio', 'video'],
+        output: ['video'],
+      },
+    })
+    expect(row('MiniMax-H3-Image')).toMatchObject({
+      schemaEndpointId: 'v1/images/generations',
+      otherSchemaEndpointIds: ['v1/images/edits'],
+      modalities: { input: ['text', 'image'], output: ['image'] },
+    })
+    // A row no document names binds nothing.
+    expect(row('MiniMax-H9')).toEqual({
+      rawId: 'MiniMax-H9',
+      activity: 'video',
+      pricing: null,
+    })
+  })
+
+  it('keeps stored media facts when a media document fails', async () => {
+    mockFetch({ ...PAGES, [VIDEO ?? '']: '{"openapi":"3.1.0","paths":{}}' })
+
+    const listed = await provider.listModels({})
+
+    expect(
+      listed.models.find((model) => model.rawId === 'speech-2.8-hd'),
+    ).toEqual({
+      rawId: 'speech-2.8-hd',
+      activity: 'audio',
+      pricing: null,
+      absent: { schemaEndpointId: 'unavailable', modalities: 'unavailable' },
+    })
+    expect(listed.docsFailures?.first[0]?.error).toContain(
+      '/v2/video_generation: no POST operation',
     )
   })
 
@@ -175,7 +326,7 @@ describe('minimax', () => {
     )
   })
 
-  it('syncs both chat documents and binds chat rows to chat completions', async () => {
+  it('syncs the chat and media documents and binds chat rows to chat completions', async () => {
     mockFetch(PAGES)
 
     const spec = await provider.fetchSpec({})
@@ -183,8 +334,17 @@ describe('minimax', () => {
     expect(spec.sources.map((source) => source.url)).toEqual([
       MINIMAX_CHAT_SPEC_URL,
       MINIMAX_MESSAGES_SPEC_URL,
+      IMAGE,
+      EDITS,
+      VIDEO,
+      SPEECH,
     ])
-    expect(spec.specs).toHaveLength(2)
+    expect(spec.specs).toHaveLength(6)
+    expect(provider.classify('/v1/images/generations', {})).toBe('image')
+    expect(provider.classify('/v1/images/edits', {})).toBe('image')
+    expect(provider.classify('/v2/video_generation', {})).toBe('video')
+    expect(provider.classify('/v2/video_regeneration', {})).toBeNull()
+    expect(provider.classify('/v1/t2a_v2', {})).toBe('audio')
     expect(provider.classify('/v1/chat/completions', {})).toBe('chat')
     expect(provider.classify('/anthropic/v1/messages', {})).toBe('chat')
     expect(
