@@ -5,8 +5,7 @@
 //
 // Prints what each check would observe, decided or not. The Worker's probe
 // cron is what records observations (probe_observations); nothing here can.
-import { spawnSync } from 'node:child_process'
-
+import { sourceSecret } from './secrets.ts'
 import {
   classifyProbeResponse,
   probeBody,
@@ -79,28 +78,14 @@ async function dryRunChat(
 }
 
 function readKey(keyEnv: string): string {
-  const fromEnv = process.env[keyEnv]?.trim()
-  if (fromEnv) return fromEnv
-  const result = spawnSync(
-    'doppler',
-    [
-      'secrets',
-      'get',
-      keyEnv,
-      '--project',
-      'modelschemas',
-      '--config',
-      'dev',
-      '--plain',
-    ],
-    { encoding: 'utf8' },
-  )
-  const value = result.error ? '' : result.stdout.trim()
-  if (result.status !== 0 || value.length === 0) {
+  try {
+    return sourceSecret(keyEnv)
+  } catch (error) {
     console.error(
-      `${keyEnv} is missing from the environment and from Doppler dev.`,
+      error instanceof Error
+        ? error.message
+        : `${keyEnv} is missing from the environment and from Source development.`,
     )
     process.exit(1)
   }
-  return value
 }

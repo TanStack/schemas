@@ -4,19 +4,12 @@
  * has them. Shared by `compare-fal-extract-models.ts` and
  * `fal-extract-smoke.ts`.
  */
-import { execFileSync } from 'node:child_process'
-
 import { requestSchemaPropertyNames } from '../src/server/providers/fact-sources.ts'
+import { sourceSecret } from './secrets.ts'
 
-/** `name` from the environment, else Doppler `modelschemas/dev`. */
+/** `name` from the environment, else Source `development`. */
 export function secret(name: string): string {
-  const fromEnv = process.env[name]
-  if (fromEnv) return fromEnv
-  return execFileSync(
-    'doppler',
-    ['secrets', 'get', name, '--plain', '-p', 'modelschemas', '-c', 'dev'],
-    { encoding: 'utf8' },
-  ).trim()
+  return sourceSecret(name)
 }
 
 const FAL_MODELS_URL = 'https://api.fal.ai/v1/models'
