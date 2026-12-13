@@ -1324,6 +1324,37 @@ Ultrafast
     expect(doc.flex['gpt-5-mini']?.rates.input_tokens).toBe(0.125 / 1e6)
   })
 
+  // Production (2026-12-13, 31 failures over 24 polls): "openai pricing
+  // page: no Flex tier". The served page had announced it was winding Flex
+  // down. This is the 2026-12-07 page with its Flex tier block (heading,
+  // tables and wind-down footnote) cut out.
+  it('loads Fast sheets when the flagship section no longer names Flex', () => {
+    const served = readFileSync(
+      new URL('./fixtures/openai-pricing.md.txt', import.meta.url),
+      'utf8',
+    )
+    const start = served.indexOf('\nFlex\n')
+    const end = served.indexOf('\nFast\n', start)
+    expect(start).toBeGreaterThan(0)
+    expect(end).toBeGreaterThan(start)
+    const withoutFlex = served.slice(0, start) + served.slice(end)
+    const flagship = withoutFlex.slice(
+      0,
+      withoutFlex.search(/\nMultimodal models\b/),
+    )
+    expect(flagship).not.toMatch(/\bFlex\b/)
+    const doc = parseOpenAiServiceTiers(withoutFlex)
+    expect(doc.flex).toEqual({})
+    expect(Object.keys(doc.priority).length).toBeGreaterThan(0)
+    expect(doc.priority['gpt-5.5']?.rates.input_tokens).toBeGreaterThan(0)
+  })
+
+  it('still throws when the flagship section names Flex without its tier heading', () => {
+    expect(() =>
+      parseOpenAiServiceTiers(page.replace('\nFlex\n', '\nFlex (beta)\n')),
+    ).toThrow('openai pricing page: no Flex tier')
+  })
+
   // fixtures/openai-pricing.md.txt is the pricing page as served on
   // 2026-12-07. Flex gpt-5.5 prices long-context input, output and cached
   // input, and dashes both cache-write columns.

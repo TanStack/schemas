@@ -491,6 +491,7 @@ export interface OpenAiServiceTierDoc {
  * lever the short row also leaves blank stays unpriced. A long-context
  * dash on a lever the short row prices, while another long-context cell
  * is priced, drops that model from the tier. The other rows still load.
+ * A flagship section that names Flex nowhere has no flex sheets.
  */
 export function parseOpenAiServiceTiers(
   markdown: string,
@@ -498,9 +499,17 @@ export function parseOpenAiServiceTiers(
   const end = markdown.search(/\nMultimodal models\b/)
   const flagship = end < 0 ? markdown : markdown.slice(0, end)
   const threshold = longContextThreshold(flagship)
-  const flex = tierRows(flagship, 'Flex', threshold)
+  // OpenAI is winding Flex down and adds it to no new model. A flagship
+  // section that names Flex nowhere states no Flex price, so no model gets
+  // a flex sheet. One that still names Flex without its tier heading has
+  // changed shape, and `tierRows` throws.
+  const flexListed = /\bFlex\b/.test(flagship)
+  const flex = flexListed ? tierRows(flagship, 'Flex', threshold) : {}
   const priority = tierRows(flagship, 'Fast', threshold)
-  if (Object.keys(flex).length === 0 || Object.keys(priority).length === 0) {
+  if (
+    (flexListed && Object.keys(flex).length === 0) ||
+    Object.keys(priority).length === 0
+  ) {
     throw new Error('openai pricing page: flex or fast table parsed nothing')
   }
   return { flex, priority }
