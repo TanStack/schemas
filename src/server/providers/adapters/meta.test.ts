@@ -374,6 +374,82 @@ describe('Meta native docs', () => {
       await expect(provider.listModels({})).rejects.toThrow(error)
     }
   })
+  // Production reported only "meta docs: invalid or duplicate model row"
+  // (28 failures over 24 polls, 2026-12-12), one message for five checks,
+  // so the row that changed could not be found. Each check now names its
+  // page or section and the row's own text.
+  it('names the page and row of an unreadable or duplicate model row', () => {
+    const models = docs[META_MODELS] ?? ''
+    const spark = pages['muse-spark']
+    for (const [html, family, error] of [
+      [
+        models,
+        {
+          'muse-spark': spark.replace(
+            '<td>Muse Spark 1.1 (<code>muse-spark-1.1</code>)</td>',
+            '<td>Muse Spark 1.1</td>',
+          ),
+        },
+        'meta docs: Muse Spark page availability row "Muse Spark 1.1 | Standard mode | Not available" names no model ID',
+      ],
+      [
+        models,
+        {
+          'muse-spark': spark.replace(
+            '<td>Muse Spark 1.1 (<code>muse-spark-1.1</code>)</td><td>Standard mode</td>',
+            '<td>Muse Spark 1.1 (<code>muse-spark-1.1</code>)</td>',
+          ),
+        },
+        'meta docs: Muse Spark page availability row "Muse Spark 1.1 (muse-spark-1.1) | Not available" has 2 cells, the header has 3',
+      ],
+      [
+        models.replace(
+          '<code>muse-spark-1.1</code></td>',
+          '<code>muse-spark-1.1</code> (legacy)</td>',
+        ),
+        {},
+        'meta docs: models page Muse Spark row "muse-spark-1.3, muse-spark-1.2, muse-spark-1.1 (legacy) | Text, image, video, audio, PDF | Text | 1…" has an unreadable model ID "muse-spark-1.1 (legacy)"',
+      ],
+      [
+        models.replace(
+          '<code>sam-3.1</code>',
+          '<code>sam-3.1</code>, <code>sam-3</code>',
+        ),
+        {},
+        'meta docs: models page Segment Anything Model row "sam-3.1, sam-3" lists more than one ID in a table without a line page',
+      ],
+      [
+        models.replace('<code>sam-3.1</code>', '<code>muse-image-1.0</code>'),
+        {},
+        'meta docs: duplicate model ID muse-image-1.0 in models page Muse Image and models page Segment Anything Model',
+      ],
+    ] as const)
+      expect(() => parseMetaModels(html, { ...pages, ...family })).toThrow(
+        error,
+      )
+  })
+  it('keeps a long upstream row short enough for the monitor to read', () => {
+    // The monitor drops an ingest error over 300 characters. The Muse Spark
+    // availability row's text, as the line page renders it, is quoted
+    // whole only while it fits.
+    const spark = pages['muse-spark']
+    const longCell = 'Pay-as-you-go and every plan '.repeat(10)
+    const html = spark.replace(
+      '<td>Muse Spark 1.1 (<code>muse-spark-1.1</code>)</td><td>Standard mode</td><td>Not available</td>',
+      `<td>Muse Spark 1.1</td><td>Standard mode</td><td>${longCell}</td>`,
+    )
+    expect(html).not.toBe(spark)
+    let message = ''
+    try {
+      parseMetaModels(docs[META_MODELS] ?? '', { ...pages, 'muse-spark': html })
+    } catch (error) {
+      message = error instanceof Error ? error.message : String(error)
+    }
+    expect(message).toMatch(
+      /^meta docs: Muse Spark page availability row "Muse Spark 1\.1 \| Standard mode \| Pay-as-you-go[^"]*…" names no model ID$/,
+    )
+    expect(message.length).toBeLessThanOrEqual(300)
+  })
   it('reads every output modality the line page states', () => {
     const models = parseMetaModels(docs[META_MODELS] ?? '', {
       ...pages,

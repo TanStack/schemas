@@ -11,6 +11,14 @@ export const META_REFERENCE = 'https://dev.meta.ai/docs/api-reference/'
 function fail(message: string): never {
   throw new Error(`meta docs: ${message}`)
 }
+/**
+ * Upstream text quoted in an error, cut to 100 characters: the monitor
+ * drops an ingest error longer than 300, so a long row must not hide it.
+ */
+const quote = (text: string | undefined) => {
+  const value = text ?? ''
+  return JSON.stringify(value.length > 100 ? `${value.slice(0, 99)}…` : value)
+}
 export function plain(text: string): string {
   return text
     .replace(/<script\b[\s\S]*?<\/script>/gi, '')
@@ -124,15 +132,19 @@ function parseMetaFamily(html: string, family: string): Array<ModelInfo> {
   const capabilities = capabilityLinks(source)
   const out: Array<ModelInfo> = []
   for (const row of rows.slice(1)) {
-    if (row.length !== head.length) fail('invalid or duplicate model row')
+    // Each failure names the line's page and the row's own text, so a
+    // reported error says which upstream row changed shape.
+    const where = `${family} page availability row ${quote(row.join(' | '))}`
+    if (row.length !== head.length)
+      fail(`${where} has ${row.length} cells, the header has ${head.length}`)
     if (row[1] === 'Not available') continue
     const id = /^(.+) \(([a-z0-9][a-z0-9.-]*)\)$/.exec(row[0] ?? '')
     const tier =
       /^(?:Available \()?(Standard|Contributor) mode(?: only\))?$/.exec(
         row[1] ?? '',
       )?.[1]
-    if (!id?.[1] || !id[2]) fail('invalid or duplicate model row')
-    if (!tier) fail('unreadable model availability')
+    if (!id?.[1] || !id[2]) fail(`${where} names no model ID`)
+    if (!tier) fail(`unreadable model availability in ${where}`)
     out.push({
       rawId: id[2],
       displayName: id[1],
@@ -154,10 +166,13 @@ export function parseMetaModels(
   families: Record<string, string>,
 ): Array<ModelInfo> {
   const out: Array<ModelInfo> = []
-  const seen = new Set<string>()
-  const add = (model: ModelInfo) => {
-    if (seen.has(model.rawId)) fail('invalid or duplicate model row')
-    seen.add(model.rawId)
+  // Where each ID was first read, so a duplicate names both places.
+  const seen = new Map<string, string>()
+  const add = (model: ModelInfo, where: string) => {
+    const first = seen.get(model.rawId)
+    if (first !== undefined)
+      fail(`duplicate model ID ${model.rawId} in ${first} and ${where}`)
+    seen.set(model.rawId, where)
     out.push(model)
   }
   for (const section of sections(html, 2)) {
@@ -167,11 +182,14 @@ export function parseMetaModels(
       if (head[0] !== 'Model ID') continue
       const ids = rows.slice(1).flatMap((row) => {
         const cell = (row[0] ?? '').split(/,\s*/)
-        if (
-          row.length !== head.length ||
-          cell.some((id) => !/^[a-z0-9][a-z0-9.-]*$/.test(id))
-        )
-          fail('invalid or duplicate model row')
+        const where = `models page ${section.name} row ${quote(row.join(' | '))}`
+        if (row.length !== head.length)
+          fail(
+            `${where} has ${row.length} cells, the header has ${head.length}`,
+          )
+        const bad = cell.find((id) => !/^[a-z0-9][a-z0-9.-]*$/.test(id))
+        if (bad !== undefined)
+          fail(`${where} has an unreadable model ID ${quote(bad)}`)
         return cell
       })
       if (isChatTable(head)) {
@@ -184,7 +202,7 @@ export function parseMetaModels(
           .map((m) => m.rawId)
         if ([...standard].sort().join() !== [...ids].sort().join())
           fail(`${section.name} page disagrees with the model table`)
-        models.forEach(add)
+        for (const model of models) add(model, `${section.name} page`)
         continue
       }
       const inputCol = head.findIndex(
@@ -195,7 +213,10 @@ export function parseMetaModels(
       )
       if (inputCol < 0 || outputCol < 0) fail('model modality headers changed')
       for (const row of rows.slice(1)) {
-        if ((row[0] ?? '').includes(',')) fail('invalid or duplicate model row')
+        if ((row[0] ?? '').includes(','))
+          fail(
+            `models page ${section.name} row ${quote(row[0])} lists more than one ID in a table without a line page`,
+          )
         const rawId = row[0] ?? ''
         const input = row[inputCol]
         const output = row[outputCol]
@@ -206,23 +227,26 @@ export function parseMetaModels(
             : section.name === 'Muse Voice Transcribe'
               ? 'audio'
               : null
-        add({
-          rawId,
-          // One-row tables sit under the heading that names their line.
-          displayName: head.includes('Family')
-            ? (row[1] ?? null)
-            : rows.length === 2
-              ? section.name
-              : null,
-          activity,
-          modalities: { input: csv(input), output: csv(output) },
-          contextWindow: null,
-          maxOutput: null,
-          capabilities,
-          pricing: null,
-          reasoning: null,
-          providerMetadata: { family: section.name },
-        })
+        add(
+          {
+            rawId,
+            // One-row tables sit under the heading that names their line.
+            displayName: head.includes('Family')
+              ? (row[1] ?? null)
+              : rows.length === 2
+                ? section.name
+                : null,
+            activity,
+            modalities: { input: csv(input), output: csv(output) },
+            contextWindow: null,
+            maxOutput: null,
+            capabilities,
+            pricing: null,
+            reasoning: null,
+            providerMetadata: { family: section.name },
+          },
+          `models page ${section.name}`,
+        )
       }
     }
   }
