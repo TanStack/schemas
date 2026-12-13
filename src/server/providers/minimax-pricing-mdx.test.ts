@@ -222,6 +222,22 @@ describe('minimaxPricingSection', () => {
     expect([...prices(imaged)]).toEqual([...prices(EN)])
   })
 
+  it('reads a page whose _mintAsset image comes before the price section', () => {
+    // The error quoted the guard as the reader met it, before the heading.
+    expect(ASSET.slice(0, 40)).toBe('(typeof _mintAsset===`function`?_mintAss')
+    const intro =
+      '_jsxs(`section`,{id:`overview`,children:[_jsx(Heading,{level:`2`,id:`overview`,children:`Overview`}),' +
+      IMAGE +
+      ']})'
+    const imaged = minimaxPricingHtml(
+      intro,
+      MINIMAX_PRICING_LLM_MDX,
+      MINIMAX_PRICING_AUDIO_MDX,
+    )
+    expect(section(imaged)).toBe(section(EN))
+    expect([...prices(imaged)]).toEqual([...prices(EN)])
+  })
+
   it('throws on an image inside the price section', () => {
     const imaged = minimaxPricingHtml(
       MINIMAX_PRICING_LLM_MDX.replace(/\]\}\)$/, `,${IMAGE}]})`),
