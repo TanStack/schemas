@@ -383,7 +383,10 @@ ones).
   wire protocol, not the maker). `absent.upstream: 'unavailable'` (a
   failed per-row load) keeps the stored evidence. OpenRouter states a `:variant`
   id's base when both share a `canonical_slug`; the suffix goes in the
-  evidence as `variant`. A row with stated evidence that resolves to
+  evidence as `variant`. Vercel states a tier row's base by name (#906):
+  `openai/gpt-5.5-fast` is "GPT 5.5 (Fast)" beside "GPT 5.5"
+  (`vercelTierUpstream`); an id that only ends in `-fast` states nothing.
+  A row with stated evidence that resolves to
   nothing is never linked by name. A row with no stated upstream at a
   provider that is not a declared maker may be linked by name (decision
   of 2026-11-21): `originNameKey` (`src/lib/origin-key.ts`, the one
