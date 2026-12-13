@@ -70,6 +70,42 @@ export function parseDashscopeCnCompat(markdown: string): DashscopeCnCompat {
 }
 
 /**
+ * Supplier calling guides (issue #716). Each is Beijing-only, states the
+ * same chat endpoint in its request samples and names its model ids in
+ * full, so it binds only a listed row whose exact id it names. The compat
+ * line names none of these suppliers. A new supplier needs its page here.
+ */
+export const DASHSCOPE_CN_SUPPLIER_PAGES = [
+  'glm-zhipu',
+  'stepfun',
+  'mimo',
+  'xing',
+  'antdigital',
+  'unisound-cloud-sound',
+  'dialogue-analysis',
+].map((slug) => `https://help.aliyun.com/zh/model-studio/${slug}.md`)
+
+/** The one Beijing `…/chat/completions` path a supplier page states. */
+export function parseDashscopeCnSupplierRoute(markdown: string): string {
+  const routes = new Set(
+    [
+      ...markdown.matchAll(
+        /https:\/\/\{WorkspaceId\}\.cn-beijing\.maas\.aliyuncs\.com\/([\w./-]+\/chat\/completions)/g,
+      ),
+    ].map((match) => match[1] ?? ''),
+  )
+  const [route] = routes
+  if (routes.size !== 1 || !route) fail('no single Beijing chat endpoint')
+  return route
+}
+
+/** True when the page writes this exact id, not a longer id that starts or ends with it. */
+export function dashscopeCnPageNames(markdown: string, rawId: string): boolean {
+  const id = rawId.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')
+  return new RegExp(`(?<![\\w./-])${id}(?![\\w/-]|\\.\\w)`).test(markdown)
+}
+
+/**
  * Pages that name a Qwen family the compat line would otherwise cover and
  * state it is served on another protocol. Neither page lists model ids
  * (realtime.md sends readers to the console for names), so the family

@@ -14,7 +14,22 @@ export const record: CredentialInput = {
   keyFormat:
     'sk-or-v1- followed by 64 lowercase hexadecimal characters (73 characters in total).',
   consoleUrl: 'https://openrouter.ai/keys',
-  signupUrl: null,
+  signup: {
+    url: 'https://openrouter.ai',
+    runbook:
+      "Sign up at https://openrouter.ai. The install guide names that page. The terms say the person registers with an email address and a password they choose, and that they are at least 18. Those details and the agreement are theirs. Enterprise SSO is for members of an organisation that already exists, not this first account. Adding credits is a payment on the credits page and is the person's.",
+    loginMethods: ['email'],
+    gates: [
+      {
+        kind: 'terms',
+        detail:
+          'The terms say that by registering the person agrees to them, and that they are at least 18. That agreement is theirs.',
+      },
+    ],
+    sourceUrl: 'https://openrouter.ai/terms',
+    derivation: 'docs',
+    verifiedAt: '2026-12-13',
+  },
   freeCredit: null,
   methods: [
     {

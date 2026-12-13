@@ -34,7 +34,9 @@ export function sameEvidence(
 /**
  * Namespaces that resolve to this provider the way `reconcileSameAs` reads
  * them: its own id, or a name it alone claims in `provider_model_namespaces`
- * that is no provider's id. An id in one (`groq/compound`, `openrouter/auto`)
+ * that is no provider's id. Comparison is case-insensitive (`inclusionAI`
+ * and `inclusionai` are one claim, #905). Two providers whose claims fold
+ * together claim nothing. An id in one (`groq/compound`, `openrouter/auto`)
  * names the host itself, so it states no upstream.
  */
 export async function ownNamespaces(
@@ -45,11 +47,20 @@ export async function ownNamespaces(
     SELECT ${providerId} AS name
     UNION
     SELECT namespace FROM provider_model_namespaces
-    WHERE namespace NOT IN (SELECT id FROM providers)
-    GROUP BY namespace
-    HAVING count(*) = 1 AND max(provider_id) = ${providerId}
+    WHERE lower(namespace) NOT IN (SELECT lower(id) FROM providers)
+    GROUP BY lower(namespace)
+    HAVING count(DISTINCT provider_id) = 1 AND max(provider_id) = ${providerId}
   `)
   return new Set(rows.map(({ name }) => name))
+}
+
+/** True when `namespace` is one of `names`, ignoring ASCII case. */
+export function isOwnNamespace(names: Set<string>, namespace: string): boolean {
+  const folded = namespace.toLowerCase()
+  for (const name of names) {
+    if (name.toLowerCase() === folded) return true
+  }
+  return false
 }
 
 /** Write identity evidence in batches; reconcileSameAs owns the link. */
@@ -223,7 +234,8 @@ type LinkState = { sameAsModelId: string | null; rootModelId: string | null }
 /**
  * Resolve stored evidence into links, catalog-wide. The stated namespace is
  * a provider id, or a name exactly one provider claims in
- * `provider_model_namespaces`. Within that provider an exact id wins, then a
+ * `provider_model_namespaces`. Both comparisons are case-insensitive.
+ * Within that provider an exact id wins, then a
  * documented alias, then the same two with dots read as hyphens (gateways
  * write `claude-opus-4.5` for Anthropic's `claude-opus-4-5`). Each tier is
  * case-insensitive (`Kimi-K3` matches `kimi-k3`), as the name tier is.
@@ -239,10 +251,10 @@ export async function reconcileSameAs(db: Db, now: number): Promise<void> {
     WITH sources AS (
       SELECT id, upstream_raw_id AS raw_id,
         coalesce(
-          (SELECT id FROM providers WHERE id = models.upstream_provider),
-          (SELECT CASE WHEN count(*) = 1 THEN max(provider_id) END
+          (SELECT id FROM providers WHERE lower(id) = lower(models.upstream_provider)),
+          (SELECT CASE WHEN count(DISTINCT provider_id) = 1 THEN max(provider_id) END
             FROM provider_model_namespaces
-            WHERE namespace = models.upstream_provider)
+            WHERE lower(namespace) = lower(models.upstream_provider))
         ) AS provider_id
       FROM models WHERE upstream_provider IS NOT NULL
     ), candidates AS (
@@ -283,12 +295,12 @@ export async function reconcileSameAs(db: Db, now: number): Promise<void> {
       p.makes_own_models AS declared,
       -- The names ownNamespaces() gives, for the id's prefix.
       coalesce(instr(m.raw_id, '/') > 1 AND (
-        substr(m.raw_id, 1, instr(m.raw_id, '/') - 1) = m.provider_id
+        lower(substr(m.raw_id, 1, instr(m.raw_id, '/') - 1)) = lower(m.provider_id)
         OR (
-          SELECT count(*) = 1 AND max(provider_id) = m.provider_id
+          SELECT count(DISTINCT provider_id) = 1 AND max(provider_id) = m.provider_id
           FROM provider_model_namespaces
-          WHERE namespace = substr(m.raw_id, 1, instr(m.raw_id, '/') - 1)
-            AND namespace NOT IN (SELECT id FROM providers)
+          WHERE lower(namespace) = lower(substr(m.raw_id, 1, instr(m.raw_id, '/') - 1))
+            AND lower(namespace) NOT IN (SELECT lower(id) FROM providers)
         )
       ), 0) AS host_own
     FROM models m
@@ -397,9 +409,11 @@ export async function reconcileSameAs(db: Db, now: number): Promise<void> {
 
 /**
  * Live rows that state an upstream whose namespace names a catalogued
- * provider (a provider id, or a name exactly one provider claims) and
- * whose link is null (#755). A namespace nobody claims is not a gap: no
- * maker row exists. The same predicate as the `sources` CTE above.
+ * provider (a provider id, or a name exactly one provider claims, compared
+ * case-insensitively) and whose link is null (#755). A namespace nobody
+ * claims, or one that two providers claim in spellings that fold together,
+ * is not a gap: no single maker row exists. The same predicate as the
+ * `sources` CTE above.
  */
 export async function countUnresolvedStatedUpstreams(
   db: Db,
@@ -411,10 +425,13 @@ export async function countUnresolvedStatedUpstreams(
       AND upstream_provider IS NOT NULL
       AND same_as_model_id IS NULL
       AND (
-        EXISTS (SELECT 1 FROM providers WHERE id = models.upstream_provider)
+        EXISTS (
+          SELECT 1 FROM providers
+          WHERE lower(id) = lower(models.upstream_provider)
+        )
         OR (
-          SELECT count(*) = 1 FROM provider_model_namespaces
-          WHERE namespace = models.upstream_provider
+          SELECT count(DISTINCT provider_id) = 1 FROM provider_model_namespaces
+          WHERE lower(namespace) = lower(models.upstream_provider)
         )
       )
     GROUP BY provider_id

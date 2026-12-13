@@ -59,9 +59,20 @@ describe('DashScope CN public native adapter', () => {
     expect(route('qwen3-omni-flash')).toBe(
       'compatible-mode/v1/chat/completions',
     )
+    // A supplier page binds only the exact ids it names (#716).
+    expect(route('stepfun/step-5-preview')).toBe(
+      'compatible-mode/v1/chat/completions',
+    )
+    expect(
+      listed.models.find((model) => model.rawId === 'ZHIPU/GLM-5')?.factSources
+        ?.schemaEndpointId,
+    ).toMatchObject({
+      derivation: 'docs-derived',
+      sourceUrl: 'https://help.aliyun.com/zh/model-studio/glm-zhipu.md',
+    })
     const chat = listed.models.filter((model) => model.activity === 'chat')
     const bound = chat.filter((model) => model.schemaEndpointId)
-    expect(bound).toHaveLength(171)
+    expect(bound).toHaveLength(183)
     expect(
       listed.models.some(
         (model) => model.activity !== 'chat' && model.schemaEndpointId,
@@ -76,7 +87,7 @@ describe('DashScope CN public native adapter', () => {
     expect(Object.keys(spec.specs[0]?.paths ?? {})).toEqual([
       '/compatible-mode/v1/chat/completions',
     ])
-    expect(urls).toHaveLength(12)
+    expect(urls).toHaveLength(19)
     expect(provider.generationEndpointId).toBeUndefined()
   })
   it('binds no chat row while an exclusion page is unreadable', async () => {
@@ -98,6 +109,30 @@ describe('DashScope CN public native adapter', () => {
     expect(
       chat.every((model) => model.absent?.schemaEndpointId === 'unavailable'),
     ).toBe(true)
+    expect(listed.docsFailures?.failed).toBe(1)
+  })
+  it('keeps the stored route of an unbound row while a supplier page is unreadable', async () => {
+    vi.stubGlobal('fetch', (url: string) => {
+      const file = new URL(url).pathname.split('/').at(-1)
+      if (file === 'stepfun.md')
+        return Promise.resolve(new Response('# 其他页面\n'))
+      return Promise.resolve(
+        new Response(
+          readFileSync(
+            new URL(`./fixtures/dashscope-cn/${file}.txt`, import.meta.url),
+          ),
+        ),
+      )
+    })
+    const listed = await provider.listModels({})
+    const row = (id: string) =>
+      listed.models.find((model) => model.rawId === id)
+    expect(row('stepfun/step-5-preview')).toMatchObject({
+      absent: { schemaEndpointId: 'unavailable' },
+    })
+    expect(row('stepfun/step-5-preview')?.schemaEndpointId).toBeFalsy()
+    expect(row('qwen-flash')?.schemaEndpointId).toBeTruthy()
+    expect(row('ZHIPU/GLM-5')?.schemaEndpointId).toBeTruthy()
     expect(listed.docsFailures?.failed).toBe(1)
   })
   it('does not replace failed native fetches with Intl metadata or empty catalogs', async () => {

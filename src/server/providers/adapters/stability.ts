@@ -87,6 +87,8 @@ async function listModels(
 export const provider: ProviderConfig = {
   id: 'stability',
   makesOwnModels: true,
+  // Hugging Face org (`stabilityai/stable-diffusion-xl-base-1.0`, #905).
+  modelNamespaces: ['stabilityai'],
   displayName: 'Stability AI',
   authEnvVar: 'STABILITY_API_KEY',
   specSourceUrl: STABILITY_OPENAPI_URL,

@@ -1175,7 +1175,9 @@ async function listModels(
 export const grokProvider: ProviderConfig = {
   id: 'grok',
   makesOwnModels: true,
-  modelNamespaces: ['xai', 'x-ai'],
+  // `xai` / `x-ai` are the usual gateway orgs. Vercel lists the same
+  // models as `spacexai/grok-*` (#905).
+  modelNamespaces: ['xai', 'x-ai', 'spacexai'],
   displayName: 'xAI Grok',
   authEnvVar: 'XAI_API_KEY',
   defaultDerivation: 'upstream-spec',

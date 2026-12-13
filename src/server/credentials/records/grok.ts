@@ -10,7 +10,16 @@ export const record: CredentialInput = {
   envVar: 'XAI_API_KEY',
   keyFormat: null,
   consoleUrl: 'https://console.x.ai/',
-  signupUrl: null,
+  signup: {
+    url: 'https://console.x.ai/login?mode=sign-up',
+    runbook:
+      "Open https://console.x.ai/login?mode=sign-up and create the person's account. The accounts FAQ says to choose sign up with an X account when that X account should be linked. The same email can start another account under a sign-in method that answer does not name, and the choice is the person's. Content and subscriptions are not merged across those accounts.",
+    loginMethods: ['x'],
+    gates: [],
+    sourceUrl: 'https://docs.x.ai/developers/faq/accounts',
+    derivation: 'docs',
+    verifiedAt: '2026-12-13',
+  },
   freeCredit: null,
   methods: [
     {

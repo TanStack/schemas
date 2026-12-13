@@ -49,6 +49,7 @@ import type {
   ProviderConfig,
   ProviderSecrets,
   SpecFetchResult,
+  UpstreamModelIdentity,
 } from '../types.ts'
 
 export const VERCEL_MODELS_URL = 'https://ai-gateway.vercel.sh/v1/models'
@@ -479,6 +480,48 @@ function listed(source: RateCard['source'], path: string): FactSource {
   }
 }
 
+/**
+ * The upstream a serving-tier row states (#906). The listing names a tier
+ * row as its base row's `name` plus the tier in brackets:
+ * `openai/gpt-5.5-fast` is "GPT 5.5 (Fast)" and `openai/gpt-5.5` is
+ * "GPT 5.5". A row is a tier of `base` only when the listing has a row
+ * whose id is this id without `-<tier>` and whose name is this name
+ * without ` (<Tier>)`. The id's shape alone states nothing:
+ * `zai/glm-5.3-fast` is "GLM 5.3 Fast", so it keeps its own id. Any other
+ * id states its upstream through `upstreamModelIdentity`.
+ */
+export function vercelTierUpstream(
+  data: ReadonlyArray<unknown>,
+): Map<string, UpstreamModelIdentity> {
+  const names = new Map<string, string>()
+  for (const row of data) {
+    if (
+      isRecord(row) &&
+      typeof row.id === 'string' &&
+      typeof row.name === 'string'
+    ) {
+      names.set(row.id, row.name)
+    }
+  }
+  const out = new Map<string, UpstreamModelIdentity>()
+  for (const [id, name] of names) {
+    const tier = /^(.+) \(([^()]+)\)$/.exec(name)
+    if (!tier?.[1] || !tier[2]) continue
+    const variant = tier[2].toLowerCase()
+    if (!id.endsWith(`-${variant}`)) continue
+    const baseId = id.slice(0, -variant.length - 1)
+    if (names.get(baseId) !== tier[1]) continue
+    const identity = namespacedUpstreamIdentity(baseId, {
+      derivation: 'listing',
+      sourceUrl: VERCEL_MODELS_URL,
+      path: 'data[].name',
+      variant,
+    })
+    if (identity) out.set(id, identity)
+  }
+  return out
+}
+
 export function parseVercelModels(
   payload: unknown,
   source: RateCard['source'],
@@ -487,6 +530,7 @@ export function parseVercelModels(
     throw new Error('vercel: models payload has no data array')
   }
   const models: Array<ModelInfo> = []
+  const tiers = vercelTierUpstream(payload.data)
   for (const row of payload.data) {
     if (!isRecord(row) || typeof row.id !== 'string' || row.id.length === 0) {
       continue
@@ -537,6 +581,7 @@ export function parseVercelModels(
       reasoning,
       ...(requestMap ? { requestMap } : {}),
       releasedAt: positive(row.released),
+      ...(tiers.has(row.id) ? { upstream: tiers.get(row.id) } : {}),
       ...(variesByRoute || free
         ? { absent: { pricing: 'cleared' as const } }
         : {}),

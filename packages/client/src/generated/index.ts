@@ -31,6 +31,7 @@ export type {
   CompactPricing,
   CredentialMethod,
   CredentialRecord,
+  CredentialSignup,
   CredentialUnrecorded,
   Error,
   EstimateByInputResult,

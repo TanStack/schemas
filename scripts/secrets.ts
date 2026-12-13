@@ -1,99 +1,140 @@
 /**
- * Shared Doppler I/O and the remove list used by pull-secrets / push-secrets.
+ * Read a TanStack Source CI environment.
  *
- * Doppler is the source of truth. Every name in a config is synced except
- * those matching {@link REMOVE_LIST} — today just the `DOPPLER_*` context
- * vars Doppler injects to describe itself. Those are not application
- * secrets; pushing them is how the deployed Worker ended up with three
- * junk bindings.
- *
- * Values stay in memory in this module. Callers decide whether they ever
- * hit disk (pull writes `.env.local`; push never does).
+ * `src api` answers `{ secrets, variables }`. A name that is both is the
+ * secret, which is the same rule as `src env pull`. Empty values are
+ * dropped. Stdout is captured here; callers must not print the record.
  */
 import { spawnSync } from 'node:child_process'
 
-/** Names matching any of these are never pulled or pushed. */
-export const REMOVE_LIST: ReadonlyArray<RegExp> = [/^DOPPLER_/]
-
-/**
- * Extra names push skips. `BETTER_AUTH_URL` is already a wrangler `vars`
- * binding; a secret of the same name is rejected. `VITE_*` variables are
- * consumed at build time, so pushing runtime bindings cannot configure them.
- * Pull still writes these values —
- * local JWT audiences are origin-bound to `http://localhost:3100`.
- */
-export const PUSH_REMOVE_LIST: ReadonlyArray<RegExp> = [
-  ...REMOVE_LIST,
-  /^BETTER_AUTH_URL$/,
-  /^VITE_/,
-]
-
-/** Only explicitly public Vite configuration belongs in a browser build. */
-export function publicBuildEnv(
-  secrets: Record<string, string>,
-): Record<string, string> {
-  return Object.fromEntries(
-    Object.entries(secrets).filter(
-      ([name, value]) => name.startsWith('VITE_PUBLIC_') && value !== '',
-    ),
-  )
-}
-
-export function isRemoved(
-  name: string,
-  list: ReadonlyArray<RegExp> = REMOVE_LIST,
-): boolean {
-  return list.some((pattern) => pattern.test(name))
-}
-
-/** Drop remove-listed names and empty values. */
-export function withoutRemoved(
-  secrets: Record<string, string>,
-  list: ReadonlyArray<RegExp> = REMOVE_LIST,
-): Record<string, string> {
-  const kept: Record<string, string> = {}
-  for (const [name, value] of Object.entries(secrets)) {
-    if (!isRemoved(name, list) && value !== '') kept[name] = value
-  }
-  return kept
-}
-
-export function parseConfigFlag(argv: Array<string>, fallback: string): string {
-  const index = argv.indexOf('--config')
+export function parseEnvFlag(argv: Array<string>, fallback: string): string {
+  const index = argv.indexOf('--env')
   if (index === -1) return fallback
   return argv[index + 1] ?? fallback
 }
 
-export function run(
-  command: string,
-  commandArgs: Array<string>,
-  stdin?: string,
-): string {
-  const result = spawnSync(command, commandArgs, {
-    input: stdin,
-    encoding: 'utf8',
-    // Inherit stderr so auth prompts and errors are visible, but capture
-    // stdout so secret payloads never reach the terminal.
-    stdio: ['pipe', 'pipe', 'inherit'],
-  })
-  if (result.status !== 0) {
-    throw new Error(`${command} ${commandArgs[0] ?? ''} failed`)
+/** Variables first, so a secret of the same name wins. Empty values drop. */
+export function envRecord(
+  secrets: ReadonlyArray<{ name: string; value: string }>,
+  variables: ReadonlyArray<{ name: string; value: string }>,
+): Record<string, string> {
+  const out: Record<string, string> = {}
+  for (const row of variables) {
+    if (row.value !== '') out[row.name] = row.value
   }
-  return result.stdout
+  for (const row of secrets) {
+    if (row.value !== '') out[row.name] = row.value
+  }
+  return out
 }
 
-/** Every secret in the Doppler config. Held in memory; never persisted. */
-export function dopplerSecrets(config: string): Record<string, string> {
-  const raw = run('doppler', [
-    'secrets',
-    'download',
-    '--no-file',
-    '--format',
-    'json',
-    '--config',
-    config,
+/** Every secret and variable in the environment. Held in memory. */
+export function sourceEnv(env: string): Record<string, string> {
+  const raw = run('src', [
+    'api',
+    `repos/${sourceRepo()}/ci/environments/${env}/values`,
   ])
-  return JSON.parse(raw) as Record<string, string>
+  const parsed = parseJson(raw, `Source ${env}`)
+  return envRecord(
+    namedValues(parsed, 'secrets', env),
+    namedValues(parsed, 'variables', env),
+  )
+}
+
+/**
+ * The environment variable wins. Otherwise `src secret get` from Source
+ * `development`. The value is returned to the caller and never printed.
+ */
+export function sourceSecret(name: string, env = 'development'): string {
+  const fromEnv = process.env[name]?.trim()
+  if (fromEnv) return fromEnv
+  // A failed `src` call throws. Only an empty value means the secret is missing.
+  const value = run('src', [
+    'secret',
+    'get',
+    name,
+    '--env',
+    env,
+    '-R',
+    sourceRepo(),
+  ]).trim()
+  if (value === '') {
+    throw new Error(
+      `${name} is missing from the environment and from Source ${env}.`,
+    )
+  }
+  return value
+}
+
+let repoName: string | undefined
+
+function sourceRepo(): string {
+  if (repoName) return repoName
+  const parsed = parseJson(
+    run('src', ['repo', 'view', '--json', 'nameWithOwner']),
+    'src repo view',
+  )
+  if (typeof parsed.nameWithOwner !== 'string' || parsed.nameWithOwner === '') {
+    throw new Error('src repo view returned no nameWithOwner')
+  }
+  repoName = parsed.nameWithOwner
+  return repoName
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+export function namedValues(
+  parsed: Record<string, unknown>,
+  key: 'secrets' | 'variables',
+  env: string,
+): Array<{ name: string; value: string }> {
+  const rows = parsed[key]
+  if (!Array.isArray(rows)) {
+    throw new Error(`Source ${env} response has no ${key} array`)
+  }
+  const out: Array<{ name: string; value: string }> = []
+  for (const row of rows) {
+    if (!isRecord(row)) {
+      throw new Error(`Source ${env} ${key} row is malformed`)
+    }
+    const name = row.name
+    const value = row.value
+    if (typeof name !== 'string' || typeof value !== 'string') {
+      throw new Error(`Source ${env} ${key} row is malformed`)
+    }
+    out.push({ name, value })
+  }
+  return out
+}
+
+function parseJson(text: string, label: string): Record<string, unknown> {
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(text)
+  } catch {
+    throw new Error(`${label} returned a response that was not JSON`)
+  }
+  if (!isRecord(parsed)) {
+    throw new Error(`${label} returned a response that was not an object`)
+  }
+  return parsed
+}
+
+function run(command: string, commandArgs: Array<string>): string {
+  const result = spawnSync(command, commandArgs, {
+    encoding: 'utf8',
+    // Capture both streams. Stdout may be a secret, so only stderr goes
+    // into the error. Callers see a timeout as a timeout.
+    stdio: ['pipe', 'pipe', 'pipe'],
+  })
+  if (result.error || result.status !== 0) {
+    const detail = result.stderr.trim() || result.error?.message || ''
+    const failed = `${command} ${commandArgs[0] ?? ''} failed`
+    throw new Error(detail === '' ? failed : `${failed}: ${detail}`)
+  }
+  return result.stdout
 }
 
 export function parseEnvFile(text: string): Record<string, string> {
