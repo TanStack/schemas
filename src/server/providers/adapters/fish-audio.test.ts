@@ -166,6 +166,19 @@ describe('parseFishAudioPricing promotion mentions', () => {
     expect(rows.get('drama-3')?.promo).toEqual({ usd: 10, endsAt: PROMO_END })
   })
 
+  it('reads a sentence wrapped inside its date and its until clause', () => {
+    // 2026-12-13 (24 polls): the counted mention already allowed a line
+    // break, but the date group did not, so a rewrapped sentence threw.
+    // Edit of the 2026-11-10 excerpt, not upstream text.
+    const wrapped = SENTENCE.replace(
+      'Through November 30, 2026 (until December 1,',
+      'Through November\n30, 2026 (until\nDecember 1,',
+    )
+    expect(wrapped).not.toBe(SENTENCE)
+    const rows = parseFishAudioPricing(PRICING_PAGE.replace(SENTENCE, wrapped))
+    expect(rows.get('drama-3')?.promo).toEqual({ usd: 10, endsAt: PROMO_END })
+  })
+
   it('accepts the parsed sentence and a page with no promotion', () => {
     expect(parseFishAudioPricing(PRICING_PAGE).get('drama-3')?.promo).toEqual({
       usd: 10,

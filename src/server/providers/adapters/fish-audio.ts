@@ -61,9 +61,10 @@ const UNITS: Record<string, { param: string | null; per: number }> = {
 
 const PRICE = /^\\?\$([\d,]*\.?\d+)\s*\/\s*(.+)$/
 // The sentence may end after the unit (`.`) or go on (`,`), and the hour
-// may be written with one digit (`8:00 UTC`).
+// may be written with one digit (`8:00 UTC`). The page is hard-wrapped,
+// so a line break may fall inside the date too.
 const PROMO =
-  /Through ([A-Z][a-z]+ \d{1,2}, \d{4})\s+\(until [^)]*?(\d{1,2}):(\d{2})\s+UTC\),\s+`([^`]+)`\s+is\s+billed\s+at\s+a\s+launch\s+promotion\s+price\s+of\s+\\?\$([\d.]+)\s*\/\s*([^,.]+?)\s*[,.]/g
+  /Through\s+([A-Z][a-z]+\s+\d{1,2},\s+\d{4})\s+\(until\s[^)]*?(\d{1,2}):(\d{2})\s+UTC\),\s+`([^`]+)`\s+is\s+billed\s+at\s+a\s+launch\s+promotion\s+price\s+of\s+\\?\$([\d.]+)\s*\/\s*([^,.]+?)\s*[,.]/g
 const DAY_MS = 86_400_000
 
 export interface FishAudioRow {
@@ -125,7 +126,7 @@ export function parseFishAudioPricing(page: string): Map<string, FishAudioRow> {
   const parsed: Array<[number, number]> = []
   for (const match of page.matchAll(PROMO)) {
     const [, through, hh, mm, rawId, usd, unit] = match
-    const day = parseDay(through ?? '')
+    const day = parseDay((through ?? '').replace(/\s+/g, ' '))
     const row = rows.get(rawId ?? '')
     if (day === null || !row || unit?.trim() !== row.unit) {
       throw new Error(`fish-audio pricing: unreadable promotion for ${rawId}`)
