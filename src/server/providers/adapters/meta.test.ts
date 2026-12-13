@@ -408,7 +408,7 @@ describe('Meta native docs', () => {
           '<code>muse-spark-1.1</code> (legacy)</td>',
         ),
         {},
-        'meta docs: models page Muse Spark row "muse-spark-1.3, muse-spark-1.2, muse-spark-1.1 (legacy) | Text, image, video, audio, PDF | Text | 1,048,576 tokens" has an unreadable model ID "muse-spark-1.1 (legacy)"',
+        'meta docs: models page Muse Spark row "muse-spark-1.3, muse-spark-1.2, muse-spark-1.1 (legacy) | Text, image, video, audio, PDF | Text | 1…" has an unreadable model ID "muse-spark-1.1 (legacy)"',
       ],
       [
         models.replace(
@@ -427,6 +427,28 @@ describe('Meta native docs', () => {
       expect(() => parseMetaModels(html, { ...pages, ...family })).toThrow(
         error,
       )
+  })
+  it('keeps a long upstream row short enough for the monitor to read', () => {
+    // The monitor drops an ingest error over 300 characters. The Muse Spark
+    // availability row's text, as the line page renders it, is quoted
+    // whole only while it fits.
+    const spark = pages['muse-spark']
+    const longCell = 'Pay-as-you-go and every plan '.repeat(10)
+    const html = spark.replace(
+      '<td>Muse Spark 1.1 (<code>muse-spark-1.1</code>)</td><td>Standard mode</td><td>Not available</td>',
+      `<td>Muse Spark 1.1</td><td>Standard mode</td><td>${longCell}</td>`,
+    )
+    expect(html).not.toBe(spark)
+    let message = ''
+    try {
+      parseMetaModels(docs[META_MODELS] ?? '', { ...pages, 'muse-spark': html })
+    } catch (error) {
+      message = error instanceof Error ? error.message : String(error)
+    }
+    expect(message).toMatch(
+      /^meta docs: Muse Spark page availability row "Muse Spark 1\.1 \| Standard mode \| Pay-as-you-go[^"]*…" names no model ID$/,
+    )
+    expect(message.length).toBeLessThanOrEqual(300)
   })
   it('reads every output modality the line page states', () => {
     const models = parseMetaModels(docs[META_MODELS] ?? '', {

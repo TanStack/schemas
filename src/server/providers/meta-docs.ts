@@ -11,6 +11,14 @@ export const META_REFERENCE = 'https://dev.meta.ai/docs/api-reference/'
 function fail(message: string): never {
   throw new Error(`meta docs: ${message}`)
 }
+/**
+ * Upstream text quoted in an error, cut to 100 characters: the monitor
+ * drops an ingest error longer than 300, so a long row must not hide it.
+ */
+const quote = (text: string | undefined) => {
+  const value = text ?? ''
+  return JSON.stringify(value.length > 100 ? `${value.slice(0, 99)}…` : value)
+}
 export function plain(text: string): string {
   return text
     .replace(/<script\b[\s\S]*?<\/script>/gi, '')
@@ -126,7 +134,7 @@ function parseMetaFamily(html: string, family: string): Array<ModelInfo> {
   for (const row of rows.slice(1)) {
     // Each failure names the line's page and the row's own text, so a
     // reported error says which upstream row changed shape.
-    const where = `${family} page availability row ${JSON.stringify(row.join(' | '))}`
+    const where = `${family} page availability row ${quote(row.join(' | '))}`
     if (row.length !== head.length)
       fail(`${where} has ${row.length} cells, the header has ${head.length}`)
     if (row[1] === 'Not available') continue
@@ -174,14 +182,14 @@ export function parseMetaModels(
       if (head[0] !== 'Model ID') continue
       const ids = rows.slice(1).flatMap((row) => {
         const cell = (row[0] ?? '').split(/,\s*/)
-        const where = `models page ${section.name} row ${JSON.stringify(row.join(' | '))}`
+        const where = `models page ${section.name} row ${quote(row.join(' | '))}`
         if (row.length !== head.length)
           fail(
             `${where} has ${row.length} cells, the header has ${head.length}`,
           )
         const bad = cell.find((id) => !/^[a-z0-9][a-z0-9.-]*$/.test(id))
         if (bad !== undefined)
-          fail(`${where} has an unreadable model ID ${JSON.stringify(bad)}`)
+          fail(`${where} has an unreadable model ID ${quote(bad)}`)
         return cell
       })
       if (isChatTable(head)) {
@@ -207,7 +215,7 @@ export function parseMetaModels(
       for (const row of rows.slice(1)) {
         if ((row[0] ?? '').includes(','))
           fail(
-            `models page ${section.name} row ${JSON.stringify(row[0])} lists more than one ID in a table without a line page`,
+            `models page ${section.name} row ${quote(row[0])} lists more than one ID in a table without a line page`,
           )
         const rawId = row[0] ?? ''
         const input = row[inputCol]
