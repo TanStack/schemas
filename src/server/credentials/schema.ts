@@ -28,6 +28,7 @@ export const credentialLoginMethods = [
   'microsoft',
   'phone',
   'sso',
+  'x',
 ] as const
 
 export const credentialObtains = ['key', 'none', 'delegated'] as const
@@ -60,14 +61,14 @@ const methodFields = {
   }),
   loginMethods: z.array(z.enum(credentialLoginMethods)).nullable().meta({
     description:
-      'How the source says a person signs in. null when the source does not say. An empty array is not used.',
+      'How the source says a person signs in. x is an X account. null when the source does not say. An empty array is not used. The list is what that page names, not a claim that no other method exists.',
   }),
   gates: z
     .array(
       z.object({
         kind: z.enum(credentialGateKinds).meta({
           description:
-            'A human-only step the source states. The agent stops and hands it back. email is a verification message sent to the person. terms is an agreement the person accepts.',
+            'A human-only step the source states. The agent stops and hands it back. email: the person opens a verification message. terms: the person accepts the provider terms. Those two are stated for signup.',
         }),
         detail: z.string().meta({
           description:
@@ -77,7 +78,7 @@ const methodFields = {
     )
     .meta({
       description:
-        'Gates the source states for this method or signup. Empty means the source names none. It does not mean the console cannot ask.',
+        'Gates the source states for this method. Empty means the source names none of card, phone, KYC, waitlist, region, CAPTCHA, email verification, or accepting the terms. It does not mean the console cannot ask.',
     }),
   scopes: z.array(z.string()).nullable().meta({
     description:
@@ -105,40 +106,54 @@ export const credentialMethodSchema = credentialMethodInputSchema
   })
   .meta({ id: 'CredentialMethod' })
 
-const staleField = z.boolean().meta({
-  description:
-    'True when verifiedAt is more than 90 days before the response. Still served.',
-})
-
-const {
-  kind: _kind,
-  summary: _summary,
-  scopes: _scopes,
-  ...sharedFields
-} = methodFields
-
-/** What a records/*.ts file gives as `signup`. */
-export const credentialSignupInputSchema = z.object({
+const signupFields = {
   url: z.string().meta({
-    description: 'Where an account is created.',
+    description: 'Page where the account is created.',
   }),
-  ...sharedFields,
   runbook: z.string().meta({
     description:
-      "A few sentences of markdown on how an agent creates the account for its person, with that person's details and consent. No click-path. Each gate is a step where the agent stops and hands back to the person.",
+      "A few sentences of markdown. How an agent creates the account for its person, with that person's details and consent. No click-path. A human-only step is named so the agent stops and hands it back.",
   }),
-})
+  loginMethods: methodFields.loginMethods,
+  gates: z
+    .array(
+      z.object({
+        kind: z.enum(credentialGateKinds).meta({
+          description:
+            'A human-only step the source states for creating the account. The agent stops and hands it back. email: the person opens a verification message. terms: the person accepts the provider terms.',
+        }),
+        detail: z.string().meta({
+          description:
+            'What the source says about this gate, including the handoff.',
+        }),
+      }),
+    )
+    .meta({
+      description:
+        'Gates the source states for creating the account. Empty means the source names none. It does not mean the page cannot ask.',
+    }),
+  sourceUrl: z.string().meta({
+    description: 'The provider page this signup was read from.',
+  }),
+  derivation: methodFields.derivation,
+  verifiedAt: day,
+}
+
+/** Signup as a records file stores it. `stale` is added on read. */
+export const credentialSignupInputSchema = z.object(signupFields)
 
 export const credentialSignupSchema = credentialSignupInputSchema
-  .extend({ stale: staleField })
+  .extend({
+    stale: z.boolean().meta({
+      description:
+        'True when verifiedAt is more than 90 days before the response. The signup is still served.',
+    }),
+  })
   .meta({
     id: 'CredentialSignup',
     description:
       'How an account is created at this provider. The methods start from this account.',
   })
-
-const signupDescription =
-  'How an account is created. null when the source says nothing about creating one.'
 
 const recordFields = {
   provider: z
@@ -164,6 +179,10 @@ const recordFields = {
     description:
       'Page where a signed-in person mints or views a key. null when the source names none.',
   }),
+  signup: credentialSignupInputSchema.nullable().meta({
+    description:
+      'How an agent creates the account. null when the source says nothing about creating an account. The reason is a comment in the provider file, not a served field.',
+  }),
   freeCredit: z.string().nullable().meta({
     description:
       'What the source says about free credit or a free tier, including that it states no amount. null when the source says nothing about credit.',
@@ -176,9 +195,6 @@ const recordFields = {
 export const credentialInputSchema = z.object({
   ...recordFields,
   handoff: z.undefined().optional(),
-  signup: credentialSignupInputSchema
-    .nullable()
-    .meta({ description: signupDescription }),
   methods: z.array(credentialMethodInputSchema),
 })
 
@@ -206,23 +222,24 @@ export const credentialRecordSchema = z
     recorded: z.literal(true).meta({
       description: 'This provider has a credential record.',
     }),
-    signup: credentialSignupSchema
-      .nullable()
-      .meta({ description: signupDescription }),
     methods: z.array(credentialMethodSchema).meta({
       description:
         'Ordered cheapest and least fragile first: api, cli, oauth, browser.',
     }),
+    signup: credentialSignupSchema.nullable().meta({
+      description:
+        'How an agent creates the account, with stale set from verifiedAt. null when the source says nothing about creating an account.',
+    }),
     stale: z.boolean().meta({
       description:
-        'True when the signup or any method is stale. Stale entries are still served.',
+        'True when any method or the signup is stale. Stale entries are still served.',
     }),
     _links: linksSchema,
   })
   .meta({
     id: 'CredentialRecord',
     description:
-      "How an agent obtains this provider's API key. The agent does the obtaining. modelschemas only records the method.",
+      "How an agent obtains this provider's API key, and how the account is created when signup is set. The agent does the obtaining. modelschemas only records the method.",
   })
 
 export const credentialUnrecordedSchema = z
@@ -241,6 +258,7 @@ export const credentialUnrecordedSchema = z
   .meta({ id: 'CredentialUnrecorded' })
 
 export type CredentialInput = z.infer<typeof credentialInputSchema>
+export type CredentialSignup = z.infer<typeof credentialSignupSchema>
 export type CredentialRecord = z.infer<typeof credentialRecordSchema>
 export type CredentialUnrecorded = z.infer<typeof credentialUnrecordedSchema>
 export type CredentialGuide = CredentialRecord | CredentialUnrecorded

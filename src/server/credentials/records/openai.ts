@@ -14,13 +14,18 @@ export const record: CredentialInput = {
   signup: {
     url: 'https://platform.openai.com/signup',
     runbook:
-      "The docs link no signup page by name. https://platform.openai.com/signup is the platform's Create an account page. The help centre says an account signs in with an email address and password, with a Google, Microsoft, or Apple account, or through the organisation's SSO. Use the person's own address and accurate details, with their consent: the Services Agreement requires accurate account information, forbids sharing login credentials, and for an entity requires authority to bind it. Every organisation includes a Default project, so no project is created first. Before the first API key the platform requires phone verification by SMS or WhatsApp. New API accounts use prepaid billing with a $5 minimum purchase. Signing up or creating a key from an unsupported country gives an error. The agreement, the phone code and the payment are the person's.",
-    loginMethods: ['email', 'google', 'microsoft', 'apple', 'sso'],
+      "The docs link no signup page by name. https://platform.openai.com/signup is the platform's Create an account page. The help centre says an account signs in with an email address and password, with a Google, Microsoft, or Apple account, or through the organisation's SSO. The sign-in help article at https://help.openai.com/en/articles/6613629-troubleshooting-openai-api-platform-sign-in also names Continue with phone and a possible verification email. Use the person's own address and accurate details, with their consent: the Services Agreement requires accurate account information, forbids sharing login credentials, and for an entity requires authority to bind it. Every organisation includes a Default project, so no project is created first. Before the first API key the platform requires phone verification by SMS or WhatsApp. New API accounts use prepaid billing with a $5 minimum purchase. Signing up or creating a key from an unsupported country gives an error. The agreement, the phone code and the payment are the person's.",
+    loginMethods: ['email', 'google', 'microsoft', 'apple', 'phone', 'sso'],
     gates: [
       {
         kind: 'terms',
         detail:
           'Using the Services agrees to the OpenAI Services Agreement. The person accepts it, or confirms they have authority to accept it for their organisation.',
+      },
+      {
+        kind: 'email',
+        detail:
+          'The sign-in help article says signup can send a verification email. The person opens it.',
       },
       {
         kind: 'phone',

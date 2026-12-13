@@ -42,10 +42,9 @@ export function serveCredentialRecord(
     ...method,
     stale: probeIsStale(method.verifiedAt, now),
   }))
-  const signup = input.signup && {
-    ...input.signup,
-    stale: probeIsStale(input.signup.verifiedAt, now),
-  }
+  const signup = input.signup
+    ? { ...input.signup, stale: probeIsStale(input.signup.verifiedAt, now) }
+    : null
   return {
     provider: input.provider,
     recorded: true,
@@ -58,7 +57,7 @@ export function serveCredentialRecord(
     freeCredit: input.freeCredit,
     handoff: CREDENTIAL_HANDOFF,
     methods,
-    stale: (signup?.stale ?? false) || methods.some((method) => method.stale),
+    stale: methods.some((method) => method.stale) || signup?.stale === true,
     _links: links(input.provider),
   }
 }
@@ -72,13 +71,19 @@ export function unrecordedCredential(providerId: string): CredentialUnrecorded {
   }
 }
 
-/** Methods, and the signup, whose verifiedAt is more than 90 days old. Zero when unrecorded. */
+/**
+ * Methods, plus the signup, whose verifiedAt is more than 90 days old.
+ * Zero when unrecorded. A null signup is not counted.
+ */
 export function staleCredentialCount(providerId: string, now: Date): number {
   const input = credentialRecords.get(providerId)
   if (!input) return 0
-  return [input.signup, ...input.methods].filter(
-    (entry) => entry && probeIsStale(entry.verifiedAt, now),
+  const methods = input.methods.filter((method) =>
+    probeIsStale(method.verifiedAt, now),
   ).length
+  const signup =
+    input.signup && probeIsStale(input.signup.verifiedAt, now) ? 1 : 0
+  return methods + signup
 }
 
 export async function providerIsKnown(

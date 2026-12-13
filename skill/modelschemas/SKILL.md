@@ -37,13 +37,14 @@ availability and schema questions.
    - `GET /v1/providers/{provider}` — one provider's status, counts, and
      live models per activity (the `?activity=` values).
    - `GET /v1/providers/{provider}/credentials` — how to obtain that
-     provider's API key: `signup` (how the account is created, null
-     when unstated), then methods in order api, cli, oauth, then browser,
-     plus gates and the env var. `recorded: false` means there is no
-     record yet. modelschemas does not mint or store the key. A gate, a
-     CAPTCHA, or any step the provider reserves for a person is handed
-     back to that person. A method or signup older than 90 days is still served;
-     `GET /v1/status` counts those on `staleCredentials`.
+     provider's API key: methods in order api, cli, oauth, then browser,
+     plus gates and the env var. `signup` is how the account is created,
+     or null when the source says nothing about that. `recorded: false`
+     means there is no record yet. modelschemas does not mint or store the
+     key. A gate, a CAPTCHA, email verification, accepting the terms, or
+     any step the provider reserves for a person is handed back to that
+     person. A method or a signup older than 90 days is still served;
+     `GET /v1/status` counts each on `staleCredentials`.
    - `GET /v1/openapi/{provider}` — connectable generation OpenAPI.
      FAL is one queue document: the model id is the `endpoint_id` path
      parameter (`x-modelschemas-encode: raw`, so do not percent-encode
@@ -140,7 +141,7 @@ spec syncs daily. Responses are JSON unless noted (`text/typescript`,
   `priceClearsRefused`, `updateStorm`, `staleProbes`, or
   `staleCredentials` while its stored docs facts or prices may be stale,
   one poll rewrote most of its live rows, a probed fact is older than 90
-  days, or a credential method was verified more than 90 days ago. A model row's
+  days, or a credential method or signup was verified more than 90 days ago. A model row's
   `requiredRequestHeaders` lists client-supplied connect headers.
   `trainsOnRequestData: true` means that id's own source says it trains
   on request data.

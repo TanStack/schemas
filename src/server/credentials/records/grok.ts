@@ -11,10 +11,10 @@ export const record: CredentialInput = {
   keyFormat: null,
   consoleUrl: 'https://console.x.ai/',
   signup: {
-    url: 'https://console.x.ai/login?mode=sign-up',
+    url: 'https://console.x.ai/',
     runbook:
-      "The quickstart says to sign up at console.x.ai and then load the account with credits. The accounts FAQ names sign-up with an X account, which links that X account, and says accounts made with different sign-in methods on one email are separate accounts. No docs page lists the other sign-in options. API requests are rejected once prepaid credits run out and invoiced billing is off by default, so the first credit purchase comes before any call, and it is the person's. The docs state no email, phone, KYC, waitlist, region or CAPTCHA step for signup. This record did not read the sign-up page or the terms at https://x.ai/legal, so hand back anything the page asks beyond the form, and the terms, to the person.",
-    loginMethods: null,
+      "The quickstart says to sign up at console.x.ai and then load the account with credits. The accounts FAQ names sign-up with an X account, which links that X account, and says accounts made with different sign-in methods on one email are separate accounts. The FAQ at https://docs.x.ai/developers/faq/accounts does not name the other sign-in methods, and content and subscriptions are not merged across those accounts. API requests are rejected once prepaid credits run out and invoiced billing is off by default, so the first credit purchase comes before any call, and it is the person's. The docs state no email, phone, KYC, waitlist, region or CAPTCHA step for signup. This record did not read the sign-up page or the terms at https://x.ai/legal, so hand back anything the page asks beyond the form, and the terms, to the person.",
+    loginMethods: ['x'],
     gates: [
       {
         kind: 'card',

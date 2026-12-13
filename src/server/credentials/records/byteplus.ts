@@ -13,7 +13,7 @@ export const record: CredentialInput = {
   signup: {
     url: 'https://console.byteplus.com/auth/signup',
     runbook:
-      'The account is created at https://console.byteplus.com/auth/signup with an email, a user name of 5 to 20 characters that starts with a letter, and a password. The Acceptable Use Policy says not to use automated functionality to interact with the services unless BytePlus expressly permits it, and the terms allow one account per email address, so the person submits these forms. Next is the account profile, required before ordering and billing: the phone number is verified by a one-time password, and the account type and country cannot be changed after the profile is submitted. A personal account can use ModelArk. Then billing information, a card or PayPal: the Terms of Service require a valid form of payment. New users get a free inference quota. ModelArk is offered only in the countries on its availability page. Real name verification applies only to organisations that use mainland China nodes.',
+      'The account is created at https://console.byteplus.com/auth/signup with an email, a user name of 5 to 20 characters that starts with a letter, and a password. The Acceptable Use Policy says not to use automated functionality to interact with the services unless BytePlus expressly permits it, and the terms allow one account per email address, so the person submits these forms. Next is the account profile, required before ordering and billing. The sign-up guide at https://docs.byteplus.com/en/docs/Account/sign-up-and-verify-byteplus-account lists personal or business, organisation name, full name, country or region, address, postal code, and phone number. The phone number is verified by a one-time password, and the account type and country cannot be changed after the profile is submitted. A personal account can use ModelArk. Then billing information, a card or PayPal: the Terms of Service require a valid form of payment. New users get a free inference quota. ModelArk is offered only in the countries on its availability page. Real name verification applies only to organisations that use mainland China nodes.',
     loginMethods: ['email'],
     gates: [
       {
@@ -24,12 +24,12 @@ export const record: CredentialInput = {
       {
         kind: 'phone',
         detail:
-          'The account profile verifies the phone number by one-time password. The person receives it.',
+          'The account profile verifies the phone number by one-time password. The person receives and enters it.',
       },
       {
         kind: 'card',
         detail:
-          'The Terms of Service require a valid form of payment, a card or PayPal, added as billing information. The person adds it.',
+          'The Terms of Service require a valid form of payment, a credit card, debit card, or PayPal, added as billing information. The person adds it.',
       },
       {
         kind: 'region',

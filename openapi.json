@@ -181,7 +181,7 @@
       "get": {
         "operationId": "getProviderCredentials",
         "summary": "How an agent obtains this provider's API key",
-        "description": "The record of how to obtain a key. modelschemas does not mint, store, or proxy the key. recorded false means this provider has no record yet, and the body is that object rather than an empty method list. Methods are ordered api, cli, oauth, browser. A method older than 90 days stays served; GET /v1/status counts it on staleCredentials. A gate, a CAPTCHA, or any step the provider reserves for a person is handed back to that person.",
+        "description": "The record of how to obtain a key, and how the account is created when signup is set. modelschemas does not mint, store, or proxy the key. recorded false means this provider has no record yet, and the body is that object rather than an empty method list. Methods are ordered api, cli, oauth, browser. signup replaces signupUrl. A method or a signup older than 90 days stays served; GET /v1/status counts each on staleCredentials. A gate, a CAPTCHA, email verification, accepting the terms, or any step the provider reserves for a person is handed back to that person.",
         "parameters": [
           {
             "name": "provider",
@@ -1382,7 +1382,7 @@
                 },
                 "staleCredentials": {
                   "type": "integer",
-                  "description": "Present only when a credential method on this provider was verified more than 90 days ago. The method stays served. Does not change status. Update the provider file under src/server/credentials/records/."
+                  "description": "Present only when a credential method or the signup on this provider was verified more than 90 days ago. Each stale entry counts as one. The record stays served. Does not change status. Update the provider file under src/server/credentials/records/."
                 },
                 "priceClearsRefused": {
                   "type": "object",
@@ -2683,7 +2683,8 @@
                     "apple",
                     "microsoft",
                     "phone",
-                    "sso"
+                    "sso",
+                    "x"
                   ]
                 }
               },
@@ -2691,7 +2692,7 @@
                 "type": "null"
               }
             ],
-            "description": "How the source says a person signs in. null when the source does not say. An empty array is not used."
+            "description": "How the source says a person signs in. x is an X account. null when the source does not say. An empty array is not used. The list is what that page names, not a claim that no other method exists."
           },
           "gates": {
             "type": "array",
@@ -2710,7 +2711,7 @@
                     "email",
                     "terms"
                   ],
-                  "description": "A human-only step the source states. The agent stops and hands it back. email is a verification message sent to the person. terms is an agreement the person accepts."
+                  "description": "A human-only step the source states. The agent stops and hands it back. email: the person opens a verification message. terms: the person accepts the provider terms. Those two are stated for signup."
                 },
                 "detail": {
                   "type": "string",
@@ -2723,7 +2724,7 @@
               ],
               "additionalProperties": false
             },
-            "description": "Gates the source states for this method or signup. Empty means the source names none. It does not mean the console cannot ask."
+            "description": "Gates the source states for this method. Empty means the source names none of card, phone, KYC, waitlist, region, CAPTCHA, email verification, or accepting the terms. It does not mean the console cannot ask."
           },
           "scopes": {
             "anyOf": [
@@ -2780,11 +2781,11 @@
         "properties": {
           "url": {
             "type": "string",
-            "description": "Where an account is created."
+            "description": "Page where the account is created."
           },
           "runbook": {
             "type": "string",
-            "description": "A few sentences of markdown on how an agent creates the account for its person, with that person's details and consent. No click-path. Each gate is a step where the agent stops and hands back to the person."
+            "description": "A few sentences of markdown. How an agent creates the account for its person, with that person's details and consent. No click-path. A human-only step is named so the agent stops and hands it back."
           },
           "loginMethods": {
             "anyOf": [
@@ -2799,7 +2800,8 @@
                     "apple",
                     "microsoft",
                     "phone",
-                    "sso"
+                    "sso",
+                    "x"
                   ]
                 }
               },
@@ -2807,7 +2809,7 @@
                 "type": "null"
               }
             ],
-            "description": "How the source says a person signs in. null when the source does not say. An empty array is not used."
+            "description": "How the source says a person signs in. x is an X account. null when the source does not say. An empty array is not used. The list is what that page names, not a claim that no other method exists."
           },
           "gates": {
             "type": "array",
@@ -2826,7 +2828,7 @@
                     "email",
                     "terms"
                   ],
-                  "description": "A human-only step the source states. The agent stops and hands it back. email is a verification message sent to the person. terms is an agreement the person accepts."
+                  "description": "A human-only step the source states for creating the account. The agent stops and hands it back. email: the person opens a verification message. terms: the person accepts the provider terms."
                 },
                 "detail": {
                   "type": "string",
@@ -2839,11 +2841,11 @@
               ],
               "additionalProperties": false
             },
-            "description": "Gates the source states for this method or signup. Empty means the source names none. It does not mean the console cannot ask."
+            "description": "Gates the source states for creating the account. Empty means the source names none. It does not mean the page cannot ask."
           },
           "sourceUrl": {
             "type": "string",
-            "description": "The provider page this method was read from."
+            "description": "The provider page this signup was read from."
           },
           "derivation": {
             "type": "string",
@@ -2860,7 +2862,7 @@
           },
           "stale": {
             "type": "boolean",
-            "description": "True when verifiedAt is more than 90 days before the response. Still served."
+            "description": "True when verifiedAt is more than 90 days before the response. The signup is still served."
           }
         },
         "required": [
@@ -2920,6 +2922,17 @@
               "null"
             ]
           },
+          "signup": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CredentialSignup"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How an agent creates the account, with stale set from verifiedAt. null when the source says nothing about creating an account."
+          },
           "freeCredit": {
             "description": "What the source says about free credit or a free tier, including that it states no amount. null when the source says nothing about credit.",
             "type": [
@@ -2937,17 +2950,6 @@
             "const": true,
             "description": "This provider has a credential record."
           },
-          "signup": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/CredentialSignup"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "How an account is created. null when the source says nothing about creating one."
-          },
           "methods": {
             "type": "array",
             "items": {
@@ -2957,7 +2959,7 @@
           },
           "stale": {
             "type": "boolean",
-            "description": "True when the signup or any method is stale. Stale entries are still served."
+            "description": "True when any method or the signup is stale. Stale entries are still served."
           },
           "_links": {
             "type": "object",
@@ -3036,16 +3038,16 @@
           "envVar",
           "keyFormat",
           "consoleUrl",
+          "signup",
           "freeCredit",
           "handoff",
           "recorded",
-          "signup",
           "methods",
           "stale",
           "_links"
         ],
         "additionalProperties": false,
-        "description": "How an agent obtains this provider's API key. The agent does the obtaining. modelschemas only records the method."
+        "description": "How an agent obtains this provider's API key, and how the account is created when signup is set. The agent does the obtaining. modelschemas only records the method."
       },
       "CredentialUnrecorded": {
         "type": "object",

@@ -17,8 +17,8 @@ export const record: CredentialInput = {
   signup: {
     url: 'https://openrouter.ai/sign-up',
     runbook:
-      "Open https://openrouter.ai/sign-up. OpenRouter's guide says to pick any sign-in method on the page and follow the prompts, and to sign in with the work email when the company uses SSO. No page read for this record lists the sign-in methods. Use the person's own details, with their consent: the Terms require the person to be 18 and the information to be accurate, and forbid several accounts for one user to get past use limits. The FAQ says to create an account, add credits on the Credits page, then create API keys. New users get a small free allowance, and free models are limited to 50 requests a day until 10 credits are bought. Cards, AliPay and USDC are accepted. The agreement and the credit purchase are the person's. The oauth method also lets the person sign in or sign up in their own browser.",
-    loginMethods: null,
+      "Open https://openrouter.ai/sign-up. OpenRouter's guide says to pick any sign-in method on the page and follow the prompts, and to sign in with the work email when the company uses SSO. The terms at https://openrouter.ai/terms say registration uses an email and password; the sign-in buttons were not readable. Enterprise SSO is for an existing organisation. Use the person's own details, with their consent: the Terms require the person to be 18 and the information to be accurate, and forbid several accounts for one user to get past use limits. The FAQ says to create an account, add credits on the Credits page, then create API keys. New users get a small free allowance, and free models are limited to 50 requests a day until 10 credits are bought. Cards, AliPay and USDC are accepted. The agreement and the credit purchase are the person's. The oauth method also lets the person sign in or sign up in their own browser.",
+    loginMethods: ['email'],
     gates: [
       {
         kind: 'terms',

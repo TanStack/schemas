@@ -87,8 +87,8 @@ export interface ProviderStatus {
    */
   staleProbes?: number
   /**
-   * Credential methods whose `verifiedAt` is older than 90 days. The
-   * methods stay served. Present only when the count is above zero.
+   * Credential methods and signup whose `verifiedAt` is older than 90 days.
+   * The entries stay served. Present only when the count is above zero.
    * Does not change `status`.
    */
   staleCredentials?: number

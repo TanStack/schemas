@@ -13,8 +13,8 @@ export const record: CredentialInput = {
   signup: {
     url: 'https://elevenlabs.io/app/sign-up',
     runbook:
-      "Open https://elevenlabs.io/app/sign-up. The page offers Google, SSO, or an email and password. Use the person's own email and accurate details, with their consent: the Terms of Service require accurate information, and someone registering for another person must be authorised by them. With email, ElevenLabs sends a verification link that must be clicked before the service can be used. A Google sign-up is verified automatically. Signing up agrees to the Terms of Service, which require age 18 or the age of majority. The Free plan is $0 and no page states a card for it. The CLI method can also create the account in the browser. The agreement and the verification link are the person's.",
-    loginMethods: ['email', 'google', 'sso'],
+      "Open https://elevenlabs.io/app/sign-up. The signup page offers Google, SSO, or an email and password. The account documentation also names Apple and says GitHub and Facebook are no longer sign-in options. Use the person's own email and accurate details, with their consent: the Terms of Service require accurate information, and someone registering for another person must be authorised by them. With email, ElevenLabs sends a verification link that must be clicked before the service can be used. The account documentation says Google and Apple sign-ups are verified automatically. Signing up agrees to the Terms of Service, which require age 18 or the age of majority. The Free plan is $0 and no page states a card for it. The CLI method can also create the account in the browser. The agreement and the verification link are the person's.",
+    loginMethods: ['email', 'google', 'apple', 'sso'],
     gates: [
       {
         kind: 'terms',

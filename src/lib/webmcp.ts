@@ -43,7 +43,7 @@ export const WEBMCP_TOOLS: Array<WebMcpToolDefinition> = [
   {
     name: 'get_provider_credentials',
     description:
-      "How an agent obtains this provider's API key: how the account is created (signup), console URL, methods in order api then cli then oauth then browser, gates, and key format. recorded false means there is no record yet. modelschemas does not mint or store the key. A gate or CAPTCHA is handed back to the person. A method older than 90 days is still served and counted on GET /v1/status staleCredentials.",
+      "How an agent obtains this provider's API key: console URL, signup for creating the account, methods in order api then cli then oauth then browser, gates, and key format. recorded false means there is no record yet. modelschemas does not mint or store the key. A gate, a CAPTCHA, email verification, or accepting the terms is handed back to the person. A method or a signup older than 90 days is still served and counted on GET /v1/status staleCredentials.",
     inputSchema: {
       type: 'object',
       properties: {

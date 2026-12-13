@@ -37,10 +37,11 @@ export function assertCredentialInput(value: unknown): CredentialInput {
     }
   }
   if (parsed.signup) {
-    for (const url of [parsed.signup.url, parsed.signup.sourceUrl]) {
-      if (!url.startsWith('https://')) {
-        throw new Error(`${parsed.provider}: signup URLs must be https`)
-      }
+    if (
+      !parsed.signup.url.startsWith('https://') ||
+      !parsed.signup.sourceUrl.startsWith('https://')
+    ) {
+      throw new Error(`${parsed.provider}: signup URLs must be https`)
     }
   }
   if (parsed.obtains === 'key') {
