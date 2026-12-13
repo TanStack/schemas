@@ -379,7 +379,9 @@ ones).
   (llmgateway, vercel, openrouter, azure, perplexity, lovable,
   amazon-bedrock, replicate official rows, google-vertex-anthropic, groq,
   together, novita, huggingface, fireworks from each model's native
-  `huggingFaceUrl`; not OpenCode, whose AI SDK package column names the
+  `huggingFaceUrl`, fal from an `endpoint_id` whose first segment is
+  not `fal-ai`: `maker/model/…`, #904; `openrouter/router/*` is FAL's
+  proxy to the OpenRouter API and states none; not OpenCode, whose AI SDK package column names the
   wire protocol, not the maker). `absent.upstream: 'unavailable'` (a
   failed per-row load) keeps the stored evidence. OpenRouter states a `:variant`
   id's base when both share a `canonical_slug`; the suffix goes in the
