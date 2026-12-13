@@ -170,8 +170,8 @@ class MdxReader {
   /**
    * Mintlify's asset guard: `(typeof _mintAsset===` the literal `function`,
    * `?_mintAsset(` a path literal `):` the same path literal `)`. Its value
-   * is that path, read only when both branches state the same literal. Any other parenthesised expression
-   * is not read.
+   * is that path, read only when both branches state the same literal.
+   * Any other parenthesised expression is not read.
    */
   private mintAsset(): string {
     const start = this.at
