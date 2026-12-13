@@ -1355,6 +1355,34 @@ Ultrafast
     ).toThrow('openai pricing page: no Flex tier')
   })
 
+  // The same capture with only the Flex tab label removed: the leftover
+  // "### Flex pricing data" heading still names the tier, so the page has
+  // changed shape and nothing is read as retired.
+  it('still throws when the Flex table heading stays without its tab label', () => {
+    const served = readFileSync(
+      new URL('./fixtures/openai-pricing.md.txt', import.meta.url),
+      'utf8',
+    )
+    expect(served).toContain('\nFlex\n')
+    expect(() =>
+      parseOpenAiServiceTiers(served.replace('\nFlex\n', '\n')),
+    ).toThrow('openai pricing page: no Flex tier')
+  })
+
+  it('still throws when the Flex tab prices no model', () => {
+    const served = readFileSync(
+      new URL('./fixtures/openai-pricing.md.txt', import.meta.url),
+      'utf8',
+    )
+    const start = served.indexOf('\nFlex\n')
+    const end = served.indexOf('\nFast\n', start)
+    const empty =
+      served.slice(0, start) + '\nFlex\n\nComing soon.\n' + served.slice(end)
+    expect(() => parseOpenAiServiceTiers(empty)).toThrow(
+      'openai pricing page: flex or fast table parsed nothing',
+    )
+  })
+
   // fixtures/openai-pricing.md.txt is the pricing page as served on
   // 2026-12-07. Flex gpt-5.5 prices long-context input, output and cached
   // input, and dashes both cache-write columns.
