@@ -450,6 +450,28 @@ describe('Meta native docs', () => {
     )
     expect(message.length).toBeLessThanOrEqual(300)
   })
+  it('reads a model ID cell that lists its last ID after "and"', () => {
+    const html = (docs[META_MODELS] ?? '').replace(
+      ', <code>muse-spark-1.1</code>',
+      ', and <code>muse-spark-1.1</code>',
+    )
+    expect(html).not.toBe(docs[META_MODELS])
+    expect(parseMetaModels(html, pages).map((m) => m.rawId)).toContain(
+      'muse-spark-1.1',
+    )
+    // A non-chat row naming two IDs with "and" is still refused.
+    expect(() =>
+      parseMetaModels(
+        (docs[META_MODELS] ?? '').replace(
+          '<code>sam-3.1</code>',
+          '<code>sam-3.1</code> and <code>sam-3</code>',
+        ),
+        pages,
+      ),
+    ).toThrow(
+      'meta docs: models page Segment Anything Model row "sam-3.1 and sam-3" lists more than one ID in a table without a line page',
+    )
+  })
   it('reads every output modality the line page states', () => {
     const models = parseMetaModels(docs[META_MODELS] ?? '', {
       ...pages,

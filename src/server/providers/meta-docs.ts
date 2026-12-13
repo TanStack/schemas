@@ -78,6 +78,8 @@ const csv = (value: string) =>
       .replace(/^text (?:prompt|transcript)$/, 'text'),
   )
 const ID = /[a-z0-9][a-z0-9.-]*[a-z0-9]/g
+/** "a, b, and c" or "a and b": one ID per item; case kept, so the ID check still sees it. */
+const idCell = (value: string) => value.split(/,\s*(?:and\s+)?|\s+and\s+/)
 export const list = (value: string) =>
   value.split(/,\s*(?:and\s+)?|\s+and\s+/).map((x) => x.trim().toLowerCase())
 const capabilityLinks = (html: string) =>
@@ -181,7 +183,7 @@ export function parseMetaModels(
       const head = rows[0] ?? []
       if (head[0] !== 'Model ID') continue
       const ids = rows.slice(1).flatMap((row) => {
-        const cell = (row[0] ?? '').split(/,\s*/)
+        const cell = idCell(row[0] ?? '')
         const where = `models page ${section.name} row ${quote(row.join(' | '))}`
         if (row.length !== head.length)
           fail(
@@ -213,7 +215,7 @@ export function parseMetaModels(
       )
       if (inputCol < 0 || outputCol < 0) fail('model modality headers changed')
       for (const row of rows.slice(1)) {
-        if ((row[0] ?? '').includes(','))
+        if (idCell(row[0] ?? '').length !== 1)
           fail(
             `models page ${section.name} row ${quote(row[0])} lists more than one ID in a table without a line page`,
           )
