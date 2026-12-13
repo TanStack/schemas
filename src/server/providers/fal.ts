@@ -43,6 +43,7 @@ import type {
   ProviderSecrets,
   SpecFetchResult,
   SpecSource,
+  UpstreamModelIdentity,
 } from './types.ts'
 
 const FAL_MODELS_URL = 'https://api.fal.ai/v1/models'
@@ -764,8 +765,33 @@ async function listModels(
   return { models, docsFailures: docsReport(docs) }
 }
 
+/**
+ * The maker FAL names in an `endpoint_id` (#904): `maker/model[/tier/task]`
+ * states the first segment as the maker and the second as its model.
+ * `fal-ai/*` names FAL itself. `openrouter/router/*` is FAL's proxy to the
+ * OpenRouter API: the request's `model` picks the model, so the row is no
+ * one model and states none.
+ */
+export function falUpstreamIdentity(
+  endpointId: string,
+): UpstreamModelIdentity | null {
+  const [maker, model] = endpointId.split('/')
+  if (!maker || !model || maker === 'fal-ai') return null
+  if (maker === 'openrouter' && model === 'router') return null
+  return {
+    providerNamespace: maker,
+    rawId: model,
+    source: {
+      derivation: 'listing',
+      sourceUrl: FAL_MODELS_URL,
+      path: 'endpoint_id',
+    },
+  }
+}
+
 export const falProvider: ProviderConfig = {
   id: 'fal',
+  upstreamModelIdentity: falUpstreamIdentity,
   displayName: 'FAL',
   authEnvVar: 'FAL_KEY',
   defaultDerivation: 'upstream-spec',
