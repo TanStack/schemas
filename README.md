@@ -31,9 +31,11 @@ Surfaces:
 ## Provider API keys
 
 `GET /v1/providers/{provider}/credentials` records how an agent obtains
-that provider's API key: an ordered list of methods (`api`, then `cli`,
-then `oauth`, then `browser`), the gates each method states, the env var,
-and a short runbook. A known provider with no file returns
+that provider's API key: `signup` (how the account is created, with its
+own gates and runbook, or null when the provider's pages do not say), an
+ordered list of methods (`api`, then `cli`, then `oauth`, then `browser`),
+the gates each method states, the env var, and a short runbook. `signup`
+replaced the flat `signupUrl`. A known provider with no file returns
 `{ provider, recorded: false }`. modelschemas never mints, proxies, or
 stores the key. `signup` is how the account is created (`url`, `runbook`,
 `loginMethods`, `gates`, `sourceUrl`, `derivation`, `verifiedAt`, and a

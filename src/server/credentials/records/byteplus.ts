@@ -13,22 +13,32 @@ export const record: CredentialInput = {
   signup: {
     url: 'https://console.byteplus.com/auth/signup',
     runbook:
-      "Open https://console.byteplus.com/auth/signup and create the person's BytePlus account. The sign-up guide asks for their email, a username of 5 to 20 characters starting with a letter, and a password. The person then completes the account profile: personal or business, organisation name, full name, country or region, address, postal code, and a phone number. The phone is checked with a one-time password, which the person receives. The guide then asks them to bind a credit card, a debit card, or PayPal. Those steps are theirs. The guide does not state a CAPTCHA or a KYC document on this page. If the page asks for one, hand it back to the person.",
+      'The account is created at https://console.byteplus.com/auth/signup with an email, a user name of 5 to 20 characters that starts with a letter, and a password. The Acceptable Use Policy says not to use automated functionality to interact with the services unless BytePlus expressly permits it, and the terms allow one account per email address, so the person submits these forms. Next is the account profile, required before ordering and billing. The sign-up guide at https://docs.byteplus.com/en/docs/Account/sign-up-and-verify-byteplus-account lists personal or business, organisation name, full name, country or region, address, postal code, and phone number. The phone number is verified by a one-time password, and the account type and country cannot be changed after the profile is submitted. A personal account can use ModelArk. Then billing information, a card or PayPal: the Terms of Service require a valid form of payment. New users get a free inference quota. ModelArk is offered only in the countries on its availability page. Real name verification applies only to organisations that use mainland China nodes.',
     loginMethods: ['email'],
     gates: [
       {
+        kind: 'terms',
+        detail:
+          'The Acceptable Use Policy restricts automated interaction with the services. The person submits the signup and accepts the Terms of Service.',
+      },
+      {
         kind: 'phone',
         detail:
-          'The sign-up guide says the phone number is verified by a one-time password. The person receives and enters that code.',
+          'The account profile verifies the phone number by one-time password. The person receives and enters it.',
       },
       {
         kind: 'card',
         detail:
-          'The sign-up guide says the person selects a payment method and binds a credit card, a debit card, or PayPal. That binding is theirs.',
+          'The Terms of Service require a valid form of payment, a credit card, debit card, or PayPal, added as billing information. The person adds it.',
+      },
+      {
+        kind: 'region',
+        detail:
+          'ModelArk is available only in the listed countries, and the country on the profile cannot be changed later. The person chooses it. https://docs.byteplus.com/en/docs/ModelArk/availability',
       },
     ],
     sourceUrl:
-      'https://docs.byteplus.com/en/docs/Account/sign-up-and-verify-byteplus-account',
+      'https://docs.byteplus.com/en/docs/byteplus-platform/docs-signing-up-your-account',
     derivation: 'docs',
     verifiedAt: '2026-12-13',
   },

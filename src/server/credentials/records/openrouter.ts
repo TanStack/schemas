@@ -15,18 +15,23 @@ export const record: CredentialInput = {
     'sk-or-v1- followed by 64 lowercase hexadecimal characters (73 characters in total).',
   consoleUrl: 'https://openrouter.ai/keys',
   signup: {
-    url: 'https://openrouter.ai',
+    url: 'https://openrouter.ai/sign-up',
     runbook:
-      "Sign up at https://openrouter.ai. The install guide names that page. The terms say the person registers with an email address and a password they choose, and that they are at least 18. Those details and the agreement are theirs. Enterprise SSO is for members of an organisation that already exists, not this first account. Adding credits is a payment on the credits page and is the person's.",
+      "Open https://openrouter.ai/sign-up. OpenRouter's guide says to pick any sign-in method on the page and follow the prompts, and to sign in with the work email when the company uses SSO. The terms at https://openrouter.ai/terms say registration uses an email and password; the sign-in buttons were not readable. Enterprise SSO is for an existing organisation. Use the person's own details, with their consent: the Terms require the person to be 18 and the information to be accurate, and forbid several accounts for one user to get past use limits. The FAQ says to create an account, add credits on the Credits page, then create API keys. New users get a small free allowance, and free models are limited to 50 requests a day until 10 credits are bought. Cards, AliPay and USDC are accepted. The agreement and the credit purchase are the person's. The oauth method also lets the person sign in or sign up in their own browser.",
     loginMethods: ['email'],
     gates: [
       {
         kind: 'terms',
         detail:
-          'The terms say that by registering the person agrees to them, and that they are at least 18. That agreement is theirs.',
+          'The Terms of Service require the person to be at least 18 and to give accurate information. The person accepts them.',
+      },
+      {
+        kind: 'card',
+        detail:
+          'The Terms say users purchase Credits to make API calls. The person buys them on the Credits page.',
       },
     ],
-    sourceUrl: 'https://openrouter.ai/terms',
+    sourceUrl: 'https://openrouter.ai/docs/faq',
     derivation: 'docs',
     verifiedAt: '2026-12-13',
   },

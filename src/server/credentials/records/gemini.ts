@@ -13,16 +13,26 @@ export const record: CredentialInput = {
   signup: {
     url: 'https://aistudio.google.com/',
     runbook:
-      "Open https://aistudio.google.com/ with the person's Google account. A new user accepts the Terms of Service, and that acceptance is the person's. Google AI Studio then creates a default Cloud project. The key page does not say how to create the Google account, and it does not state a card, phone, KYC, or CAPTCHA for that acceptance. If the account cannot create a project, the page says to ask the person's Google Workspace or Cloud admin.",
+      'There is no separate AI Studio account. The person signs in to https://aistudio.google.com/ with a Google Account that meets the 18+ age requirement; Google may ask them to verify their age. Creating a Google Account, if they have none, is at https://accounts.google.com/signup and is theirs to do. In AI Studio they accept the Google Terms of Service and the Gemini API Additional Terms of Service; for a new user AI Studio then creates a default Cloud project and an API key. A new account starts on the Free Tier and needs no payment. The Paid Tier needs a billing account and a $5 prepayment. Some free tier projects and accounts require mobile device verification: the person scans a QR code with a supported Android phone or iPhone, and desktops, emulators and virtual devices cannot complete it. The service may only be used in an available region. A Google Workspace account needs its administrator to turn on AI Studio. If the account cannot create a project, the key page at https://ai.google.dev/gemini-api/docs/api-key says to ask the Google Workspace or Cloud admin.',
     loginMethods: ['google'],
     gates: [
       {
         kind: 'terms',
         detail:
-          "The key page says a new user accepts the Terms of Service before AI Studio creates a default project. That acceptance is the person's.",
+          'The person accepts the Google Terms of Service and the Gemini API Additional Terms of Service, and must be 18 or older.',
+      },
+      {
+        kind: 'phone',
+        detail:
+          'Some free tier projects and accounts require mobile device verification, a QR code scanned with a physical phone and checked with reCAPTCHA. No phone number is shared. Only the person can do it.',
+      },
+      {
+        kind: 'region',
+        detail:
+          'The Gemini API and AI Studio may only be used in an available region. The person confirms where they are. https://aistudio.google.com/docs/available-regions',
       },
     ],
-    sourceUrl: 'https://ai.google.dev/gemini-api/docs/api-key',
+    sourceUrl: 'https://aistudio.google.com/docs/verification',
     derivation: 'docs',
     verifiedAt: '2026-12-13',
   },

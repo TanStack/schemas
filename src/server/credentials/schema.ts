@@ -57,7 +57,7 @@ const methodFields = {
   }),
   runbook: z.string().meta({
     description:
-      'A few sentences of markdown. Starts from a person who already owns the account. No click-path. A human-only step is named so the agent stops and hands it back.',
+      'A few sentences of markdown. Starts from an account that exists, with the person signed in (signup says how it is created). No click-path. A human-only step is named so the agent stops and hands it back.',
   }),
   loginMethods: z.array(z.enum(credentialLoginMethods)).nullable().meta({
     description:
@@ -112,7 +112,7 @@ const signupFields = {
   }),
   runbook: z.string().meta({
     description:
-      "A few sentences of markdown. How an agent creates the account for its person, with that person's details. No click-path. A human-only step is named so the agent stops and hands it back.",
+      "A few sentences of markdown. How an agent creates the account for its person, with that person's details and consent. No click-path. A human-only step is named so the agent stops and hands it back.",
   }),
   loginMethods: methodFields.loginMethods,
   gates: z
@@ -149,7 +149,11 @@ export const credentialSignupSchema = credentialSignupInputSchema
         'True when verifiedAt is more than 90 days before the response. The signup is still served.',
     }),
   })
-  .meta({ id: 'CredentialSignup' })
+  .meta({
+    id: 'CredentialSignup',
+    description:
+      'How an account is created at this provider. The methods start from this account.',
+  })
 
 const recordFields = {
   provider: z

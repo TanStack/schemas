@@ -495,7 +495,7 @@ one file per provider, and are served at
 `GET /v1/providers/{p}/credentials` (MCP `get_provider_credentials`).
 A known provider with no file is `{ recorded: false }`. `signup` replaces
 `signupUrl` (#897): how the account is created, or null when the source
-says nothing. `staleCredentials` on `/v1/status` counts methods and that
+says nothing; methods start from that account. `staleCredentials` on `/v1/status` counts methods and that
 signup when `verifiedAt` is older than 90 days and does not change
 `status`. Human-only gates, including email verification and accepting
 the terms, are handed back to the person.

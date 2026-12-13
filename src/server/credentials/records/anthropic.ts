@@ -17,16 +17,31 @@ export const record: CredentialInput = {
   signup: {
     url: 'https://platform.claude.com/',
     runbook:
-      "Open https://platform.claude.com/ and create a Claude Console account for the person. The page offers Continue with Google and Continue with email. The person supplies the Google account or the email. Continuing agrees to Anthropic's Commercial Terms and Usage Policy, and that acceptance is the person's. The page does not state a card, phone, KYC, or CAPTCHA. If it asks for one, hand it back to the person.",
-    loginMethods: ['google', 'email'],
+      'The person creates this account themselves. Anthropic\'s Usage Policy lists "Utilize automation in account creation" among the things not to do, so an agent does not fill in or submit this signup. Tell the person to open https://platform.claude.com/ and continue with Google or with email; the sign-up page at https://platform.claude.com/ names those two. SSO is also available. Email sign-in has no password: Anthropic mails a link that produces a verification code. Continuing agrees to the Commercial Terms and the Usage Policy. They then give details of their organisation and use case, and buy credits: the minimum is $5, the API has no free tier, and a new account has no free credit. Access is supported only from the listed countries. When they are signed in, use the browser method.',
+    loginMethods: ['email', 'google', 'sso'],
     gates: [
       {
         kind: 'terms',
         detail:
-          "The sign-up page says that by continuing, the person agrees to Anthropic's Commercial Terms and Usage Policy. That acceptance is theirs.",
+          "The Usage Policy prohibits automation in account creation, and continuing agrees to the Commercial Terms and Usage Policy. The whole signup is the person's.",
+      },
+      {
+        kind: 'email',
+        detail:
+          'Email sign-in sends a link that generates a verification code. The person opens their own inbox.',
+      },
+      {
+        kind: 'card',
+        detail:
+          'The API needs prepaid credits, minimum $5, with no free tier or free credit for a new account. The person pays.',
+      },
+      {
+        kind: 'region',
+        detail:
+          'Anthropic supports access only from its listed countries and regions. The person confirms where they are. https://platform.claude.com/docs/en/api/supported-regions',
       },
     ],
-    sourceUrl: 'https://platform.claude.com/',
+    sourceUrl: 'https://www.anthropic.com/legal/aup',
     derivation: 'docs',
     verifiedAt: '2026-12-13',
   },

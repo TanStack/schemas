@@ -13,13 +13,18 @@ export const record: CredentialInput = {
   signup: {
     url: 'https://elevenlabs.io/app/sign-up',
     runbook:
-      "Open https://elevenlabs.io/app/sign-up and create the person's account. The account page says email and password, Google, or Apple. The person supplies those details. Email sign-up asks the person to open a verification link before the account can be used. Google and Apple do not. The same page says GitHub and Facebook are no longer sign-in options. It does not state a card, phone, KYC, or CAPTCHA. If the page asks for one, hand it back to the person.",
-    loginMethods: ['email', 'google', 'apple'],
+      "Open https://elevenlabs.io/app/sign-up. The signup page offers Google, SSO, or an email and password. The account documentation also names Apple and says GitHub and Facebook are no longer sign-in options. Use the person's own email and accurate details, with their consent: the Terms of Service require accurate information, and someone registering for another person must be authorised by them. With email, ElevenLabs sends a verification link that must be clicked before the service can be used. The account documentation says Google and Apple sign-ups are verified automatically. Signing up agrees to the Terms of Service, which require age 18 or the age of majority. The Free plan is $0 and no page states a card for it. The CLI method can also create the account in the browser. The agreement and the verification link are the person's.",
+    loginMethods: ['email', 'google', 'apple', 'sso'],
     gates: [
+      {
+        kind: 'terms',
+        detail:
+          'Signing up agrees to the Terms of Service and acknowledges the Privacy Policy. The person must be 18 or the age of majority, and accepts them.',
+      },
       {
         kind: 'email',
         detail:
-          'The account page says an email sign-up asks the person to open a verification link before they can use the service. Google and Apple sign-up do not. Opening the link is theirs.',
+          'An email sign-up gets a verification link from ElevenLabs. The person clicks it from their own inbox.',
       },
     ],
     sourceUrl: 'https://elevenlabs.io/docs/overview/administration/account',
