@@ -19,8 +19,10 @@ import { and, eq, inArray, isNotNull, isNull } from 'drizzle-orm'
 
 import type { Db } from '#/db/index.ts'
 import { cacheMeta, models, probeObservations } from '#/db/schema.ts'
+import { azureDeploymentMap } from '#/server/providers/probes/azure.ts'
 import {
   CHECK_FACTS,
+  chatProbeUrl,
   classifyProbeResponse,
   probeBody,
   probeChecks,
@@ -285,6 +287,8 @@ export type ProbeReason = 'new' | 'confirm' | 'reverify' | 'retry'
 export interface PlannedProbe {
   probe: ChatCompletionsProbe
   rawId: string
+  /** Value of `model` on the wire. The catalog id when there is no map. */
+  wireModel: string
   check: ProbeCheck
   reason: ProbeReason
   /** Each fact's newest decided value before this run, for the disagreement log. */
@@ -373,6 +377,11 @@ export function planProbes(
     })
     // Exact route only: a fact observed on another route binds nothing.
     if (route !== probe.route) continue
+    const mapped = probe.deployments?.get(row.rawId)
+    // A deployment map probes only the rawIds it states. The wire name
+    // is the deployment; the observation stays on the catalog rawId.
+    if (probe.deployments && mapped === undefined) continue
+    const wireModel = mapped ?? row.rawId
     for (const check of probeChecks(probe)) {
       const priors: PlannedProbe['priors'] = {}
       let due: { reason: ProbeReason; at: number } | null = null
@@ -395,6 +404,7 @@ export function planProbes(
       candidates.push({
         probe,
         rawId: row.rawId,
+        wireModel,
         check,
         reason,
         priors,
@@ -478,8 +488,53 @@ export async function runProbes(deps: ProbeDeps): Promise<ProbeRunOutcome> {
       })
       continue
     }
+    const located = chatProbeUrl(probe, deps.secrets)
+    if ('skip' in located) {
+      outcome.skipped.push({ provider: probe.provider, reason: located.skip })
+      continue
+    }
+    let resolved: ChatCompletionsProbe = { ...probe, url: located.url }
+    if (probe.deploymentList || probe.deploymentsEnv) {
+      const origin = new URL(located.url).origin
+      const mapped = await azureDeploymentMap(
+        origin,
+        key,
+        deps.secrets,
+        probe.deploymentsEnv,
+        fetcher,
+      )
+      if ('skip' in mapped) {
+        outcome.skipped.push({ provider: probe.provider, reason: mapped.skip })
+        continue
+      }
+      if ('failed' in mapped) {
+        outcome.failed++
+        const message = redactKey(mapped.failed.message, key)
+        console.error(
+          JSON.stringify({
+            job: 'probe',
+            provider: probe.provider,
+            status: mapped.failed.status,
+            failed: message,
+          }),
+        )
+        noteIngest(
+          ingestFailedEvent(
+            'probe',
+            probe.provider,
+            message,
+            mapped.failed.url,
+          ),
+        )
+        continue
+      }
+      resolved = {
+        ...resolved,
+        deployments: mapped.deployments,
+      }
+    }
     keys.set(probe.provider, key)
-    active.push(probe)
+    active.push(resolved)
   }
   for (const skip of outcome.skipped)
     log({ skip: skip.provider, reason: skip.reason })
@@ -516,15 +571,21 @@ export async function runProbes(deps: ProbeDeps): Promise<ProbeRunOutcome> {
 
   // Providers whose key, billing or quota failed: no more requests this run.
   const stopped = new Set<string>()
-  for (const { probe, rawId, check, reason, priors } of planned) {
+  for (const { probe, rawId, wireModel, check, reason, priors } of planned) {
     if (stopped.has(probe.provider)) {
       outcome.backlog++
       continue
     }
     const key = keys.get(probe.provider)!
-    const body = probeBody(check, rawId, probe.tokensParam)
+    const body = probeBody(check, wireModel, probe.tokensParam)
     outcome.sent++
-    const { status, text } = await sendProbe(probe.url, body, key, fetcher)
+    const { status, text } = await sendProbe(
+      probe.url,
+      body,
+      key,
+      fetcher,
+      probe.keyHeader,
+    )
     const result = classifyProbeResponse(
       check,
       status,
