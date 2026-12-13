@@ -422,13 +422,23 @@ so a laptop build uses the development values from `.env.local`.
    bytes), `ADMIN_KEY`, and optionally provider keys — `OPENAI_API_KEY`,
    `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, `XAI_API_KEY`,
    `ELEVENLABS_API_KEY`, `FAL_KEY`, `ARK_API_KEY`. Azure's probe also
-   takes `AZURE_OPENAI_API_KEY` and `AZURE_OPENAI_ENDPOINT` (the resource
-   base, `https://<name>.openai.azure.com`; the cron calls
-   `<endpoint>/openai/v1/chat/completions`). `AZURE_OPENAI_DEPLOYMENTS`
-   is optional `deployment=rawId` pairs. When it is set, that is the
-   whole deployment map. When it is empty, the cron reads the data-plane
-   deployments list and uses only items that state a `model`. A missing
-   key or endpoint skips Azure. Providers without keys are
+   takes `AZURE_OPENAI_API_KEY` (already in `WORKER_SECRETS`) and
+   `AZURE_OPENAI_ENDPOINT` (the resource base,
+   `https://<name>.openai.azure.com`; the cron calls
+   `<endpoint>/openai/v1/chat/completions` with the `api-key` header).
+   Set the endpoint the same way as a provider key, and name it in
+   `WORKER_SECRETS`:
+
+   ```bash
+   src secret set AZURE_OPENAI_ENDPOINT --env development < endpoint.txt
+   src secret set AZURE_OPENAI_ENDPOINT --env production < endpoint.txt
+   ```
+
+   `AZURE_OPENAI_DEPLOYMENTS` is optional `deployment=rawId` pairs and
+   stays out of `WORKER_SECRETS`. Every declared secret is required, and
+   a missing one skips the deploy. When the map is unset, the cron reads
+   the data-plane deployments list and uses only items that state a
+   `model`. A missing key or endpoint skips Azure. Providers without keys are
    skipped with a recorded warning (OpenRouter needs none; Anthropic's spec
    sync is also keyless). `ARK_API_KEY` is the exception: it is optional and
    only upgrades BytePlus's model catalog from the embedded one to Ark's live

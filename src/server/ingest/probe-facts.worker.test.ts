@@ -532,7 +532,7 @@ describe('azure probe (#877)', () => {
     expect(outcome.sent).toBe(0)
   })
 
-  it('retries a bearer 401 on the v1 route with api-key', async () => {
+  it('sends api-key and reports a 401 without a second try', async () => {
     await pollProviderModels(
       { db: getDb(env), kv: env.SCHEMA_CACHE, secrets: {}, now: () => T0 },
       {
@@ -560,22 +560,13 @@ describe('azure probe (#877)', () => {
       now: () => T0,
       fetch: (_url, init) => {
         const header = new Headers(init?.headers)
-        const authorization = header.get('authorization')
-        headers.push(authorization ?? `api-key`)
-        if (authorization) {
-          return Promise.resolve(new Response('no', { status: 401 }))
-        }
-        return Promise.resolve(
-          new Response(limitsBody(), {
-            status: 400,
-            headers: { 'content-type': 'application/json' },
-          }),
-        )
+        headers.push(header.get('api-key') ?? header.get('authorization') ?? '')
+        return Promise.resolve(new Response('no', { status: 401 }))
       },
       probes: [probe],
     })
-    expect(headers).toEqual([`Bearer ${KEY}`, 'api-key'])
-    expect(outcome).toMatchObject({ sent: 2, decided: 1, failed: 0 })
+    expect(headers).toEqual([KEY])
+    expect(outcome).toMatchObject({ sent: 1, decided: 0, failed: 1 })
   })
 
   it('sends the deployment name and serves the catalog rawId', async () => {

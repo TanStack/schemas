@@ -9,7 +9,6 @@ import { sourceSecret } from './secrets.ts'
 import {
   azureDeploymentMap,
   azureDeploymentsUrl,
-  azureKeyAttempt,
   readAzureDeployments,
 } from '../src/server/providers/probes/azure.ts'
 import {
@@ -90,7 +89,6 @@ async function dryRunChat(
     const mapped = await azureDeploymentMap(
       origin,
       key,
-      header,
       secrets,
       probe.deploymentsEnv,
       fetch,
@@ -104,7 +102,6 @@ async function dryRunChat(
       process.exit(1)
     }
     wire = mapped.deployments
-    header = mapped.keyHeader ?? header
     console.log(
       `mapping: ${mapped.source} (${String(wire.size)} rawIds)${header ? `, auth ${header}` : ''}`,
     )
@@ -115,7 +112,7 @@ async function dryRunChat(
       const models = await probeGet(
         `${origin}/openai/v1/models`,
         key,
-        header ?? 'bearer',
+        header ?? 'api-key',
       )
       const read = readAzureDeployments(models.text)
       console.log(
@@ -137,21 +134,13 @@ async function dryRunChat(
     }
     for (const check of checks) {
       const body = probeBody(check, deployment, probe.tokensParam)
-      // Same fallback as the cron: only an unpinned Azure v1 route retries.
-      const attempt = probe.endpointEnv
-        ? await azureKeyAttempt(header, (next) =>
-            sendProbe(located.url, body, key, fetch, next),
-          )
-        : {
-            result: await sendProbe(located.url, body, key, fetch, header),
-            keyHeader: header ?? ('bearer' as const),
-            retried: false,
-          }
-      if (attempt.retried && attempt.keyHeader !== header) {
-        header = attempt.keyHeader
-        console.log(`auth ${header}`)
-      }
-      const { status, text } = attempt.result
+      const { status, text } = await sendProbe(
+        located.url,
+        body,
+        key,
+        fetch,
+        header,
+      )
       const outcome = classifyProbeResponse(
         check,
         status,

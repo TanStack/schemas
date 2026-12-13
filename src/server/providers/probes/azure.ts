@@ -1,5 +1,4 @@
 import { probeFailure, probeGet } from './chat-completions.ts'
-import type { ProbeKeyHeader } from './chat-completions.ts'
 
 /**
  * Azure OpenAI's v1 chat route (issue #877). The resource host is
@@ -101,30 +100,9 @@ export type AzureMapResult =
   | {
       deployments: Map<string, string>
       source: 'env' | 'list'
-      /** Header the list accepted. Unset when the list was not called. */
-      keyHeader?: ProbeKeyHeader
     }
   | { skip: string }
   | { failed: { status: number; message: string; url: string } }
-
-/**
- * One request, then `api-key` if a bearer try is 401 and the probe did
- * not pin a header. A second 401 is the first result: the key is rejected
- * either way. `preferred` set means do not try the other header.
- */
-export async function azureKeyAttempt<T extends { status: number }>(
-  preferred: ProbeKeyHeader | undefined,
-  send: (header: ProbeKeyHeader) => Promise<T>,
-): Promise<{ result: T; keyHeader: ProbeKeyHeader; retried: boolean }> {
-  const first = preferred ?? 'bearer'
-  const result = await send(first)
-  if (result.status !== 401 || preferred !== undefined || first !== 'bearer') {
-    return { result, keyHeader: first, retried: false }
-  }
-  const retry = await send('api-key')
-  if (retry.status === 401) return { result, keyHeader: first, retried: true }
-  return { result: retry, keyHeader: 'api-key', retried: true }
-}
 
 function envText(secrets: object, name: string | undefined): string {
   if (!name) return ''
@@ -141,7 +119,6 @@ function envText(secrets: object, name: string | undefined): string {
 export async function azureDeploymentMap(
   origin: string,
   key: string,
-  keyHeader: ProbeKeyHeader | undefined,
   secrets: object,
   deploymentsEnv: string | undefined,
   fetcher: typeof fetch,
@@ -155,10 +132,8 @@ export async function azureDeploymentMap(
     return { deployments: parsed.deployments, source: 'env' }
   }
   const url = azureDeploymentsUrl(origin)
-  const attempt = await azureKeyAttempt(keyHeader, (header) =>
-    probeGet(url, key, header, fetcher),
-  )
-  const { status, text } = attempt.result
+  // Resource-key auth is the `api-key` header. A 401 is the failure.
+  const { status, text } = await probeGet(url, key, 'api-key', fetcher)
   if (status === 404) {
     return { skip: 'deployments list is not on the data plane' }
   }
@@ -183,6 +158,5 @@ export async function azureDeploymentMap(
   return {
     deployments: listed.deployments,
     source: 'list',
-    keyHeader: attempt.keyHeader,
   }
 }

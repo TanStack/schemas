@@ -35,7 +35,8 @@ export const LLMGATEWAY_KEY_SECRET = 'LLMGATEWAY_API_KEY'
  * no `api-version`). The wire `model` is a deployment name, never the
  * catalog id. `deploymentsEnv` (`deployment=rawId` pairs) is the map
  * when set; otherwise the data-plane deployments list's `model` field.
- * An item that states no `model` is not probed. A missing key or
+ * An item that states no `model` is not probed. Requests send the
+ * `api-key` header; a 401 is a failure. A missing key or
  * endpoint is a logged skip. `checks` stays empty until a captured 400
  * is in `fixtures/probe-responses.json`: the dry run tries `limits`,
  * `replay` and `off` while the list is empty, and the cron sends none.
@@ -96,6 +97,8 @@ export const chatProbes: Array<ChatCompletionsProbe> = [
     chatPath: AZURE_CHAT_PATH,
     route: 'chat/completions',
     keyEnv: 'AZURE_OPENAI_API_KEY',
+    // Resource-key auth. Bearer is an Entra token, which this probe does not hold.
+    keyHeader: 'api-key',
     deploymentsEnv: 'AZURE_OPENAI_DEPLOYMENTS',
     deploymentList: true,
     // The v1 document caps output with this field, as OpenAI does.

@@ -19,10 +19,7 @@ import { and, eq, inArray, isNotNull, isNull } from 'drizzle-orm'
 
 import type { Db } from '#/db/index.ts'
 import { cacheMeta, models, probeObservations } from '#/db/schema.ts'
-import {
-  azureDeploymentMap,
-  azureKeyAttempt,
-} from '#/server/providers/probes/azure.ts'
+import { azureDeploymentMap } from '#/server/providers/probes/azure.ts'
 import {
   CHECK_FACTS,
   chatProbeUrl,
@@ -502,7 +499,6 @@ export async function runProbes(deps: ProbeDeps): Promise<ProbeRunOutcome> {
       const mapped = await azureDeploymentMap(
         origin,
         key,
-        probe.keyHeader,
         deps.secrets,
         probe.deploymentsEnv,
         fetcher,
@@ -535,7 +531,6 @@ export async function runProbes(deps: ProbeDeps): Promise<ProbeRunOutcome> {
       resolved = {
         ...resolved,
         deployments: mapped.deployments,
-        ...(mapped.keyHeader ? { keyHeader: mapped.keyHeader } : {}),
       }
     }
     keys.set(probe.provider, key)
@@ -584,28 +579,13 @@ export async function runProbes(deps: ProbeDeps): Promise<ProbeRunOutcome> {
     const key = keys.get(probe.provider)!
     const body = probeBody(check, wireModel, probe.tokensParam)
     outcome.sent++
-    // Only Azure's v1 route is documented with both headers. A pinned
-    // header, or any other provider, is one request.
-    const attempt = probe.endpointEnv
-      ? await azureKeyAttempt(probe.keyHeader, (header) =>
-          sendProbe(probe.url, body, key, fetcher, header),
-        )
-      : {
-          result: await sendProbe(
-            probe.url,
-            body,
-            key,
-            fetcher,
-            probe.keyHeader,
-          ),
-          keyHeader: probe.keyHeader ?? ('bearer' as const),
-          retried: false,
-        }
-    if (attempt.retried && attempt.keyHeader !== probe.keyHeader) {
-      outcome.sent++
-      probe.keyHeader = attempt.keyHeader
-    }
-    const { status, text } = attempt.result
+    const { status, text } = await sendProbe(
+      probe.url,
+      body,
+      key,
+      fetcher,
+      probe.keyHeader,
+    )
     const result = classifyProbeResponse(
       check,
       status,

@@ -3,7 +3,6 @@ import { describe, expect, it } from 'vitest'
 import {
   azureDeploymentMap,
   azureDeploymentsUrl,
-  azureKeyAttempt,
   azureOrigin,
   parseDeploymentMap,
   readAzureDeployments,
@@ -90,7 +89,6 @@ describe('azure deployment map', () => {
     const mapped = await azureDeploymentMap(
       'https://contoso.openai.azure.com',
       'key',
-      undefined,
       { AZURE_OPENAI_DEPLOYMENTS: 'my-deploy=gpt-4o-mini' },
       'AZURE_OPENAI_DEPLOYMENTS',
       (url) => {
@@ -109,7 +107,6 @@ describe('azure deployment map', () => {
     const listed = await azureDeploymentMap(
       'https://contoso.openai.azure.com',
       'key',
-      undefined,
       {},
       'AZURE_OPENAI_DEPLOYMENTS',
       () =>
@@ -127,7 +124,6 @@ describe('azure deployment map', () => {
     const unnamed = await azureDeploymentMap(
       'https://contoso.openai.azure.com',
       'key',
-      undefined,
       {},
       undefined,
       () => Promise.resolve(Response.json({ data: [{ id: 'gpt-4o-mini' }] })),
@@ -135,27 +131,27 @@ describe('azure deployment map', () => {
     expect(unnamed).toEqual({ skip: 'deployments list states no model id' })
   })
 
-  it('tries api-key when a bearer deployments list is 401', async () => {
+  it('sends api-key and reports a 401', async () => {
     const headers: Array<string> = []
     const mapped = await azureDeploymentMap(
       'https://contoso.openai.azure.com',
       'key',
-      undefined,
       {},
       undefined,
       (_url, init) => {
         const header = new Headers(init?.headers)
-        headers.push(header.get('authorization') ?? header.get('api-key') ?? '')
-        if (header.get('authorization')) {
-          return Promise.resolve(new Response('no', { status: 401 }))
-        }
-        return Promise.resolve(
-          Response.json({ data: [{ id: 'my-deploy', model: 'gpt-4o-mini' }] }),
-        )
+        headers.push(header.get('api-key') ?? header.get('authorization') ?? '')
+        return Promise.resolve(new Response('no', { status: 401 }))
       },
     )
-    expect(headers).toEqual(['Bearer key', 'key'])
-    expect(mapped).toMatchObject({ source: 'list', keyHeader: 'api-key' })
+    expect(headers).toEqual(['key'])
+    expect(mapped).toEqual({
+      failed: {
+        status: 401,
+        url: 'https://contoso.openai.azure.com/openai/deployments?api-version=2024-10-21',
+        message: 'deployments list: 401',
+      },
+    })
   })
 })
 
@@ -165,23 +161,5 @@ describe('azureOrigin', () => {
       origin: 'https://contoso.openai.azure.com',
     })
     expect(azureOrigin('not a url')).toEqual({ error: 'is not a URL' })
-  })
-})
-
-it('does not retry a pinned header or a non-401', async () => {
-  let calls = 0
-  const pinned = await azureKeyAttempt('bearer', () => {
-    calls++
-    return Promise.resolve({ status: 401 })
-  })
-  expect(pinned.retried).toBe(false)
-  expect(calls).toBe(1)
-  const ok = await azureKeyAttempt(undefined, () =>
-    Promise.resolve({ status: 400 }),
-  )
-  expect(ok).toEqual({
-    result: { status: 400 },
-    keyHeader: 'bearer',
-    retried: false,
   })
 })
