@@ -87,7 +87,7 @@ export type ServiceStatus = {
      */
     staleProbes?: number
     /**
-     * Present only when a credential method on this provider was verified more than 90 days ago. The method stays served. Does not change status. Update the provider file under src/server/credentials/records/.
+     * Present only when a credential method or the signup on this provider was verified more than 90 days ago. Each stale entry counts as one. The record stays served. Does not change status. Update the provider file under src/server/credentials/records/.
      */
     staleCredentials?: number
     /**
@@ -651,19 +651,34 @@ export type CredentialMethod = {
    */
   runbook: string
   /**
-   * How the source says a person signs in. null when the source does not say. An empty array is not used.
+   * How the source says a person signs in. x is an X account. null when the source does not say. An empty array is not used. The list is what that page names, not a claim that no other method exists.
    */
   loginMethods: Array<
-    'email' | 'google' | 'github' | 'apple' | 'microsoft' | 'phone' | 'sso'
+    | 'email'
+    | 'google'
+    | 'github'
+    | 'apple'
+    | 'microsoft'
+    | 'phone'
+    | 'sso'
+    | 'x'
   > | null
   /**
-   * Gates the source states for this method. Empty means the source names none of card, phone, KYC, waitlist, region, or CAPTCHA. It does not mean the console cannot ask.
+   * Gates the source states for this method. Empty means the source names none of card, phone, KYC, waitlist, region, CAPTCHA, email verification, or accepting the terms. It does not mean the console cannot ask.
    */
   gates: Array<{
     /**
-     * A human-only step the source states. The agent stops and hands it back.
+     * A human-only step the source states. The agent stops and hands it back. email: the person opens a verification message. terms: the person accepts the provider terms. Those two are stated for signup.
      */
-    kind: 'card' | 'phone' | 'kyc' | 'waitlist' | 'region' | 'captcha'
+    kind:
+      | 'card'
+      | 'phone'
+      | 'kyc'
+      | 'waitlist'
+      | 'region'
+      | 'captcha'
+      | 'email'
+      | 'terms'
     /**
      * What the source says about this gate, including the handoff.
      */
@@ -691,8 +706,69 @@ export type CredentialMethod = {
   stale: boolean
 }
 
+export type CredentialSignup = {
+  /**
+   * Page where the account is created.
+   */
+  url: string
+  /**
+   * A few sentences of markdown. How an agent creates the account for its person, with that person's details. No click-path. A human-only step is named so the agent stops and hands it back.
+   */
+  runbook: string
+  /**
+   * How the source says a person signs in. x is an X account. null when the source does not say. An empty array is not used. The list is what that page names, not a claim that no other method exists.
+   */
+  loginMethods: Array<
+    | 'email'
+    | 'google'
+    | 'github'
+    | 'apple'
+    | 'microsoft'
+    | 'phone'
+    | 'sso'
+    | 'x'
+  > | null
+  /**
+   * Gates the source states for creating the account. Empty means the source names none. It does not mean the page cannot ask.
+   */
+  gates: Array<{
+    /**
+     * A human-only step the source states for creating the account. The agent stops and hands it back. email: the person opens a verification message. terms: the person accepts the provider terms.
+     */
+    kind:
+      | 'card'
+      | 'phone'
+      | 'kyc'
+      | 'waitlist'
+      | 'region'
+      | 'captcha'
+      | 'email'
+      | 'terms'
+    /**
+     * What the source says about this gate, including the handoff.
+     */
+    detail: string
+  }>
+  /**
+   * The provider page this signup was read from.
+   */
+  sourceUrl: string
+  /**
+   * docs: read from the provider documentation on verifiedAt. performed: an agent ran this method on verifiedAt. A docs record is not a performed one.
+   */
+  derivation: 'docs' | 'performed'
+  /**
+   * YYYY-MM-DD. For derivation docs, the day the source was read. For derivation performed, the day an agent ran the flow. A date older than 90 days is still served and counted on GET /v1/status staleCredentials.
+   */
+  verifiedAt: string
+  /**
+   * True when verifiedAt is more than 90 days before the response. The signup is still served.
+   */
+  stale: boolean
+}
+
 /**
- * How an agent obtains this provider's API key. The agent does the obtaining. modelschemas only records the method.
+ * How an agent obtains this provider's API key, and how the account is created when signup is set. The agent does the obtaining. modelschemas only records the method.
  */
 export type CredentialRecord = {
   /**
@@ -720,9 +796,9 @@ export type CredentialRecord = {
    */
   consoleUrl: string | null
   /**
-   * Where a person creates an account. null when the source names no separate signup URL. Runbooks do not perform signup.
+   * How an agent creates the account, with stale set from verifiedAt. null when the source says nothing about creating an account.
    */
-  signupUrl: string | null
+  signup: CredentialSignup | null
   /**
    * What the source says about free credit or a free tier, including that it states no amount. null when the source says nothing about credit.
    */
@@ -740,7 +816,7 @@ export type CredentialRecord = {
    */
   methods: Array<CredentialMethod>
   /**
-   * True when any method is stale. Stale methods are still served.
+   * True when any method or the signup is stale. Stale entries are still served.
    */
   stale: boolean
   /**

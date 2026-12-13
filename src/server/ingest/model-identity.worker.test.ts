@@ -9,7 +9,10 @@ import { anthropicProvider } from '#/server/providers/anthropic.ts'
 import { geminiProvider } from '#/server/providers/gemini.ts'
 import { openaiProvider } from '#/server/providers/openai.ts'
 import { openrouterProvider } from '#/server/providers/openrouter.ts'
-import { provider as vercel } from '#/server/providers/adapters/vercel.ts'
+import {
+  parseVercelModels,
+  provider as vercel,
+} from '#/server/providers/adapters/vercel.ts'
 import { provider as azure } from '#/server/providers/adapters/azure.ts'
 import { provider as groq } from '#/server/providers/adapters/groq.ts'
 import { provider as huggingface } from '#/server/providers/adapters/huggingface.ts'
@@ -982,6 +985,35 @@ describe('name-inferred links and chain roots (#719)', () => {
     expect(await row(d, 'identity-back', 'w')).toMatchObject({
       sameAsModelId: null,
       sameAsInference: null,
+    })
+  })
+
+  it('links a Vercel tier row to its base and leaves a model id that ends in -fast alone (#906)', async () => {
+    const d = deps()
+    await pollFixture(d, openaiProvider, [{ rawId: 'gpt-5.5' }])
+    // Names as https://ai-gateway.vercel.sh/v1/models gives them (2026-12-13).
+    const listed = parseVercelModels(
+      {
+        data: [
+          { id: 'openai/gpt-5.5', name: 'GPT 5.5' },
+          { id: 'openai/gpt-5.5-fast', name: 'GPT 5.5 (Fast)' },
+          { id: 'zai/glm-5.3', name: 'GLM 5.3' },
+          { id: 'zai/glm-5.3-fast', name: 'GLM 5.3 Fast' },
+        ],
+      },
+      { url: 'https://example.com/models', hash: 'h', extractedAt: 'now' },
+    )
+    await pollFixture(d, vercel, listed)
+    await reconcileSameAs(d.db, NOW)
+    const tier = await getModelDetail(d.db, 'vercel', 'openai/gpt-5.5-fast')
+    expect(tier?.sameAs).toEqual({ provider: 'openai', rawId: 'gpt-5.5' })
+    expect(tier?.factSources?.sameAs).toMatchObject({
+      path: 'data[].name',
+      variant: 'fast',
+    })
+    expect(await row(d, 'vercel', 'zai/glm-5.3-fast')).toMatchObject({
+      upstreamProvider: 'zai',
+      upstreamRawId: 'glm-5.3-fast',
     })
   })
 
