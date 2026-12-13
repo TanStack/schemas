@@ -1,0 +1,8 @@
+[
+  {
+    "providerId": "zai",
+    "event": "ingest_failed",
+    "errorIncludes": "states no output",
+    "reason": "Z.AI's OpenAPI document no longer words the per-model output limits in the clause shape the parser reads, and the parser deliberately refuses to guess a cap until the upstream wording is captured in a test."
+  }
+]
