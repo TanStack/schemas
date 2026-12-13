@@ -4,6 +4,15 @@ Non-additive changes to the catalog and estimate API. Package release
 steps stay in the README under "Releasing on npm". npm package changelogs
 are written by changesets.
 
+**Breaking (#897):** `CredentialRecord.signupUrl` is removed. `signup` is
+a `CredentialSignup` or null: `url`, `runbook`, `loginMethods`, `gates`,
+`sourceUrl`, `derivation`, `verifiedAt`, and served `stale`. Null means
+the source says nothing about creating an account. Gate kinds gain
+`email` (the person opens a verification message) and `terms` (the person
+accepts the provider terms). Login methods gain `x` (an X account).
+`stale` on the record, and `staleCredentials` on `GET /v1/status`, count
+the signup's `verifiedAt` the same way they count a method.
+
 **Added (#755):** `completeness` on `GET /v1/status` and `GET /v1/providers`
 gains `unresolvedStatedUpstreams`, the number of live models that state an
 upstream whose namespace names a catalogued provider and whose link is

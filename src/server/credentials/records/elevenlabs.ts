@@ -10,7 +10,22 @@ export const record: CredentialInput = {
   keyFormat:
     'The secret is shown once, as the response field xi-api-key on the service-account create call. The dashboard then shows the name and the last four characters.',
   consoleUrl: 'https://elevenlabs.io/app/api/api-keys',
-  signupUrl: null,
+  signup: {
+    url: 'https://elevenlabs.io/app/sign-up',
+    runbook:
+      "Open https://elevenlabs.io/app/sign-up and create the person's account. The account page says email and password, Google, or Apple. The person supplies those details. Email sign-up asks the person to open a verification link before the account can be used. Google and Apple do not. The same page says GitHub and Facebook are no longer sign-in options. It does not state a card, phone, KYC, or CAPTCHA. If the page asks for one, hand it back to the person.",
+    loginMethods: ['email', 'google', 'apple'],
+    gates: [
+      {
+        kind: 'email',
+        detail:
+          'The account page says an email sign-up asks the person to open a verification link before they can use the service. Google and Apple sign-up do not. Opening the link is theirs.',
+      },
+    ],
+    sourceUrl: 'https://elevenlabs.io/docs/overview/administration/account',
+    derivation: 'docs',
+    verifiedAt: '2026-12-13',
+  },
   freeCredit: null,
   methods: [
     {

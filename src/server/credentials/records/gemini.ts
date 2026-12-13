@@ -10,7 +10,22 @@ export const record: CredentialInput = {
   envVar: 'GEMINI_API_KEY',
   keyFormat: null,
   consoleUrl: 'https://aistudio.google.com/apikey',
-  signupUrl: 'https://aistudio.google.com/',
+  signup: {
+    url: 'https://aistudio.google.com/',
+    runbook:
+      "Open https://aistudio.google.com/ with the person's Google account. A new user accepts the Terms of Service, and that acceptance is the person's. Google AI Studio then creates a default Cloud project. The key page does not say how to create the Google account, and it does not state a card, phone, KYC, or CAPTCHA for that acceptance. If the account cannot create a project, the page says to ask the person's Google Workspace or Cloud admin.",
+    loginMethods: ['google'],
+    gates: [
+      {
+        kind: 'terms',
+        detail:
+          "The key page says a new user accepts the Terms of Service before AI Studio creates a default project. That acceptance is the person's.",
+      },
+    ],
+    sourceUrl: 'https://ai.google.dev/gemini-api/docs/api-key',
+    derivation: 'docs',
+    verifiedAt: '2026-12-13',
+  },
   freeCredit:
     'The key page says a new user who accepts the Terms of Service gets a default project and a key, and mentions a free tier. It states no credit amount. Imported projects may need project verification before that tier.',
   methods: [

@@ -426,8 +426,8 @@ ones).
   Errors are always `{ error: { code, message } }` with remediation hints.
 - **Spec components from zod**: the RateCard family (`packages/rate-card`)
   and `CompactPricing`, `PricingRange`, `ModelReasoning`, `ChatRequestMap`
-  (`src/server/api-schemas.ts`) and `CredentialMethod`, `CredentialRecord`,
-  `CredentialUnrecorded` (`src/server/credentials/schema.ts`) are zod schemas with a `.meta` id; the TS
+  (`src/server/api-schemas.ts`) and `CredentialMethod`, `CredentialSignup`,
+  `CredentialRecord`, `CredentialUnrecorded` (`src/server/credentials/schema.ts`) are zod schemas with a `.meta` id; the TS
   types are inferred from them and `openapi.ts` writes every id'd schema
   into `components.schemas`. Change the zod schema, not a hand-written
   component (the rest of `openapi.ts` is still hand-written). A spec change
@@ -483,9 +483,12 @@ ones).
 Credential records (#837) live in `src/server/credentials/records/<id>.ts`,
 one file per provider, and are served at
 `GET /v1/providers/{p}/credentials` (MCP `get_provider_credentials`).
-A known provider with no file is `{ recorded: false }`. `staleCredentials`
-on `/v1/status` counts methods whose `verifiedAt` is older than 90 days
-and does not change `status`. Human-only gates are handed back to the person.
+A known provider with no file is `{ recorded: false }`. `signup` replaces
+`signupUrl` (#897): how the account is created, or null when the source
+says nothing. `staleCredentials` on `/v1/status` counts methods and that
+signup when `verifiedAt` is older than 90 days and does not change
+`status`. Human-only gates, including email verification and accepting
+the terms, are handed back to the person.
 
 API map: `GET /v1` (index) · `/v1/status` · `/v1/providers[/{p}[/models|/credentials]]` ·
 `/v1/models[?activity,provider,capability,q,pricing]` · `/v1/models/{p}/{id}` ·
