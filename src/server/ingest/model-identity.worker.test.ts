@@ -9,7 +9,10 @@ import { anthropicProvider } from '#/server/providers/anthropic.ts'
 import { geminiProvider } from '#/server/providers/gemini.ts'
 import { openaiProvider } from '#/server/providers/openai.ts'
 import { openrouterProvider } from '#/server/providers/openrouter.ts'
-import { provider as vercel } from '#/server/providers/adapters/vercel.ts'
+import {
+  parseVercelModels,
+  provider as vercel,
+} from '#/server/providers/adapters/vercel.ts'
 import { provider as azure } from '#/server/providers/adapters/azure.ts'
 import { provider as groq } from '#/server/providers/adapters/groq.ts'
 import { provider as huggingface } from '#/server/providers/adapters/huggingface.ts'
@@ -17,6 +20,7 @@ import { provider as lovable } from '#/server/providers/adapters/lovable.ts'
 import { provider as novita } from '#/server/providers/adapters/novita.ts'
 import { provider as perplexity } from '#/server/providers/adapters/perplexity.ts'
 import { provider as together } from '#/server/providers/adapters/together.ts'
+import { getProvider } from '#/server/providers/index.ts'
 import { namespacedUpstreamIdentity } from '#/server/providers/upstream-model.ts'
 import type { ModelInfo, ProviderConfig } from '#/server/providers/types.ts'
 import { getServiceStatus, recordCompleteness } from '#/server/status.ts'
@@ -27,7 +31,12 @@ import {
   pollProviderModels,
 } from './poll-models.ts'
 import type { SyncDeps } from './sync.ts'
-import { ownNamespaces, reconcileSameAs } from './model-identity.ts'
+import {
+  countUnresolvedStatedUpstreams,
+  isOwnNamespace,
+  ownNamespaces,
+  reconcileSameAs,
+} from './model-identity.ts'
 
 const SOURCE = {
   derivation: 'listing' as const,
@@ -979,6 +988,35 @@ describe('name-inferred links and chain roots (#719)', () => {
     })
   })
 
+  it('links a Vercel tier row to its base and leaves a model id that ends in -fast alone (#906)', async () => {
+    const d = deps()
+    await pollFixture(d, openaiProvider, [{ rawId: 'gpt-5.5' }])
+    // Names as https://ai-gateway.vercel.sh/v1/models gives them (2026-12-13).
+    const listed = parseVercelModels(
+      {
+        data: [
+          { id: 'openai/gpt-5.5', name: 'GPT 5.5' },
+          { id: 'openai/gpt-5.5-fast', name: 'GPT 5.5 (Fast)' },
+          { id: 'zai/glm-5.3', name: 'GLM 5.3' },
+          { id: 'zai/glm-5.3-fast', name: 'GLM 5.3 Fast' },
+        ],
+      },
+      { url: 'https://example.com/models', hash: 'h', extractedAt: 'now' },
+    )
+    await pollFixture(d, vercel, listed)
+    await reconcileSameAs(d.db, NOW)
+    const tier = await getModelDetail(d.db, 'vercel', 'openai/gpt-5.5-fast')
+    expect(tier?.sameAs).toEqual({ provider: 'openai', rawId: 'gpt-5.5' })
+    expect(tier?.factSources?.sameAs).toMatchObject({
+      path: 'data[].name',
+      variant: 'fast',
+    })
+    expect(await row(d, 'vercel', 'zai/glm-5.3-fast')).toMatchObject({
+      upstreamProvider: 'zai',
+      upstreamRawId: 'glm-5.3-fast',
+    })
+  })
+
   it('strips a variant the listing states, records it, and a stated link beats an inferred one', async () => {
     const d = deps()
     await pollFixture(d, anthropicProvider, [{ rawId: 'claude-opus-5' }])
@@ -1047,5 +1085,93 @@ describe('name-inferred links and chain roots (#719)', () => {
       (await getModelDetail(d.db, 'identity-mixed-host', 'claude-opus-5'))
         ?.factSources?.sameAs,
     ).toEqual(SOURCE)
+  })
+})
+
+describe('gateway namespace claims (#905)', () => {
+  // Each added spelling, and `inclusionai` which is only a case fold of
+  // ant-ling's `inclusionAI` claim.
+  const claims = [
+    ['grok', 'spacexai'],
+    ['kling', 'klingai'],
+    ['typesafe', 'typesafe-ai'],
+    ['zai', 'z-ai'],
+    ['deepseek', 'deepseek-ai'],
+    ['mistral', 'mistralai'],
+    ['bfl', 'black-forest-labs'],
+    ['stability', 'stabilityai'],
+    ['fal', 'fal-ai'],
+    ['ant-ling', 'inclusionai'],
+  ] as const
+
+  it("resolves each claimed namespace to that provider's row", async () => {
+    const d = deps()
+    const host = 'ns905-host'
+    const listed: Array<{ rawId: string }> = []
+    for (const [providerId, stated] of claims) {
+      const namespaces = getProvider(providerId)?.modelNamespaces
+      expect(namespaces?.length).toBeGreaterThan(0)
+      expect(
+        isOwnNamespace(new Set(namespaces), stated),
+        `${providerId} claims ${stated}`,
+      ).toBe(true)
+      await pollProviderModels(
+        d,
+        stub(`ns905-${providerId}`, [{ rawId: 'native' }], {
+          modelNamespaces: namespaces,
+        }),
+      )
+      listed.push({ rawId: `${stated}/native` })
+    }
+    // A provider id matched by case, and a missing id under a claimed name.
+    listed.push(
+      { rawId: 'NS905-grok/native' },
+      { rawId: 'inclusionai/missing' },
+      { rawId: 'meta-llama/Llama-9' },
+    )
+    await pollProviderModels(d, stub(host, listed, gateway))
+    // Two providers claiming spellings that fold together: no link.
+    await pollProviderModels(
+      d,
+      stub('ns905-fold-a', [{ rawId: 'native' }], {
+        modelNamespaces: ['FoldClaim'],
+      }),
+    )
+    await pollProviderModels(
+      d,
+      stub('ns905-fold-b', [{ rawId: 'native' }], {
+        modelNamespaces: ['foldclaim'],
+      }),
+    )
+    await pollProviderModels(
+      d,
+      stub('ns905-fold-host', [{ rawId: 'foldclaim/native' }], gateway),
+    )
+    await reconcileSameAs(d.db, NOW)
+
+    for (const [providerId, stated] of claims) {
+      expect(
+        (await getModelDetail(d.db, host, `${stated}/native`))?.sameAs,
+      ).toEqual({ provider: `ns905-${providerId}`, rawId: 'native' })
+    }
+    expect(
+      (await getModelDetail(d.db, host, 'NS905-grok/native'))?.sameAs,
+    ).toEqual({ provider: 'ns905-grok', rawId: 'native' })
+    expect(
+      (await getModelDetail(d.db, host, 'inclusionai/missing'))?.sameAs,
+    ).toBeNull()
+    expect(
+      (await getModelDetail(d.db, host, 'meta-llama/Llama-9'))?.sameAs,
+    ).toBeNull()
+    expect(
+      (await getModelDetail(d.db, 'ns905-fold-host', 'foldclaim/native'))
+        ?.sameAs,
+    ).toBeNull()
+
+    const unresolved = await countUnresolvedStatedUpstreams(d.db)
+    // `inclusionai/missing` names ant-ling and matches nothing there.
+    // `meta-llama` and the folded pair name no single provider.
+    expect(unresolved.get(host)).toBe(1)
+    expect(unresolved.get('ns905-fold-host')).toBeUndefined()
   })
 })

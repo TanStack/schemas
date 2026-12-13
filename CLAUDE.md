@@ -347,7 +347,7 @@ ones).
   as `ingest_failed` (job `probe`), and so is a failed request
   (`probeFailure`: 401/402/403/429 stop that provider for the run; a
   timeout or 5xx does not). Its row is appended and the check is retried
-  on a later firing, last in the plan, never parked for the week. A missing key is a logged skip; a
+  on a later firing, last in the plan, never parked for the week. A missing key is a logged skip. Azure (#877) builds its URL from `AZURE_OPENAI_ENDPOINT` (`<endpoint>/openai/v1/chat/completions`, no `api-version`). The wire `model` is a deployment name: `AZURE_OPENAI_DEPLOYMENTS` (`deployment=rawId`) when that value is set, otherwise the data-plane deployments list's `model` field. An item with no `model` is not probed. A missing endpoint skips the same way. The probe sends the `api-key` header, and a 401 is a failure. Azure's `checks` stay empty until a captured 400 is in the probe fixtures. A
   `gateway` entry is never probed. Each provider lists its `checks`: only
   checks a rule reads in its own wording (openai `limits`+`off`, groq
   `limits`+`replay`+`off`, mistral `replay`), so every request is an
@@ -379,11 +379,16 @@ ones).
   (llmgateway, vercel, openrouter, azure, perplexity, lovable,
   amazon-bedrock, replicate official rows, google-vertex-anthropic, groq,
   together, novita, huggingface, fireworks from each model's native
-  `huggingFaceUrl`; not OpenCode, whose AI SDK package column names the
+  `huggingFaceUrl`, fal from an `endpoint_id` whose first segment is
+  not `fal-ai`: `maker/model/…`, #904; `openrouter/router/*` is FAL's
+  proxy to the OpenRouter API and states none; not OpenCode, whose AI SDK package column names the
   wire protocol, not the maker). `absent.upstream: 'unavailable'` (a
   failed per-row load) keeps the stored evidence. OpenRouter states a `:variant`
   id's base when both share a `canonical_slug`; the suffix goes in the
-  evidence as `variant`. A row with stated evidence that resolves to
+  evidence as `variant`. Vercel states a tier row's base by name (#906):
+  `openai/gpt-5.5-fast` is "GPT 5.5 (Fast)" beside "GPT 5.5"
+  (`vercelTierUpstream`); an id that only ends in `-fast` states nothing.
+  A row with stated evidence that resolves to
   nothing is never linked by name. A row with no stated upstream at a
   provider that is not a declared maker may be linked by name (decision
   of 2026-11-21): `originNameKey` (`src/lib/origin-key.ts`, the one
@@ -408,6 +413,8 @@ ones).
   only what changed. Names gateways use for a provider (`google` → gemini)
   are rows in `provider_model_namespaces`, mirrored from
   `ProviderConfig.modelNamespaces` on each poll by `ensureProviderRow`.
+  The match is case-insensitive (`inclusionAI` and `inclusionai` are one
+  claim); a spelling that is not a case fold is another row on that provider.
   `reconcileSameAs` runs once per poll run, across all providers, and
   resolves evidence to `same_as_model_id`: exact id, then alias, then
   dots-as-hyphens, each case-insensitive; ambiguous or missing → null;
@@ -476,9 +483,12 @@ ones).
   `src/server`/`src/lib` code the route calls.
 - **Env**: `.env.local` holds `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`
   (http://localhost:3100 — JWT audiences are origin-bound), `ADMIN_KEY`,
-  optional provider keys (`pnpm run secrets:pull` from Doppler `dev`;
-  `DOPPLER_*` is stripped). Prod: `pnpm run secrets:push` or
-  `wrangler secret put`. README has the full production-setup + runbook.
+  optional provider keys (`pnpm run secrets:pull` from Source
+  `development`). A new provider key is `src secret set NAME --env
+  development` and `--env production`, plus its name in
+  `.source/workflows/deploy.ts`. Production Worker secrets reach the
+  Worker through `syncWorkerSecrets()` on that deploy. README has the
+  full production-setup + runbook.
 
 Credential records (#837) live in `src/server/credentials/records/<id>.ts`,
 one file per provider, and are served at

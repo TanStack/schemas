@@ -233,6 +233,8 @@ const MISTRAL_MAKERS = z.object({
 export const provider: ProviderConfig = {
   id: 'mistral',
   makesOwnModels: true,
+  // Hugging Face org (`mistralai/mistral-large`, #905).
+  modelNamespaces: ['mistralai'],
   displayName: 'Mistral',
   authEnvVar: 'MISTRAL_API_KEY',
   specSourceUrl: MISTRAL_OPENAPI_URL,

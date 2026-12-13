@@ -75,6 +75,8 @@ async function fetchSpec(_env: ProviderSecrets): Promise<SpecFetchResult> {
 
 export const provider: ProviderConfig = {
   id: 'typesafe',
+  // Vercel lists TypeSafe as `typesafe-ai/…` (#905).
+  modelNamespaces: ['typesafe-ai'],
   displayName: 'TypeSafe',
   authEnvVar: 'TYPESAFE_API_KEY',
   specSourceUrl: TYPESAFE_OPENAPI_URL,

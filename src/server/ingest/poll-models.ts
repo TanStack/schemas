@@ -85,6 +85,7 @@ import { loadServedProbeFacts } from './probe-facts.ts'
 import { ensureProviderRow } from './sync.ts'
 import type { SyncDeps } from './sync.ts'
 import {
+  isOwnNamespace,
   ownNamespaces,
   persistUpstreamIdentities,
   reconcileSameAs,
@@ -985,7 +986,9 @@ export async function pollProviderModels(
           : (provider.upstreamModelIdentity?.(info.rawId) ?? null)
     // `groq/compound` on Groq names the host, not an upstream.
     const identity =
-      stated && ownNames.has(stated.providerNamespace) ? null : stated
+      stated && isOwnNamespace(ownNames, stated.providerNamespace)
+        ? null
+        : stated
     // Only changed evidence is written: most rows restate it every poll.
     // An unread source keeps what is stored.
     if (upstreamAbsent !== 'unavailable' && !sameEvidence(existing, identity))
