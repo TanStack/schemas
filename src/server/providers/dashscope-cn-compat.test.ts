@@ -2,7 +2,9 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { dashscopeCompatCovers } from './dashscope-compat.ts'
 import {
+  dashscopeCnPageNames,
   dashscopeFamilyMatches,
+  parseDashscopeCnSupplierRoute,
   parseDashscopeCnCompat,
   parseDashscopeCnDeepResearch,
   parseDashscopeCnRealtime,
@@ -88,5 +90,32 @@ describe('parseDashscopeCnCompat (issue #716)', () => {
         page.replace('、MiniMax（', '、全部第三方模型、MiniMax（'),
       ),
     ).toThrow(/unreadable supported models line/)
+  })
+})
+
+// Supplier calling guides, captured 2026-12-12.
+describe('supplier pages (issue #716)', () => {
+  it('reads the Beijing chat endpoint and matches only an exact id', () => {
+    const glm = fixture('glm-zhipu.md.txt')
+    expect(parseDashscopeCnSupplierRoute(glm)).toBe(
+      'compatible-mode/v1/chat/completions',
+    )
+    expect(dashscopeCnPageNames(glm, 'ZHIPU/GLM-5')).toBe(true)
+    expect(dashscopeCnPageNames(glm, 'ZHIPU/GLM-5.3-Flash')).toBe(true)
+    expect(dashscopeCnPageNames(glm, 'GLM-5.3')).toBe(false)
+    expect(dashscopeCnPageNames('用 a/b-5.3。', 'a/b-5')).toBe(false)
+    expect(dashscopeCnPageNames('用 a/b-5。', 'a/b-5')).toBe(true)
+    expect(dashscopeCnPageNames('用 a/b-5.', 'a/b-5')).toBe(true)
+  })
+  it('throws on a page with no Beijing chat endpoint, or two', () => {
+    expect(() => parseDashscopeCnSupplierRoute('# 其他页面')).toThrow(
+      /Beijing chat endpoint/,
+    )
+    const host = 'https://{WorkspaceId}.cn-beijing.maas.aliyuncs.com'
+    expect(() =>
+      parseDashscopeCnSupplierRoute(
+        `${host}/compatible-mode/v1/chat/completions ${host}/v2/chat/completions`,
+      ),
+    ).toThrow(/Beijing chat endpoint/)
   })
 })
