@@ -292,6 +292,65 @@ describe('together listModels', () => {
   })
 })
 
+describe('together native-thinking page that parses no evidence', () => {
+  // Production, 2026-12-13: "together native thinking: parsed no evidence
+  // from https://docs.together.ai/docs/deepseek-v4-quickstart.md" failed the
+  // whole Together poll 29 times. The page below is the stored quickstart
+  // without the model ID sentence and the multi-turn replay prose, the two
+  // things the parser reads, so it parses to no evidence the same way.
+  const DEEPSEEK = 'https://docs.together.ai/docs/deepseek-v4-quickstart.md'
+  const broken = nativeDocs[DEEPSEEK]
+    .replace(/^The model ID is `[^`]+`\..*$/m, '')
+    .replace(/^For multi-turn function calling, pass[^\n]*$/m, '')
+
+  it('reports the page as a docs failure and still lists the models', async () => {
+    const restore = installTogetherFetch(undefined, broken)
+    try {
+      const result = await provider.listModels({ TOGETHER_API_KEY: 'test-key' })
+      expect(result.docsFailures).toEqual({
+        failed: 1,
+        skipped: 0,
+        first: [
+          {
+            source: DEEPSEEK,
+            error: `together native thinking: parsed no evidence from ${DEEPSEEK}`,
+            elapsedMs: expect.any(Number) as number,
+          },
+        ],
+      })
+      const byId = Object.fromEntries(
+        result.models.map((model) => [model.rawId, model]),
+      )
+      // Rows the loaded pages state keep those facts; what only the failed
+      // page could state keeps its stored value.
+      const glm = byId['zai-org/GLM-5.3']
+      expect(glm?.requestMap?.replayReasoningContent).toBe(true)
+      expect(glm?.absent?.capabilities).toBeUndefined()
+      expect(glm?.absent?.requestMap).toBeUndefined()
+      expect(byId['org/reason-flag']?.absent).toMatchObject({
+        capabilities: 'unavailable',
+        requestMap: 'unavailable',
+      })
+      expect(byId['BAAI/bge-large-en-v1.5']?.absent).toBeUndefined()
+    } finally {
+      restore()
+    }
+  })
+
+  it('still rejects the strict all-pages load with the page URL', async () => {
+    const { togetherNativeThinking } =
+      await import('../together-native-thinking.ts')
+    const restore = installTogetherFetch(undefined, broken)
+    try {
+      await expect(togetherNativeThinking()).rejects.toThrow(
+        `together native thinking: parsed no evidence from ${DEEPSEEK}`,
+      )
+    } finally {
+      restore()
+    }
+  })
+})
+
 /** KV that stores the same JSON `cachedDocs` writes. A Map comes back as `{}`. */
 function jsonKv(): KVNamespace {
   const store = new Map<string, string>()
@@ -304,7 +363,10 @@ function jsonKv(): KVNamespace {
   } as KVNamespace
 }
 
-function installTogetherFetch(docsFetches?: { count: number }): () => void {
+function installTogetherFetch(
+  docsFetches?: { count: number },
+  deepseekPage?: string,
+): () => void {
   const original = globalThis.fetch
   globalThis.fetch = ((url: string, init?: RequestInit) => {
     const target = String(url)
@@ -341,7 +403,8 @@ function installTogetherFetch(docsFetches?: { count: number }): () => void {
     if (target.includes('.md') && docsFetches) docsFetches.count += 1
     if (target.includes('/deepseek-v4-quickstart.md'))
       return textResponse(
-        nativeDocs['https://docs.together.ai/docs/deepseek-v4-quickstart.md'],
+        deepseekPage ??
+          nativeDocs['https://docs.together.ai/docs/deepseek-v4-quickstart.md'],
       )
     if (target.includes('/serverless/models.md')) {
       return textResponse(LIST_DOCS)
