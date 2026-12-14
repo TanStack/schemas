@@ -256,6 +256,20 @@ describe('minimaxPricingSection', () => {
     expect(() => section(split)).toThrow('branches name two paths')
   })
 
+  // 2026-12-14 (ingest_failed x26, still unmerged): the same guard, now at
+  // offset 33952 as the page grew. Only `===` against `function` is read.
+  it('throws on a _mintAsset guard with another comparison', () => {
+    const negated = minimaxPricingHtml(
+      MINIMAX_PRICING_LLM_MDX,
+      MINIMAX_PRICING_AUDIO_MDX.replace(
+        /\]\}\)$/,
+        `,${IMAGE.replace('_mintAsset===', '_mintAsset!==')}]})`,
+      ),
+    )
+    expect(negated).toContain('typeof _mintAsset!==')
+    expect(() => section(negated)).toThrow('minimax: expected `===`')
+  })
+
   it('throws on any other parenthesised expression', () => {
     const other = minimaxPricingHtml(
       MINIMAX_PRICING_LLM_MDX,
