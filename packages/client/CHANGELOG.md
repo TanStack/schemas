@@ -1,5 +1,11 @@
 # @modelschemas/client
 
+## 0.2.8
+
+### Patch Changes
+
+- 8a0f1d2: `GET /v1/providers/{provider}/credentials` replaces `signupUrl` with `signup` (`CredentialSignup` or null): how an agent creates the account. `staleCredentials` counts a stale signup the same way as a method. See docs/api-changes.md.
+
 ## 0.2.7
 
 ### Patch Changes

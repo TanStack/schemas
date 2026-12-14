@@ -1324,7 +1324,7 @@ Ultrafast
     expect(doc.flex['gpt-5-mini']?.rates.input_tokens).toBe(0.125 / 1e6)
   })
 
-  // Production (2026-12-13, 31 failures over 24 polls): "openai pricing
+  // Production (2026-12-13 to 12-14, 27 failures over 24 polls): "openai pricing
   // page: no Flex tier". The served page had announced it was winding Flex
   // down. This is the 2026-12-07 page with its Flex tier block (heading,
   // tables and wind-down footnote) cut out.
