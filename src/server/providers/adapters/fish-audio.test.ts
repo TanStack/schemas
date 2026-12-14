@@ -123,7 +123,8 @@ describe('parseFishAudioPricing promotion mentions', () => {
   // The 2026-12-08 (25 polls), 2026-12-12 (24 polls), 2026-12-13 (24
   // polls), 2026-12-13 22:17 to 2026-12-14 04:03 UTC (24 polls, main
   // without this fix), 2026-12-14 00:17 to 06:04 UTC (24 polls, main
-  // without this fix) and 2026-12-14 14:19 to 20:02 UTC (24 polls, main
+  // without this fix), 2026-12-14 14:19 to 20:02 UTC (24 polls, main
+  // without this fix) and 2026-12-14 16:18 to 22:02 UTC (24 polls, main
   // without this fix) failures said only
   // "a promotion sentence did not parse". The live page was not reachable
   // from the fix job, so these pages are edits of the 2026-11-10 excerpt,
