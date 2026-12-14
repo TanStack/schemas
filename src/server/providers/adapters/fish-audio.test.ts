@@ -179,6 +179,29 @@ describe('parseFishAudioPricing promotion mentions', () => {
     expect(rows.get('drama-3')?.promo).toEqual({ usd: 10, endsAt: PROMO_END })
   })
 
+  it('reads a sentence wrapped inside "launch promotion price"', () => {
+    // On main the check counted only the single-spaced phrase while the
+    // regex took any whitespace, so this page threw "a promotion sentence
+    // did not parse". Edit of the 2026-11-10 excerpt, not upstream text.
+    const wrapped = SENTENCE.replace(
+      'launch promotion price of',
+      'launch\npromotion\nprice of',
+    )
+    expect(wrapped).not.toBe(SENTENCE)
+    const rows = parseFishAudioPricing(PRICING_PAGE.replace(SENTENCE, wrapped))
+    expect(rows.get('drama-3')?.promo).toEqual({ usd: 10, endsAt: PROMO_END })
+  })
+
+  it('a parsed promotion does not hide an unread one', () => {
+    const page = PRICING_PAGE.replace(
+      '### Automatic Speech Recognition',
+      'Until further notice, `s2.1-pro` is billed at a launch promotion\nprice of \\$5.00 / M UTF-8 bytes.\n\n### Automatic Speech Recognition',
+    )
+    expect(() => parseFishAudioPricing(page)).toThrow(
+      'fish-audio pricing: a promotion sentence did not parse: "Until further notice, `s2.1-pro` is billed at a launch promotion price of \\$5.00 / M UTF-8 bytes."',
+    )
+  })
+
   it('accepts the parsed sentence and a page with no promotion', () => {
     expect(parseFishAudioPricing(PRICING_PAGE).get('drama-3')?.promo).toEqual({
       usd: 10,
