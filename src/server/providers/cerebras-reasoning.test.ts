@@ -108,6 +108,35 @@ describe('cerebras reasoning page', () => {
     ).toThrow(/gpt-oss-120b unread behavior/)
   })
 
+  it('reads "Requests no reasoning" as the off value (ingest_failed 2026-12-14)', () => {
+    // Production error: "cerebras reasoning: inkling-2-small unread behavior: Requests no reasoning"
+    const page = `
+| Model | Default effort | Availability |
+| - | - | - |
+| [Inkling 2 Small](#inkling-2-small) | \`medium\` | Shared |
+
+## Model behavior
+
+### Inkling 2 Small
+
+[\`inkling-2-small\`](/models/inkling) supports reasoning.
+
+| Value | Behavior |
+| - | - |
+| \`none\` | Requests no reasoning |
+| \`low\` | Selects low reasoning effort |
+| \`medium\` (default) | Selects medium reasoning effort |
+| \`high\` | Selects high reasoning effort |
+`
+    expect(
+      parseCerebrasReasoning(page).configured.get('inkling-2-small'),
+    ).toEqual({
+      mode: 'effort',
+      mandatory: false,
+      efforts: ['none', 'low', 'medium', 'high'],
+    })
+  })
+
   it('throws when the section never says whether reasoning can be disabled', () => {
     expect(() => parseCerebrasReasoning(UNSTATED)).toThrow(
       /does not state whether reasoning can be disabled/,

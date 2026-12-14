@@ -4,7 +4,8 @@
  * The reasoning page
  * (https://inference-docs.cerebras.ai/capabilities/reasoning.md) lists each
  * model under "Model behavior". That section's value table is the effort
- * list. A behavior of "Disables reasoning" is the off value; "Not supported"
+ * list. A behavior of "Disables reasoning" or "Requests no reasoning" is
+ * the off value; "Not supported"
  * is rejected; "always enables reasoning" or a rejected `none` is
  * `mandatory`. A section that says the API ignores `reasoning_effort` is
  * not a control. `mandatory` stays unset unless that section states it.
@@ -252,7 +253,9 @@ function behaviorKind(
   id: string,
   cell: string,
 ): 'disable' | 'accept' | 'reject' {
-  if (/^disables reasoning\.?$/i.test(cell)) return 'disable'
+  // "Requests no reasoning" (inkling-2-small, 2026-12) is the off value in
+  // that model's own list, worded differently from "Disables reasoning".
+  if (/^(?:disables|requests no) reasoning\.?$/i.test(cell)) return 'disable'
   if (/^not supported\.?$/i.test(cell)) return 'reject'
   if (/^selects\b/i.test(cell) || /^enables reasoning\b/i.test(cell)) {
     return 'accept'
