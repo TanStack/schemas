@@ -747,6 +747,30 @@ Prices per 1M tokens.
     ).toThrow(/states no output cap/)
   })
 
+  it('names the request and quotes the text when no output cap is stated', () => {
+    // Production poll error of 2026-12-14 (zai ingest_failed, 30 times):
+    // "zai: max_tokens description states no output cap". It said neither
+    // which request variant nor what text, so the reworded description
+    // could not be read back from the report.
+    expect(() =>
+      zaiSpecFacts(spec({ textMaxTokens: 'Up to 128K for every model.' })),
+    ).toThrow(
+      'zai: max_tokens description states no output cap (/paas/v4/chat/completions model glm-5.3, glm-5.2, glm-5, glm-4.7-flash, glm-4.5-air, glm-4-32b-0414-128k): "Up to 128K for every model."',
+    )
+    // An empty description shows as "" instead of vanishing.
+    expect(() => zaiSpecFacts(spec({ visionMaxTokens: '' }))).toThrow(
+      'zai: max_tokens description states no output cap (/paas/v4/chat/completions model glm-5.3-flashx, glm-5.3-flash, glm-4.6v, glm-4.5v): ""',
+    )
+    // A request variant with no max_tokens at all is its own error.
+    const document = spec()
+    const vision: { properties: Record<string, unknown> } =
+      document.components.schemas.ChatCompletionVisionRequest
+    delete vision.properties.max_tokens
+    expect(() => zaiSpecFacts(document)).toThrow(
+      'zai: chat request has no max_tokens property (/paas/v4/chat/completions model glm-5.3-flashx, glm-5.3-flash, glm-4.6v, glm-4.5v)',
+    )
+  })
+
   it('drops a flag whose "supported by" clause it cannot read', () => {
     expect(zaiSupportedBy('A list of tools. A max of 128.', 'glm-5')).toBeNull()
     expect(

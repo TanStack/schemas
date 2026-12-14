@@ -317,11 +317,14 @@ function onlyNames(text: string, filler: string): boolean {
 export function parseZaiOutputCaps(
   description: string,
   wording: GlmWording = ZAI_WORDING,
+  where?: string,
 ): Array<OutputCap> {
   const [first = '', ...rest] = description.split(wording.supports)
   if (rest.length === 0) {
+    // Name the request and quote the text, so the report itself holds the
+    // description the parser could not read.
     throw new Error(
-      `${wording.label}: max_tokens description states no output cap`,
+      `${wording.label}: max_tokens description states no output cap${where ? ` (${where})` : ''}: ${JSON.stringify(description)}`,
     )
   }
   const caps: Array<OutputCap> = []
@@ -601,12 +604,19 @@ export function zaiSpecFacts(
             typeof id === 'string' && MODEL_ID.test(id) && (only?.(id) ?? true),
         )
         if (ids.length === 0) continue
+        const where = `${path} model ${ids.join(', ')}`
+        if (activity === 'chat' && props.max_tokens === undefined) {
+          throw new Error(
+            `${wording.label}: chat request has no max_tokens property (${where})`,
+          )
+        }
         const chat =
           activity === 'chat'
             ? {
                 caps: parseZaiOutputCaps(
                   asText(at(spec, props.max_tokens, 'description')),
                   wording,
+                  where,
                 ),
                 input: userInputs(spec, props.messages, wording.label),
               }
