@@ -1,0 +1,4 @@
+{
+  "provider": "minimax-cn",
+  "reason": "Add platform.minimax.cn to FILL_HOSTS['minimax-cn'] in .source/agent-workflows/fill-gaps.ts, because every minimax-cn source on platform.minimaxi.com now answers 302 to platform.minimax.cn, which this job's egress refuses (403), so neither the sync nor the poll can run."
+}
