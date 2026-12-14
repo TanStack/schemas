@@ -34,6 +34,32 @@ const UNSTATED = `
 | \`high\` | Selects high reasoning effort |
 `
 
+/**
+ * A model section whose off row is the behavior cell production reported on
+ * 2026-12-14: "cerebras reasoning: inkling-2-small unread behavior: Requests
+ * no reasoning".
+ */
+function inkling(offRow: string): string {
+  return `
+| Model | Default effort | Availability |
+| - | - | - |
+| [Inkling 2 Small](#inkling-2-small) | \`medium\` | Shared |
+
+## Model behavior
+
+### Inkling 2 Small
+
+[\`inkling-2-small\`](/models/inkling-2-small) supports reasoning.
+
+| Value | Behavior |
+| - | - |
+${offRow}
+| \`low\` | Selects low reasoning effort |
+| \`medium\` (default) | Selects medium reasoning effort |
+| \`high\` | Selects high reasoning effort |
+`
+}
+
 /** The chat-spec sentences the request map is allowed to trust. */
 const SPEC = `
         max_completion_tokens:
@@ -108,26 +134,8 @@ describe('cerebras reasoning page', () => {
     ).toThrow(/gpt-oss-120b unread behavior/)
   })
 
-  it('reads "Requests no reasoning" as the off value (ingest_failed 2026-12-14)', () => {
-    // Production error: "cerebras reasoning: inkling-2-small unread behavior: Requests no reasoning"
-    const page = `
-| Model | Default effort | Availability |
-| - | - | - |
-| [Inkling 2 Small](#inkling-2-small) | \`medium\` | Shared |
-
-## Model behavior
-
-### Inkling 2 Small
-
-[\`inkling-2-small\`](/models/inkling) supports reasoning.
-
-| Value | Behavior |
-| - | - |
-| \`none\` | Requests no reasoning |
-| \`low\` | Selects low reasoning effort |
-| \`medium\` (default) | Selects medium reasoning effort |
-| \`high\` | Selects high reasoning effort |
-`
+  it('reads Requests no reasoning on none as the off value (inkling-2-small)', () => {
+    const page = inkling('| `none` | Requests no reasoning |')
     expect(
       parseCerebrasReasoning(page).configured.get('inkling-2-small'),
     ).toEqual({
@@ -135,6 +143,12 @@ describe('cerebras reasoning page', () => {
       mandatory: false,
       efforts: ['none', 'low', 'medium', 'high'],
     })
+  })
+
+  it('throws when Requests no reasoning is on a value other than none', () => {
+    expect(() =>
+      parseCerebrasReasoning(inkling('| `minimal` | Requests no reasoning |')),
+    ).toThrow(/inkling-2-small requests no reasoning on `minimal`, not none/)
   })
 
   it('throws when the section never says whether reasoning can be disabled', () => {

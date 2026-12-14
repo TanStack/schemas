@@ -4,8 +4,8 @@
  * The reasoning page
  * (https://inference-docs.cerebras.ai/capabilities/reasoning.md) lists each
  * model under "Model behavior". That section's value table is the effort
- * list. A behavior of "Disables reasoning" or "Requests no reasoning" is
- * the off value; "Not supported"
+ * list. A behavior of "Disables reasoning", or "Requests no reasoning" on a
+ * `none` row, is the off value; "Not supported"
  * is rejected; "always enables reasoning" or a rejected `none` is
  * `mandatory`. A section that says the API ignores `reasoning_effort` is
  * not a control. `mandatory` stays unset unless that section states it.
@@ -251,11 +251,18 @@ function readIgnored(
 
 function behaviorKind(
   id: string,
+  value: string,
   cell: string,
 ): 'disable' | 'accept' | 'reject' {
-  // "Requests no reasoning" (inkling-2-small, 2026-12) is the off value in
-  // that model's own list, worded differently from "Disables reasoning".
-  if (/^(?:disables|requests no) reasoning\.?$/i.test(cell)) return 'disable'
+  if (/^disables reasoning\.?$/i.test(cell)) return 'disable'
+  // "Requests no reasoning" (inkling-2-small, 2026-12-14) is read as the off
+  // value only on a `none` row: an off value in the model's own list.
+  if (/^requests no reasoning\.?$/i.test(cell)) {
+    if (/^`none`(?:\s*\(default\))?$/.test(value)) return 'disable'
+    throw new Error(
+      `cerebras reasoning: ${id} requests no reasoning on ${value}, not none`,
+    )
+  }
   if (/^not supported\.?$/i.test(cell)) return 'reject'
   if (/^selects\b/i.test(cell) || /^enables reasoning\b/i.test(cell)) {
     return 'accept'
@@ -304,7 +311,7 @@ function reasoningFrom(
   let defaultToken: string | null = null
   let disables = false
   for (const row of rows) {
-    const kind = behaviorKind(id, row.behavior)
+    const kind = behaviorKind(id, row.value, row.behavior)
     const parsed = effortTokens(id, row.value)
     if (parsed.defaultToken) {
       if (kind === 'reject') {
