@@ -270,6 +270,18 @@ describe('minimaxPricingSection', () => {
     expect(() => section(negated)).toThrow('minimax: expected `===`')
   })
 
+  it('throws on a _mintAsset guard with another operator before its fallback', () => {
+    const joined = minimaxPricingHtml(
+      MINIMAX_PRICING_LLM_MDX,
+      MINIMAX_PRICING_AUDIO_MDX.replace(
+        /\]\}\)$/,
+        `,${IMAGE.replace('):`/images', ')||`/images')}]})`,
+      ),
+    )
+    expect(joined).toContain('_mintAsset(`/images/pricing/banner.png`)||`')
+    expect(() => section(joined)).toThrow('minimax: expected `:`')
+  })
+
   it('throws on any other parenthesised expression', () => {
     const other = minimaxPricingHtml(
       MINIMAX_PRICING_LLM_MDX,
