@@ -1,0 +1,8 @@
+[
+  {
+    "providerId": "zai",
+    "event": "ingest_failed",
+    "errorIncludes": "states no output cap",
+    "reason": "The upstream OpenAPI document changed its chat output-limit wording, and the parser's deliberate loud throw is the intended behavior until the new text can be captured and read exactly."
+  }
+]
