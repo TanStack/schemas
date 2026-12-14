@@ -128,7 +128,9 @@ export function parseFishAudioPricing(page: string): Map<string, FishAudioRow> {
     const [, through, hh, mm, rawId, usd, unit] = match
     const day = parseDay((through ?? '').replace(/\s+/g, ' '))
     const row = rows.get(rawId ?? '')
-    if (day === null || !row || unit?.trim() !== row.unit) {
+    // A line break may also fall inside the unit (`M UTF-8\nbytes`).
+    const spaced = unit?.replace(/\s+/g, ' ').trim()
+    if (day === null || !row || spaced !== row.unit) {
       throw new Error(`fish-audio pricing: unreadable promotion for ${rawId}`)
     }
     row.promo = {

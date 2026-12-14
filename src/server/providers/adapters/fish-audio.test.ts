@@ -192,6 +192,16 @@ describe('parseFishAudioPricing promotion mentions', () => {
     expect(rows.get('drama-3')?.promo).toEqual({ usd: 10, endsAt: PROMO_END })
   })
 
+  it('reads a sentence wrapped inside its unit', () => {
+    // A wrap inside "M UTF-8 bytes" left a line break in the captured unit,
+    // which then failed the unit check. Edit of the 2026-11-10 excerpt, not
+    // upstream text.
+    const wrapped = SENTENCE.replace('M UTF-8 bytes', 'M UTF-8\nbytes')
+    expect(wrapped).not.toBe(SENTENCE)
+    const rows = parseFishAudioPricing(PRICING_PAGE.replace(SENTENCE, wrapped))
+    expect(rows.get('drama-3')?.promo).toEqual({ usd: 10, endsAt: PROMO_END })
+  })
+
   it('a parsed promotion does not hide an unread one', () => {
     const page = PRICING_PAGE.replace(
       '### Automatic Speech Recognition',
