@@ -378,6 +378,8 @@ describe('Meta native docs', () => {
   // (28 failures over 24 polls, 2026-12-12), one message for five checks,
   // so the row that changed could not be found. Each check now names its
   // page or section and the row's own text.
+  // It recurred with the same message (29 failures over 24 polls,
+  // 2026-12-14T22:18Z to 2026-12-15T04:04Z) while this was unmerged.
   it('names the page and row of an unreadable or duplicate model row', () => {
     const models = docs[META_MODELS] ?? ''
     const spark = pages['muse-spark']
