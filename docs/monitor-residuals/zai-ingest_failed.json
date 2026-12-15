@@ -1,0 +1,8 @@
+[
+  {
+    "providerId": "zai",
+    "event": "ingest_failed",
+    "errorIncludes": "states no output cap",
+    "reason": "Z.AI's published chat request schema dropped the per-model maximum-output clauses that the adapter reads, so the guarded parser refuses it on purpose until the docs state those limits again or a parser for new wording lands with the captured text."
+  }
+]
