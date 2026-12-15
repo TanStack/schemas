@@ -512,6 +512,23 @@ export async function tryDocs<T>(
   }
 }
 
+/**
+ * Count a docs source that loaded but whose parse refused part of it, with
+ * the location the parser names. Same accounting as a `tryDocs` throw,
+ * with no wall-clock cost: the caller marks the facts it feeds
+ * `unavailable` and keeps the rest of the source.
+ */
+export function noteDocsFailure(
+  run: DocsRun,
+  source: string,
+  error: string,
+): void {
+  run.failed++
+  if (run.first.length < DOCS_FAILURES_KEPT) {
+    run.first.push({ source, error, elapsedMs: 0 })
+  }
+}
+
 /** Row patch: the source of these facts failed, keep what is stored. */
 export function unavailable(
   ...facts: Array<ModelFact>

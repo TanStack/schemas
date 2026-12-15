@@ -1,0 +1,145 @@
+import { readFileSync } from 'node:fs'
+
+import { requestUrl } from '#/lib/text.ts'
+import { afterEach, describe, expect, it } from 'vitest'
+
+import { docsReport, docsRun } from './model-facts.ts'
+import {
+  OPENAI_MODELS_INDEX_URL,
+  OPENAI_MODEL_PAGE,
+  openaiModelFacts,
+  parseModelPage,
+  parseModelPricing,
+} from './openai-model-docs.ts'
+
+// Monitor openai/pricing_lost, 2026-12-14T22:15Z to 2026-12-15T04:00Z:
+// gpt-4o-transcribe, gpt-4o-mini-transcribe, gpt-4o-transcribe-diarize and
+// gpt-4o-mini-transcribe-2025-12-15 logged `parser_miss` on 24 polls. The
+// event names no section, row or bullet, so the page change could not be
+// read from it, and developers.openai.com is not reachable from the fix
+// job. This page is CONSTRUCTED, not captured: token tables beside the
+// per-minute estimate that the pricing page states for these models
+// (fixtures/openai-pricing.md.txt, Transcription table). It shows that a
+// refusal now names its location.
+const TRANSCRIBE_PAGE = `# GPT-4o Transcribe
+
+Model ID: \`gpt-4o-transcribe\`
+
+## Model details
+
+- Input modalities: audio, text
+- Output modalities: text
+
+## Pricing
+
+### Text tokens
+
+| Metric | Price | Unit |
+| --- | ---: | --- |
+| Input | $2.50 | 1M tokens |
+| Output | $10 | 1M tokens |
+
+### Transcription audio duration
+
+| Metric | Price | Unit |
+| --- | ---: | --- |
+| Estimated cost | $0.006 | minute |
+
+## Snapshots
+
+- \`gpt-4o-transcribe\`
+`
+
+// Trimmed https://developers.openai.com/api/docs/models/gpt-4o.md, 2026-11-21:
+// a deprecated page with no Pricing section at all.
+const GPT_4O = readFileSync(
+  new URL('./fixtures/openai-gpt-4o.md.txt', import.meta.url),
+  'utf8',
+)
+
+const originalFetch = globalThis.fetch
+afterEach(() => {
+  globalThis.fetch = originalFetch
+})
+
+function serve(pages: Record<string, string>) {
+  globalThis.fetch = (input) => {
+    const url = requestUrl(input)
+    if (url === OPENAI_MODELS_INDEX_URL) {
+      return Promise.resolve(
+        new Response(
+          Object.keys(pages)
+            .map((slug) => `[${slug}](/api/docs/models/${slug}.md)`)
+            .join('\n'),
+        ),
+      )
+    }
+    for (const [slug, page] of Object.entries(pages)) {
+      if (url === OPENAI_MODEL_PAGE(slug)) {
+        return Promise.resolve(new Response(page))
+      }
+    }
+    return Promise.resolve(new Response('outage', { status: 503 }))
+  }
+}
+
+describe('openai model page pricing refusals (openai pricing_lost)', () => {
+  it('names the section a refused Pricing table stopped at', () => {
+    const page = parseModelPage(TRANSCRIBE_PAGE)
+    expect(page?.pricing).toBeNull()
+    expect(page?.pricingRefused).toBe(
+      'per-unit section "Transcription audio duration" beside 1 other pricing table(s)',
+    )
+    const reasons: Array<string> = []
+    expect(
+      parseModelPricing(
+        TRANSCRIBE_PAGE.replace('| Input | $2.50 |', '| Input | Free |'),
+        (reason) => reasons.push(reason),
+      ),
+    ).toBeNull()
+    expect(reasons).toEqual([
+      'section "Text tokens": unreadable row "Input | Free | 1M tokens"',
+    ])
+  })
+
+  it('states nothing for a page with no Pricing section', () => {
+    const page = parseModelPage(GPT_4O)
+    expect(page?.pricing).toBeNull()
+    expect(page?.pricingRefused).toBeUndefined()
+  })
+
+  it('reports the refusal once with its page and keeps the stored card', async () => {
+    serve({ 'gpt-4o-transcribe': TRANSCRIBE_PAGE, 'gpt-4o': GPT_4O })
+    const run = docsRun()
+    const facts = await openaiModelFacts(
+      ['gpt-4o-transcribe', 'gpt-4o'],
+      undefined,
+      run,
+    )
+    const transcribe = facts('gpt-4o-transcribe')
+    expect(transcribe.pricing).toBeNull()
+    expect(transcribe.absent?.pricing).toBe('unavailable')
+    const refusals = docsReport(run).first.filter(
+      (failure) => failure.source === OPENAI_MODEL_PAGE('gpt-4o-transcribe'),
+    )
+    expect(refusals).toEqual([
+      {
+        source: OPENAI_MODEL_PAGE('gpt-4o-transcribe'),
+        error:
+          'openai model page gpt-4o-transcribe: pricing refused: per-unit section "Transcription audio duration" beside 1 other pricing table(s)',
+        elapsedMs: 0,
+      },
+    ])
+    // Other page facts still load from the same page.
+    expect(transcribe.modalities).toEqual({
+      input: ['audio', 'text'],
+      output: ['text'],
+    })
+    // A page that states no price is not a refusal.
+    expect(
+      docsReport(run).first.some(
+        (failure) => failure.source === OPENAI_MODEL_PAGE('gpt-4o'),
+      ),
+    ).toBe(false)
+  })
+})
