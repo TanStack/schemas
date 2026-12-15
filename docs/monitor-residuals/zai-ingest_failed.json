@@ -1,0 +1,8 @@
+[
+  {
+    "providerId": "zai",
+    "event": "ingest_failed",
+    "errorIncludes": "states no output cap",
+    "reason": "Z.AI's published OpenAPI chat request no longer words its token limit in the per-model clause shape the parser reads, and the guard that refuses to guess a cap is working as designed until the new wording can be captured."
+  }
+]
