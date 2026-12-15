@@ -3,6 +3,6 @@
     "providerId": "zai",
     "event": "ingest_failed",
     "errorIncludes": "states no output cap",
-    "reason": "Z.AI's published OpenAPI chat request no longer words its token limit in the per-model clause shape the parser reads, and the guard that refuses to guess a cap is working as designed until the new wording can be captured."
+    "reason": "A chat request variant in Z.AI's OpenAPI document no longer gives its max_tokens per-model limits in the 'supports <N>K' form, and the parser is meant to stop rather than guess them."
   }
 ]
