@@ -1,0 +1,8 @@
+[
+  {
+    "providerId": "openai",
+    "event": "pricing_lost",
+    "errorIncludes": "parser_miss",
+    "reason": "OpenAI changed the pricing section of its token-billed transcription model pages, the fail-closed page parser correctly refuses the unknown shape and keeps the stored cards, and no parser change can be written until the new page text is captured as a fixture."
+  }
+]
