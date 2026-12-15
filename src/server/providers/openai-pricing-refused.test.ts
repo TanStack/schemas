@@ -14,7 +14,8 @@ import {
 
 // Monitor openai/pricing_lost, 2026-12-14T22:15Z to 2026-12-15T04:00Z:
 // gpt-4o-transcribe, gpt-4o-mini-transcribe, gpt-4o-transcribe-diarize and
-// gpt-4o-mini-transcribe-2025-12-15 logged `parser_miss` on 24 polls. The
+// gpt-4o-mini-transcribe-2025-12-15 logged `parser_miss` on 24 polls, and
+// again on 23 polls from 2026-12-15T06:15Z to 12:00Z (96 events). The
 // event names no section, row or bullet, so the page change could not be
 // read from it, and developers.openai.com is not reachable from the fix
 // job. This page is CONSTRUCTED, not captured: token tables beside the
