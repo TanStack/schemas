@@ -1,0 +1,8 @@
+[
+  {
+    "providerId": "minimax-cn",
+    "event": "ingest_failed",
+    "errorIncludes": "input modalities",
+    "reason": "The China platform's Messages field-support table changed upstream into wording the strict parser deliberately refuses, and the last captured page still parses, so no code change can be made without the new text."
+  }
+]
