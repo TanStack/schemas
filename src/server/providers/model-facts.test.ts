@@ -1324,7 +1324,8 @@ Ultrafast
     expect(doc.flex['gpt-5-mini']?.rates.input_tokens).toBe(0.125 / 1e6)
   })
 
-  // Production (2026-12-13 to 12-14, 27 failures over 24 polls): "openai pricing
+  // Production (2026-12-13 to 12-14, 27 failures over 24 polls; again
+  // 2026-12-15 00:15 to 06:00, 31 failures over 24 polls): "openai pricing
   // page: no Flex tier". The served page had announced it was winding Flex
   // down. This is the 2026-12-07 page with its Flex tier block (heading,
   // tables and wind-down footnote) cut out.
@@ -1367,6 +1368,23 @@ Ultrafast
     expect(() =>
       parseOpenAiServiceTiers(served.replace('\nFlex\n', '\n')),
     ).toThrow('openai pricing page: no Flex tier')
+  })
+
+  // The fix job could not fetch the live page (no egress), so a label
+  // that only gained whitespace or a CRLF is covered too: it is the same
+  // tier and must not read as a missing one.
+  it('reads tab labels with trailing whitespace or CRLF line ends', () => {
+    const served = readFileSync(
+      new URL('./fixtures/openai-pricing.md.txt', import.meta.url),
+      'utf8',
+    )
+    for (const end of ['  \n', '\t\n', '\r\n']) {
+      const doc = parseOpenAiServiceTiers(
+        served.replace(/\n(Standard|Batch|Flex|Fast)\n/g, `\n$1${end}`),
+      )
+      expect(doc.flex['gpt-5.5']?.rates.input_tokens).toBe(2.5 / 1e6)
+      expect(doc.priority['gpt-5.5']?.rates.input_tokens).toBe(12.5 / 1e6)
+    }
   })
 
   it('still throws when the Flex tab prices no model', () => {

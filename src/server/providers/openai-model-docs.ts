@@ -492,6 +492,8 @@ export interface OpenAiServiceTierDoc {
  * dash on a lever the short row prices, while another long-context cell
  * is priced, drops that model from the tier. The other rows still load.
  * A flagship section that names Flex nowhere has no flex sheets.
+ * A tab label may carry surrounding spaces or a CRLF line end; the
+ * label text itself must still be exactly the tier name.
  */
 export function parseOpenAiServiceTiers(
   markdown: string,
@@ -534,7 +536,7 @@ function tierRows(
 ): Record<string, TokenServiceTier> {
   const names = PRICING_TIER_NAMES.join('|')
   const block = new RegExp(
-    `(?:^|\\n)${name}\\n([\\s\\S]*?)(?=\\n(?:${names})\\n|$)`,
+    `(?:^|\\n)[ \\t]*${name}[ \\t]*\\r?\\n([\\s\\S]*?)(?=\\n[ \\t]*(?:${names})[ \\t]*\\r?\\n|$)`,
   ).exec(flagship)?.[1]
   if (block === undefined) {
     throw new Error(`openai pricing page: no ${name} tier`)
