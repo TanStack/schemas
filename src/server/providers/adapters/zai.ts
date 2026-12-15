@@ -312,16 +312,18 @@ function onlyNames(text: string, filler: string): boolean {
  * A `max_tokens` description: "<models> [series] supports <N>K", repeated.
  * Every model name must sit in a clause of exactly that shape. A clause
  * with another verb would otherwise be read as part of the next clause's
- * subject and take its cap, so anything left over throws.
+ * subject and take its cap, so anything left over throws. `where` names
+ * the request variant in the error, which quotes the description as given.
  */
 export function parseZaiOutputCaps(
   description: string,
   wording: GlmWording = ZAI_WORDING,
+  where = 'max_tokens',
 ): Array<OutputCap> {
   const [first = '', ...rest] = description.split(wording.supports)
   if (rest.length === 0) {
     throw new Error(
-      `${wording.label}: max_tokens description states no output cap`,
+      `${wording.label}: max_tokens description states no output cap at ${where}: ${JSON.stringify(description)}`,
     )
   }
   const caps: Array<OutputCap> = []
@@ -601,13 +603,19 @@ export function zaiSpecFacts(
             typeof id === 'string' && MODEL_ID.test(id) && (only?.(id) ?? true),
         )
         if (ids.length === 0) continue
+        // A variant with no `max_tokens` property states no cap: its ids
+        // get none. A property that is there must be read, or it throws.
         const chat =
           activity === 'chat'
             ? {
-                caps: parseZaiOutputCaps(
-                  asText(at(spec, props.max_tokens, 'description')),
-                  wording,
-                ),
+                caps:
+                  props.max_tokens === undefined
+                    ? []
+                    : parseZaiOutputCaps(
+                        asText(at(spec, props.max_tokens, 'description')),
+                        wording,
+                        `${path} (model ${ids.join(', ')})`,
+                      ),
                 input: userInputs(spec, props.messages, wording.label),
               }
             : null
