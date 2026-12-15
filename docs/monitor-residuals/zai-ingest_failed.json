@@ -1,0 +1,8 @@
+[
+  {
+    "providerId": "zai",
+    "event": "ingest_failed",
+    "errorIncludes": "states no output cap",
+    "reason": "Z.AI's OpenAPI document no longer words a chat request's max_tokens limit in the per-model clause the parser reads, and the adapter refuses to guess a cap on purpose."
+  }
+]
