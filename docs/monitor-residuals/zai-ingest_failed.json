@@ -2,7 +2,7 @@
   {
     "providerId": "zai",
     "event": "ingest_failed",
-    "errorIncludes": "states no output cap",
+    "errorIncludes": "states no output",
     "reason": "A chat request variant in Z.AI's OpenAPI document no longer gives its max_tokens per-model limits in the 'supports <N>K' form, and the parser is meant to stop rather than guess them."
   }
 ]
