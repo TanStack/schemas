@@ -204,6 +204,51 @@ describe('minimaxPricingSection', () => {
     )
   })
 
+  // minimax-cn ingest_failed, 2026-12-14: "an unreadable value in the
+  // compiled MDX at 29613 (\"(typeof _mintAsset===`function`?_mintAss\")".
+  // Mintlify now rewrites an image path into this expression; the page was
+  // not reachable from the fix job, so the rest of the call is completed
+  // in the form the prefix opens.
+  const MINT_ASSET_IMAGE =
+    '_jsx(Frame,{children:_jsx(`img`,{src:(typeof _mintAsset===`function`?_mintAsset(`/images/pricing/overview.png`):`/images/pricing/overview.png`),alt:`计费说明`})})'
+
+  it('reads a _mintAsset image path outside the price section (2026-12-14)', () => {
+    const html = minimaxPricingHtml(
+      `_jsxs(\`section\`,{id:\`models/guide\`,children:[_jsx(Heading,{level:\`2\`,id:\`说明\`,children:\`说明\`}),${MINT_ASSET_IMAGE}]})`,
+      MINIMAX_CN_PRICING_LLM_MDX,
+    )
+    expect(html).toContain('(typeof _mintAsset===`function`?_mintAss')
+    expect(prices(html, MINIMAX_CN)).toEqual(
+      prices(minimaxPricingHtml(MINIMAX_CN_PRICING_LLM_MDX), MINIMAX_CN),
+    )
+  })
+
+  it('throws on a _mintAsset path inside the price section', () => {
+    const asset = MINT_ASSET_IMAGE.slice(
+      MINT_ASSET_IMAGE.indexOf('(typeof'),
+      MINT_ASSET_IMAGE.indexOf(',alt:'),
+    )
+    const html = minimaxPricingHtml(
+      MINIMAX_CN_PRICING_LLM_MDX.replace(
+        /\]\}\)$/,
+        `,_jsx(_components.p,{children:${asset}})]})`,
+      ),
+    )
+    expect(() => section(html, MINIMAX_CN)).toThrow(
+      'minimax-cn: the _mintAsset path "/images/pricing/overview.png" in the price section is not read',
+    )
+  })
+
+  it('throws on a _mintAsset expression of another form', () => {
+    const html = minimaxPricingHtml(
+      MINIMAX_CN_PRICING_LLM_MDX,
+      MINT_ASSET_IMAGE.replace('?_mintAsset(', '?_mintAssetUrl('),
+    )
+    expect(() => section(html, MINIMAX_CN)).toThrow(
+      'minimax-cn: an unreadable _mintAsset expression in the compiled MDX',
+    )
+  })
+
   it('throws when the page has no compiled MDX body', () => {
     expect(() => section('<!DOCTYPE html><html></html>')).toThrow(
       'minimax: page has no compiled MDX body',
