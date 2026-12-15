@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 
 import { requestUrl } from '#/lib/text.ts'
+import { observePricingWrite } from '#/server/ingest/ingest-signals.ts'
 import { afterEach, describe, expect, it } from 'vitest'
 
 import { docsReport, docsRun } from './model-facts.ts'
@@ -15,7 +16,9 @@ import {
 // Monitor openai/pricing_lost, 2026-12-14T22:15Z to 2026-12-15T04:00Z:
 // gpt-4o-transcribe, gpt-4o-mini-transcribe, gpt-4o-transcribe-diarize and
 // gpt-4o-mini-transcribe-2025-12-15 logged `parser_miss` on 24 polls, and
-// again on 23 polls from 2026-12-15T06:15Z to 12:00Z (96 events). The
+// again on 23 polls from 2026-12-15T06:15Z to 12:00Z (96 events), and on
+// 24 polls from 2026-12-15T16:15Z to 22:00Z (96 events) while this fix was
+// still unmerged. The
 // event names no section, row or bullet, so the page change could not be
 // read from it, and developers.openai.com is not reachable from the fix
 // job. This page is CONSTRUCTED, not captured: token tables beside the
@@ -84,6 +87,19 @@ function serve(pages: Record<string, string>) {
   }
 }
 
+/** The constructed page under another model id, with an optional default snapshot. */
+function transcribePage(name: string, id: string, snapshot?: string): string {
+  return TRANSCRIBE_PAGE.replace('# GPT-4o Transcribe', `# ${name}`)
+    .replace('Model ID: `gpt-4o-transcribe`', `Model ID: \`${id}\``)
+    .replace(
+      '- Output modalities: text',
+      snapshot
+        ? `- Output modalities: text\n- Default snapshot: \`${snapshot}\``
+        : '- Output modalities: text',
+    )
+    .replace('- `gpt-4o-transcribe`', `- \`${snapshot ?? id}\``)
+}
+
 describe('openai model page pricing refusals (openai pricing_lost)', () => {
   it('names the section a refused Pricing table stopped at', () => {
     const page = parseModelPage(TRANSCRIBE_PAGE)
@@ -142,5 +158,61 @@ describe('openai model page pricing refusals (openai pricing_lost)', () => {
         (failure) => failure.source === OPENAI_MODEL_PAGE('gpt-4o'),
       ),
     ).toBe(false)
+  })
+
+  it('keeps the stored card of all four ids the 2026-12-15 events named', async () => {
+    // Same constructed shape on each page. The dated mini snapshot is that
+    // page's default snapshot, so it shares the page's price and refusal.
+    serve({
+      'gpt-4o-transcribe-diarize': transcribePage(
+        'GPT-4o Transcribe Diarize',
+        'gpt-4o-transcribe-diarize',
+      ),
+      'gpt-4o-mini-transcribe': transcribePage(
+        'GPT-4o mini Transcribe',
+        'gpt-4o-mini-transcribe',
+        'gpt-4o-mini-transcribe-2025-12-15',
+      ),
+      'gpt-4o-transcribe': TRANSCRIBE_PAGE,
+    })
+    const rawIds = [
+      'gpt-4o-transcribe-diarize',
+      'gpt-4o-mini-transcribe',
+      'gpt-4o-transcribe',
+      'gpt-4o-mini-transcribe-2025-12-15',
+    ]
+    const run = docsRun()
+    const facts = await openaiModelFacts(rawIds, undefined, run)
+    for (const rawId of rawIds) {
+      const row = facts(rawId)
+      expect(row.pricing, rawId).toBeNull()
+      expect(row.absent?.pricing, rawId).toBe('unavailable')
+      // The poll keeps the stored card and logs no `pricing_lost`.
+      expect(
+        observePricingWrite({
+          providerId: 'openai',
+          rawId,
+          incomingNull: true,
+          hadStoredCard: true,
+          keepExtracted: false,
+          ...(row.absent?.pricing ? { absent: row.absent.pricing } : {}),
+        }),
+        rawId,
+      ).toEqual({ keepPrior: true, events: [], failure: 0 })
+    }
+    // One located report per page, not one bare miss per id. The stub
+    // serves no pricing page, so that source fails too; it is not counted.
+    expect(
+      docsReport(run)
+        .first.map((failure) => failure.source)
+        .filter((source) => source.includes('/api/docs/models/'))
+        .sort(),
+    ).toEqual(
+      [
+        OPENAI_MODEL_PAGE('gpt-4o-mini-transcribe'),
+        OPENAI_MODEL_PAGE('gpt-4o-transcribe'),
+        OPENAI_MODEL_PAGE('gpt-4o-transcribe-diarize'),
+      ].sort(),
+    )
   })
 })
