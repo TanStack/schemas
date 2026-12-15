@@ -10,7 +10,9 @@
  * (`self.__next_f.push([1,"…"])`, a JSON string). Its
  * `_createMdxContent` returns a JSX tree: values are
  * template literals with no `${…}`, and a key that is not an identifier is
- * a double-quoted string.
+ * a double-quoted string. An icon prop's element may sit in Mintlify's
+ * `(typeof _mintAsset===…?_mintAsset:value=>value)(…)` call (2026-12),
+ * read as the element it wraps.
  *
  * This parses that tree and renders the `## <heading>` section back to the
  * MDX `parseMinimaxPricing` reads: tabs, accordions, callouts, and headings
@@ -46,6 +48,8 @@ type MdxValue =
 
 const IDENTIFIER = /^[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)?/
 const SCALAR = /^(?:true|false|null|-?\d+(?:\.\d+)?)(?![\w$])/
+/** `(hook)(` around an icon element: `_mintAsset`, or the identity. */
+const MINT_ASSET = '(typeof _mintAsset===`function`?_mintAsset:value=>value)('
 const ESCAPES: Record<string, string> = {
   n: '\n',
   t: '\t',
@@ -173,6 +177,14 @@ class MdxReader {
     if (char === '[') return this.array()
     if (char === '{') return { kind: 'object', props: this.object() }
     if (this.next('_jsxs(') || this.next('_jsx(')) return this.element()
+    // Mintlify wraps an icon prop's element in an asset hook that is the
+    // identity when absent. Only this exact wrapper is read, as the
+    // element it wraps: the prop it sits in is still checked by `PROPS`.
+    if (this.next(MINT_ASSET)) {
+      const wrapped = this.value()
+      this.expect(')')
+      return wrapped
+    }
     const scalar = SCALAR.exec(this.source.slice(this.at))?.[0]
     if (scalar === undefined) this.fail('an unreadable value')
     this.at += scalar.length
@@ -301,9 +313,15 @@ const BLOCKS = new Set([
 /** A prop check: the prop's value is one this renderer knows the meaning of. */
 type PropCheck = (value: MdxValue) => boolean
 
+/** A CSS length: `0`, or a positive amount in rem, em or px. */
+const LENGTH = /^(?:0|\d+(?:\.\d+)?(?:rem|em|px))$/
+
 const anyText: PropCheck = (value) =>
   typeof value === 'string' && !/["\n]/.test(value)
-/** `style:{key:`value`}` with exactly these keys, each value allowed. */
+/**
+ * `style:{key:`value`}` with only these keys, each value allowed. A
+ * number (`margin:0`) is matched as its decimal text.
+ */
 const style =
   (allowed: Record<string, RegExp>): PropCheck =>
   (value) =>
@@ -313,8 +331,9 @@ const style =
     value.kind === 'object' &&
     Object.entries(value.props).every(([key, prop]) => {
       const pattern = allowed[key]
+      const text = typeof prop === 'number' ? String(prop) : prop
       return (
-        pattern !== undefined && typeof prop === 'string' && pattern.test(prop)
+        pattern !== undefined && typeof text === 'string' && pattern.test(text)
       )
     })
 
@@ -331,9 +350,15 @@ const PROPS: Record<string, Record<string, PropCheck>> = {
   del: {},
   code: {},
   br: {},
-  ol: {},
+  // A callout's numbered notes (2026-12): list markers and spacing only.
+  ol: {
+    className: (value) => value === 'mint-list-decimal',
+    style: style({ margin: LENGTH, paddingLeft: LENGTH }),
+  },
   ul: {},
-  li: {},
+  li: {
+    style: style({ margin: LENGTH, marginTop: LENGTH, marginBottom: LENGTH }),
+  },
   a: { href: anyText },
   Tabs: {},
   Tab: { title: anyText, id: anyText },

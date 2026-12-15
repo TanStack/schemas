@@ -57,6 +57,13 @@ export interface MinimaxPlatform {
   /** Title of the standard-tier `<Tab>`; every other tab is dropped. */
   standardTab: string
   /**
+   * `### <title>` sub-headings of the price section whose tables are
+   * standard prices (since 2026-12 the current models' table sits under
+   * `### Official Models`, outside any tab). Any other heading refuses
+   * the section.
+   */
+  standardHeadings: Array<string>
+  /**
    * Title of the only `<Accordion>` whose rows are standard prices. One
    * with any other title is ignored when it holds no price row, and
    * refuses the section when it does.
@@ -84,6 +91,19 @@ export interface MinimaxPlatform {
    * `M3.1-Flash-Preview / M3` list and nothing else may follow it.
    */
   onlyModels: RegExp
+  /**
+   * `type="video"` and the like as `Partial support`, with the models
+   * that lack it named in the description: `(not supported on `X`)`.
+   * Group 1 of `except` is that backtick list. Absent: a partial status
+   * refuses the table.
+   */
+  partialSupport?: { status: RegExp; except: RegExp }
+  /**
+   * The HTML `Thinking Control` table (2026-12): one column per
+   * `thinking` value and the default effort. Absent: only the markdown
+   * table is read.
+   */
+  thinkingTable?: MinimaxThinkingTable
   /** `Thinking Control` cells, each anchored to the end of the cell. */
   thinkingOn: RegExp
   cannotDisable: RegExp
@@ -97,6 +117,22 @@ export interface MinimaxPlatform {
   otherModels: RegExp
 }
 
+/** Headers and cells of the HTML `Thinking Control` table. */
+export interface MinimaxThinkingTable {
+  adaptiveHeader: string
+  disabledHeader: string
+  effortHeader: string
+  noneHeader: string
+  /** The `adaptive` cell of a model that takes adaptive thinking. */
+  on: RegExp
+  /** The `disabled` cell: thinking cannot be turned off. */
+  cannotDisable: RegExp
+  /** The `disabled` cell: `disabled` turns thinking off. */
+  disables: RegExp
+  /** An `effort: "none"` cell that refuses `none`. */
+  noneRefused: RegExp
+}
+
 export const MINIMAX: MinimaxPlatform = {
   label: 'minimax',
   hosts: ['platform.minimax.io'],
@@ -105,6 +141,7 @@ export const MINIMAX: MinimaxPlatform = {
   pricingUrl: MINIMAX_PRICING_URL,
   priceSection: 'LLM',
   standardTab: 'Standard',
+  standardHeadings: ['Official Models', 'Third-Party Models'],
   legacyAccordion: 'Legacy Models',
   modelHeader: '**Model**',
   // The header carries the unit, so a reworded unit prices nothing.
@@ -120,6 +157,20 @@ export const MINIMAX: MinimaxPlatform = {
   contextWindow: 'Context Window',
   allModels: /^(?:fully )?supported$/i,
   onlyModels: /^(M\d[\w.-]*(?:\s*\/\s*M\d[\w.-]*)*) only$/i,
+  partialSupport: {
+    status: /^partial support$/i,
+    except: /\(not supported on (`[^`]+`(?:(?:, |,? and )`[^`]+`)*)\)$/,
+  },
+  thinkingTable: {
+    adaptiveHeader: '`adaptive` / `enabled`',
+    disabledHeader: '`disabled`',
+    effortHeader: 'Default `effort`',
+    noneHeader: '`effort: "none"`',
+    on: /^Thinking on \(`adaptive`(?: \/ `enabled`)?\)$/,
+    cannotDisable: /^Not supported$/,
+    disables: /^Disables thinking$/,
+    noneRefused: /^Not supported$/,
+  },
   thinkingOn: /^thinking on$/i,
   cannotDisable: /(?:^|[—;,] )thinking (?:cannot be disabled|remains on)$/i,
   thinkingOff: /^thinking stays off$/i,
@@ -142,6 +193,7 @@ export const MINIMAX_CN: MinimaxPlatform = {
   currency: 'CNY',
   priceSection: '语言模型',
   standardTab: '标准',
+  standardHeadings: [],
   legacyAccordion: '历史模型',
   modelHeader: '**模型**',
   // The header carries the unit, so a reworded unit prices nothing.
@@ -179,6 +231,40 @@ function dedent(markdown: string): string {
     .join('\n')
 }
 
+/** A cell's text: a hard break (`\\` at a line end) and runs of space as one space. */
+function cellText(html: string): string {
+  return html
+    .replace(/\\\s*\n/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
+/**
+ * Every `<table>` as `| a | b |` rows, one line per `<tr>`, so
+ * `markdownTableRows` reads it. Since 2026-12 the SDK page writes its
+ * model and thinking tables in HTML. A self-closing cell
+ * (`<td colSpan="5" />`) is one empty cell; a `|` in a cell reads as `/`.
+ */
+export function htmlTables(markdown: string): string {
+  return markdown.replace(
+    /<table>([\s\S]*?)<\/table>/g,
+    (_whole, body: string) =>
+      [...body.matchAll(/<tr>([\s\S]*?)<\/tr>/g)]
+        .map(([, row = '']) => {
+          const cells = [
+            ...row.matchAll(/<t([hd])\b[^>]*?(?:\/>|>([\s\S]*?)<\/t\1>)/g),
+          ].map((cell) => cellText(cell[2] ?? '').replace(/\|/g, '/'))
+          return `| ${cells.join(' | ')} |`
+        })
+        .join('\n'),
+  )
+}
+
+/** The table rows of an SDK page, markdown or HTML. */
+function sdkRows(markdown: string): Array<Array<string>> {
+  return markdownTableRows(htmlTables(dedent(markdown)))
+}
+
 /** `MiniMax-M3` must not match inside `MiniMax-M3.1-Flash-Preview`. */
 function names(text: string, id: string): boolean {
   const escaped = id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
@@ -192,7 +278,7 @@ export function parseMinimaxContextWindows(
 ): Map<string, number> {
   const out = new Map<string, number>()
   let column = -1
-  for (const cells of markdownTableRows(dedent(markdown))) {
+  for (const cells of sdkRows(markdown)) {
     const header = cells.indexOf(platform.contextWindow)
     if (header >= 0) {
       column = header
@@ -200,12 +286,16 @@ export function parseMinimaxContextWindows(
     }
     const id = (cells[0] ?? '').replace(/<[^>]+>/g, '').trim()
     const window = cells[column] ?? ''
-    if (!id.startsWith(ID_PREFIX) || !/^[\d,]+$/.test(window)) continue
+    // A wire id: `MiniMax-M4`, or a third-party model (`DeepSeek-Flash`).
+    // A group row (`Official Models`) has a space and no window.
+    if (!WIRE_ID.test(id) || !/^[\d,]+$/.test(window)) continue
     const tokens = tokenCount(window)
     if (tokens !== null) out.set(id, tokens)
   }
   return out
 }
+
+const WIRE_ID = /^[A-Za-z][\w.-]*$/
 
 const INPUT_TYPES = new Set(['text', 'image', 'video', 'audio'])
 
@@ -222,18 +312,29 @@ export function parseMinimaxInputModalities(
   platform: MinimaxPlatform = MINIMAX,
 ): Map<string, Array<string>> {
   const out = new Map<string, Array<string>>()
-  for (const cells of markdownTableRows(dedent(markdown))) {
+  for (const cells of sdkRows(markdown)) {
     const type = cells[0]?.match(/^`type="(\w+)"`$/)?.[1]
     const status = cells[1] ?? ''
     if (!type || !INPUT_TYPES.has(type)) continue
     const everyModel = platform.allModels.test(status)
     const only = status.match(platform.onlyModels)?.[1]
-    if (!everyModel && only === undefined) return new Map()
+    const partial = platform.partialSupport?.status.test(status)
+      ? (cells[2] ?? '').match(platform.partialSupport.except)?.[1]
+      : undefined
+    if (!everyModel && only === undefined && partial === undefined) {
+      return new Map()
+    }
+    const lacking = [...(partial ?? '').matchAll(/`([^`]+)`/g)].map(
+      (match) => match[1] ?? '',
+    )
+    if (lacking.some((id) => !ids.includes(id))) return new Map()
     const named = everyModel
       ? ids
-      : [...(only ?? '').matchAll(/\bM\d[\w.-]*/g)].map(
-          (match) => `${ID_PREFIX}${match[0]}`,
-        )
+      : partial !== undefined
+        ? ids.filter((id) => !lacking.includes(id))
+        : [...(only ?? '').matchAll(/\bM\d[\w.-]*/g)].map(
+            (match) => `${ID_PREFIX}${match[0]}`,
+          )
     if (named.some((id) => !ids.includes(id))) return new Map()
     for (const id of named) {
       out.set(id, [...(out.get(id) ?? []), type])
@@ -274,7 +375,7 @@ export function parseMinimaxReasoning(
 ): Map<string, ModelReasoning> {
   const out = new Map<string, ModelReasoning>()
   const families: Array<[string, ModelReasoning]> = []
-  const rows = markdownTableRows(dedent(markdown))
+  const rows = sdkRows(markdown)
   let adaptive = -1
   let disabled = -1
   for (const cells of rows) {
@@ -324,6 +425,104 @@ export function parseMinimaxReasoning(
       if (names(description, id) && !refused.has(id)) {
         out.set(id, { ...reasoning, efforts })
       }
+    }
+  }
+  if (platform.thinkingTable) {
+    const levels = effortLevels(description, ids)
+    const table = thinkingTableRows(rows, ids, platform.thinkingTable, levels)
+    for (const [id, reasoning] of table) {
+      if (!out.has(id)) out.set(id, reasoning)
+    }
+  }
+  return out
+}
+
+interface EffortLevels {
+  /** Levels every model with a default effort takes. */
+  shared: Array<string>
+  /** Levels a `plus … on` clause gives one listed model. */
+  only: Map<string, Array<string>>
+}
+
+/**
+ * The `output_config.effort` row's level list:
+ * `(`low`, `medium`, …, `max`, plus `none` on `DeepSeek-Flash`)`.
+ * Null when any part of the list reads otherwise or names a model the
+ * page does not list.
+ */
+function effortLevels(
+  description: string,
+  ids: Array<string>,
+): EffortLevels | null {
+  const list = description.match(/\(([^()]+)\)/)?.[1]
+  if (list === undefined) return null
+  const shared: Array<string> = []
+  const only = new Map<string, Array<string>>()
+  for (const part of list.split(/,\s*/)) {
+    const level = part.match(/^`([a-z]+)`$/)?.[1]
+    const plus = part.match(/^plus `([a-z]+)` on `([^`]+)`$/)
+    if (level) shared.push(level)
+    else if (plus?.[1] && plus[2] && ids.includes(plus[2])) {
+      only.set(plus[2], [...(only.get(plus[2]) ?? []), plus[1]])
+    } else return null
+  }
+  return shared.length > 0 ? { shared, only } : null
+}
+
+/**
+ * The HTML `Thinking Control` table. A model row whose `adaptive` cell
+ * reads `Thinking on` is adaptive; its `disabled` cell says whether
+ * thinking can be turned off, and a row that says neither is skipped. A
+ * model whose default-effort cell is one level takes the effort list,
+ * only when that list holds the default and does not offer `none` where
+ * the `effort: "none"` cell refuses it or thinking cannot be turned off.
+ * The model cell is a backtick list of ids the page lists, or the row is
+ * skipped.
+ */
+function thinkingTableRows(
+  rows: Array<Array<string>>,
+  ids: Array<string>,
+  table: MinimaxThinkingTable,
+  levels: EffortLevels | null,
+): Map<string, ModelReasoning> {
+  const out = new Map<string, ModelReasoning>()
+  let columns: Array<number> | null = null
+  for (const cells of rows) {
+    const header = [
+      table.adaptiveHeader,
+      table.disabledHeader,
+      table.effortHeader,
+      table.noneHeader,
+    ].map((name) => cells.indexOf(name))
+    if (header.every((index) => index > 0)) {
+      columns = header
+      continue
+    }
+    if (!columns) continue
+    const [adaptive = -1, disabled = -1, effort = -1, none = -1] = columns
+    const listed = backtickList(cells[0] ?? '')
+    if (!listed || !listed.every((id) => ids.includes(id))) continue
+    if (!table.on.test(cells[adaptive] ?? '')) continue
+    const off = cells[disabled] ?? ''
+    const mandatory = table.cannotDisable.test(off)
+    if (!mandatory && !table.disables.test(off)) continue
+    const fallback = (cells[effort] ?? '').match(/^`([a-z]+)`$/)?.[1]
+    const noneRefused = table.noneRefused.test(cells[none] ?? '')
+    for (const id of listed) {
+      const efforts =
+        fallback !== undefined && levels
+          ? [...levels.shared, ...(levels.only.get(id) ?? [])]
+          : []
+      const offersNone = efforts.includes('none')
+      const valid =
+        fallback !== undefined &&
+        efforts.includes(fallback) &&
+        !(offersNone && (noneRefused || mandatory))
+      out.set(id, {
+        mode: 'adaptive',
+        mandatory,
+        ...(valid ? { efforts } : {}),
+      })
     }
   }
   return out
@@ -416,7 +615,8 @@ export interface MinimaxRates {
  * other than the standard one survives, a tab or accordion nests another,
  * a price row sits in a callout (`<Note>`, `<Info>`, …), or the section
  * holds a heading of its own: markdown, `<h1>`–`<h6>`, or a line that is
- * bold text alone (`**Batch API**`). A model gets no price when a
+ * bold text alone (`**Batch API**`). The platform's `standardHeadings`
+ * are the only `###` headings read as part of the standard tier. A model gets no price when a
  * row of its has text beside the id that is not a bound or the permanent
  * badge, a price cell that does not read, a second base row, or a
  * repeated tier threshold.
@@ -442,7 +642,15 @@ export function parseMinimaxPricing(
   // tier's table under the same headers. A tab nested in a dropped one
   // ends the strip early and leaves a `</Tab>` with no standard opening.
   const standard = `<Tab title="${platform.standardTab}">`
-  const content = tabbed.slice(tabbed.indexOf('\n'))
+  const content = tabbed
+    .slice(tabbed.indexOf('\n'))
+    .split('\n')
+    .filter(
+      (line) =>
+        !line.startsWith('### ') ||
+        !platform.standardHeadings.includes(line.slice(4)),
+    )
+    .join('\n')
   if (
     /<Tab(?!s>)/.test(tabbed.replaceAll(standard, '')) ||
     tabbed.split(standard).length !== tabbed.split('</Tab>').length ||
@@ -631,12 +839,16 @@ export async function minimaxModelFacts(
       assertParsed(inputs, `${label} input modalities`)
       const reasoning = parseMinimaxReasoning(sdk, ids, platform)
       assertParsed(reasoning, `${label} thinking table`)
-      const caps = parseMinimaxMaxOutput(
-        maxCompletionTokensDescription(JSON.parse(specText) as unknown),
-        ids,
-        platform,
+      const capText = maxCompletionTokensDescription(
+        JSON.parse(specText) as unknown,
       )
-      assertParsed(caps, `${label} max output`)
+      const caps = parseMinimaxMaxOutput(capText, ids, platform)
+      // Since 2026-12 the spec states no maximum and points to the Compare
+      // Models page, which rounds it (`Max 256K`): nothing to read. A
+      // description that still states one must parse.
+      if (platform.maximum.test(capText)) {
+        assertParsed(caps, `${label} max output`)
+      }
       const prices = parseMinimaxPricing(pricingPage, platform)
       assertParsed(prices, `${label} pricing page`)
 

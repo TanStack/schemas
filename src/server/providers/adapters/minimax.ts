@@ -26,7 +26,8 @@ export const MINIMAX_MODELS_URL =
 const SPEC_URLS = [MINIMAX_CHAT_SPEC_URL, MINIMAX_MESSAGES_SPEC_URL]
 
 const SECTION_ACTIVITY: Array<[RegExp, Activity | null]> = [
-  [/^Language|^语言模型/, 'chat'],
+  // `### LLM` since 2026-12; `### Language Models` before.
+  [/^LLM\b|^Language|^语言模型/, 'chat'],
   [/^Video|^视频/, 'video'],
   [/^Speech|^Audio|^语音/, 'audio'],
   [/^Image|^图片/, 'image'],
