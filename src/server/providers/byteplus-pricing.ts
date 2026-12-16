@@ -1004,6 +1004,37 @@ function spanText(row: Array<GridCell>, at: number): string {
 }
 
 /**
+ * Merged region → its text. Lark keeps a region's text in its top-left
+ * cell only, so a region merged down over several model rows ("Not
+ * supported" in one column) is blank on every row below the first.
+ * Reading those rows one at a time dropped them as unreadable
+ * (pricing_lost on seedance-1-0-pro-250528 and
+ * seedance-1-0-pro-fast-251015, 2026-12-16). Rows are scanned top to
+ * bottom, so the first text found is the top-left cell's.
+ */
+function regionTexts(rows: Array<Array<GridCell>>): Map<string, string> {
+  const out = new Map<string, string>()
+  for (const row of rows) {
+    for (const cell of row) {
+      if (cell.merge && cell.text !== '' && !out.has(cell.merge)) {
+        out.set(cell.merge, cell.text)
+      }
+    }
+  }
+  return out
+}
+
+/** A price cell's text: its merged region's text when it has one. */
+function priceText(
+  row: Array<GridCell>,
+  at: number,
+  regions: Map<string, string>,
+): string {
+  const merge = row[at]?.merge
+  return (merge && regions.get(merge)) ?? spanText(row, at)
+}
+
+/**
  * One model row → tier → resolution → variant, or null for a cell this
  * parser cannot read. A price merged over every column of its tier is the
  * rate whatever the resolution (`*`), as is a column with no sub-header.
@@ -1013,6 +1044,7 @@ function videoRow(
   sub: Array<GridCell>,
   tiers: Array<string | undefined>,
   tabVariant: string | undefined,
+  regions: Map<string, string>,
 ): ByteplusVideoRates | null {
   const out: ByteplusVideoRates = {}
   for (const tier of new Set(tiers)) {
@@ -1024,7 +1056,7 @@ function videoRow(
       merge !== undefined && columns.every((at) => row[at]?.merge === merge)
     const priced: Record<string, Record<string, number>> = {}
     for (const at of whole ? [first] : columns) {
-      const text = spanText(row, at)
+      const text = priceText(row, at, regions)
       if (/^not supported/i.test(text)) continue
       const rate = dollars(text)
       if (rate === null) return null
@@ -1083,7 +1115,11 @@ export function parseByteplusVideo(
     const hasSub = (grid[1]?.[0]?.text ?? '') === ''
     const sub = hasSub ? (grid[1] ?? []) : []
     const tabVariant = VIDEO_VARIANTS[(tab ?? '').toLowerCase()]
-    for (const row of grid.slice(hasSub ? 2 : 1)) {
+    const body = grid.slice(hasSub ? 2 : 1)
+    // Header cells stay row-local: a tier merged down into the sub-header
+    // row is a column with no sub-header, not a resolution.
+    const regions = regionTexts(body)
+    for (const row of body) {
       const cell = row[0]?.text ?? ''
       const id = cell.split(' ')[0] ?? ''
       if (!/^[a-z0-9-]+$/.test(id)) {
@@ -1091,7 +1127,7 @@ export function parseByteplusVideo(
         continue
       }
       if (tabVariant === 'video') withVideoRows.add(id)
-      const rates = videoRow(row, sub, tiers, tabVariant)
+      const rates = videoRow(row, sub, tiers, tabVariant, regions)
       const held = out.get(id) ?? {}
       let readable = rates !== null
       for (const [tier, byResolution] of Object.entries(rates ?? {})) {

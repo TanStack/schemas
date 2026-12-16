@@ -779,6 +779,82 @@ describe('byteplus video and image tables', () => {
   })
 })
 
+describe('byteplus video cells merged down over model rows (2026-12-16)', () => {
+  // pricing_lost parser_miss on seedance-1-0-pro-250528 and
+  // seedance-1-0-pro-fast-251015 from 2026-12-16 10:17 UTC, 23 polls: the
+  // page still named both ids, but no video rate was read for them. Lark
+  // keeps a merged region's text in its top-left cell only, so a "Not
+  // supported" merged down from the row above left both rows blank there.
+  // The live page could not be fetched when this was written: this is the
+  // region shape, not a capture of the page.
+  const page = pricingDoc([
+    {
+      tab: 'Input without video',
+      rows: [
+        ['Model', 'Online inference', '', '', 'Offline inference'],
+        ['', '480p and 720p', '1080p', '4K', ''],
+        [
+          'dreamina-seedance-2-0-mini-260615',
+          '$3',
+          'Not supported',
+          'Not supported',
+          'Not supported',
+        ],
+        ['seedance-1-0-pro-250528', '$2.5', '', '', '$1.25'],
+        ['seedance-1-0-pro-fast-251015', '$1.0', '', '', '$0.5'],
+      ],
+      merges: [
+        [[0], [1, 2, 3]],
+        [[0], [4]],
+        [[3], [1, 2]],
+        [[4], [1, 2]],
+        // 4K "Not supported", merged down over all three model rows.
+        [[2, 3, 4], [3]],
+      ],
+    },
+  ])
+  const video = parseByteplusVideo(page)
+
+  it('reads the region text on every row the region covers', () => {
+    expect(video.get('dreamina-seedance-2-0-mini-260615')).toEqual({
+      default: { '480p': { all: 3 }, '720p': { all: 3 } },
+    })
+    expect(video.get('seedance-1-0-pro-250528')).toEqual({
+      default: {
+        '480p': { all: 2.5 },
+        '720p': { all: 2.5 },
+        '1080p': { all: 2.5 },
+      },
+      flex: { '*': { all: 1.25 } },
+    })
+    expect(video.get('seedance-1-0-pro-fast-251015')).toEqual({
+      default: {
+        '480p': { all: 1 },
+        '720p': { all: 1 },
+        '1080p': { all: 1 },
+      },
+      flex: { '*': { all: 0.5 } },
+    })
+  })
+
+  it('still refuses a blank cell that is in no merged region', () => {
+    const gap = parseByteplusVideo(
+      pricingDoc([
+        {
+          tab: 'Input without video',
+          rows: [
+            ['Model', 'Online inference', '', '', 'Offline inference'],
+            ['', '480p and 720p', '1080p', '4K', ''],
+            ['seedance-1-0-pro-250528', '$2.5', '$3', '', '$1.25'],
+          ],
+          merges: [[[0], [1, 2, 3]]],
+        },
+      ]),
+    )
+    expect(gap.has('seedance-1-0-pro-250528')).toBe(false)
+  })
+})
+
 describe('byteplus image table as published 2026-11-13 (#640)', () => {
   // The image table cut verbatim from the live doc: the "Output image"
   // header now carries a note line, and Seedream 5.0 pro's tiers read
