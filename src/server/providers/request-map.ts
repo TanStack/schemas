@@ -276,14 +276,25 @@ export function chatRequestMap(
     // role enum has no `developer`, and every model takes adaptive thinking.
     // `disabled` skips thinking on MiniMax-M3 only: M3.1-Flash-Preview
     // answers 400 and the M2 models ignore it. The China platform's chat
-    // spec states the same of the same ids.
+    // spec states the same of the same ids. On the global platform the
+    // third-party `DeepSeek-Flash` also takes `disabled` (Compare Models,
+    // https://platform.minimax.io/docs/guides/text-models-matrix.md), and
+    // a Chat Completions turn is replayed with its `reasoning_content`
+    // ("Append the full `response_message` object (including
+    // `reasoning_content` and `tool_calls`)",
+    // https://platform.minimax.io/docs/guides/text-generation.md and
+    // https://platform.minimax.io/docs/api-reference/text-openai-api.md).
     case 'minimax':
     case 'minimax-cn':
       return blankRequestMap({
         thinking: withLevels(
           {
             on: MINIMAX_ON,
-            off: matches(rawId, 'MiniMax-M3') ? MINIMAX_OFF : null,
+            off:
+              matches(rawId, 'MiniMax-M3') ||
+              (providerId === 'minimax' && matches(rawId, 'DeepSeek-Flash'))
+                ? MINIMAX_OFF
+                : null,
             levels: null,
           },
           providerId,
@@ -291,6 +302,7 @@ export function chatRequestMap(
         ),
         maxTokensField: 'max_completion_tokens',
         developerRole: false,
+        replayReasoningContent: providerId === 'minimax' ? true : null,
         reasoningEffort: true,
       })
     case 'vllm':

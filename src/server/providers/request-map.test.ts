@@ -162,15 +162,28 @@ describe('chatRequestMap', () => {
     expect(map?.maxTokensField).toBe('max_completion_tokens')
     expect(map?.developerRole).toBe(false)
     expect(map?.reasoningEffort).toBe(true)
-    // The China platform's chat spec states the same of the same ids.
+    // The global guide says a Chat Completions turn is replayed with its
+    // `reasoning_content`.
+    expect(map?.replayReasoningContent).toBe(true)
+    // Compare Models lists `disabled` for the third-party DeepSeek-Flash.
+    expect(
+      chatRequestMap('minimax', 'DeepSeek-Flash', 'chat')?.thinking,
+    ).toEqual({
+      on: { thinking: { type: 'adaptive' } },
+      off: { thinking: { type: 'disabled' } },
+      levels: null,
+    })
+    // The China platform's chat spec states the same of the same ids; its
+    // replay rule is not read.
     for (const id of [
       'MiniMax-M3',
       'MiniMax-M3.1-Flash-Preview',
       'MiniMax-M2.7-highspeed',
     ]) {
-      expect(chatRequestMap('minimax-cn', id, 'chat')).toEqual(
-        chatRequestMap('minimax', id, 'chat'),
-      )
+      expect(chatRequestMap('minimax-cn', id, 'chat')).toEqual({
+        ...chatRequestMap('minimax', id, 'chat'),
+        replayReasoningContent: null,
+      })
     }
   })
 

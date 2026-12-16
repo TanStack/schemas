@@ -7,6 +7,10 @@ import {
   minimaxPricingHtml,
   minimaxPricingRscHtml,
 } from './fixtures/minimax-docs.ts'
+import {
+  MINIMAX_PRICING_IMAGE_MDX_2026_12,
+  MINIMAX_PRICING_LLM_MDX_2026_12,
+} from './fixtures/minimax-2026-12.ts'
 import { MINIMAX, MINIMAX_CN, parseMinimaxPricing } from './minimax-docs.ts'
 import type { MinimaxPlatform } from './minimax-docs.ts'
 import { minimaxPricingSection } from './minimax-pricing-mdx.ts'
@@ -208,5 +212,113 @@ describe('minimaxPricingSection', () => {
     expect(() => section('<!DOCTYPE html><html></html>')).toThrow(
       'minimax: page has no compiled MDX body',
     )
+  })
+})
+
+describe('the 2026-12-16 pricing page', () => {
+  const DECEMBER = minimaxPricingHtml(
+    MINIMAX_PRICING_LLM_MDX_2026_12,
+    MINIMAX_PRICING_IMAGE_MDX_2026_12,
+  )
+  const ASSET =
+    '(typeof _mintAsset===`function`?_mintAsset:value=>value)(_jsx(_components.span,{children:`🔔`}))'
+
+  it('prices the official tables and the legacy standard tab, not the peak/off-peak rows', () => {
+    expect(Object.fromEntries(prices(DECEMBER))).toEqual({
+      'MiniMax-M4': {
+        base: {
+          input_tokens: 0.8 / 1e6,
+          output_tokens: 3.1 / 1e6,
+          cache_read_tokens: 0.05 / 1e6,
+        },
+        tiers: [],
+      },
+      'MiniMax-M4-Highspeed': {
+        base: {
+          input_tokens: 1.6 / 1e6,
+          output_tokens: 6.2 / 1e6,
+          cache_read_tokens: 0.1 / 1e6,
+        },
+        tiers: [],
+      },
+      'MiniMax-M3.1-Flash': {
+        base: {
+          input_tokens: 0.15 / 1e6,
+          output_tokens: 0.6 / 1e6,
+          cache_read_tokens: 0.015 / 1e6,
+        },
+        tiers: [],
+      },
+      'MiniMax-M3': {
+        base: {
+          input_tokens: 0.3 / 1e6,
+          output_tokens: 1.2 / 1e6,
+          cache_read_tokens: 0.06 / 1e6,
+        },
+        tiers: [
+          {
+            minPromptTokens: 512_000,
+            rates: {
+              input_tokens: 0.6 / 1e6,
+              output_tokens: 2.4 / 1e6,
+              cache_read_tokens: 0.12 / 1e6,
+            },
+          },
+        ],
+      },
+    })
+  })
+
+  it('reads past a _mintAsset icon in another section', () => {
+    expect(MINIMAX_PRICING_IMAGE_MDX_2026_12).toContain('typeof _mintAsset')
+    expect(section(DECEMBER)).toContain('### Official Models')
+  })
+
+  it('throws on a _mintAsset icon in the price section', () => {
+    const html = minimaxPricingHtml(
+      MINIMAX_PRICING_LLM_MDX_2026_12.replace(
+        '_jsx(Info,{children:',
+        `_jsx(Info,{icon:${ASSET},children:`,
+      ),
+    )
+    expect(() => section(html)).toThrow(
+      'minimax: <Info> icon in the price section is not read',
+    )
+  })
+
+  it('throws on a list class or spacing it does not know', () => {
+    const classed = minimaxPricingHtml(
+      MINIMAX_PRICING_LLM_MDX_2026_12.replace(
+        'className:`mint-list-decimal`',
+        'className:`mint-line-through`',
+      ),
+    )
+    expect(() => section(classed)).toThrow(
+      'minimax: <ol> className in the price section is not read',
+    )
+    const styled = minimaxPricingHtml(
+      MINIMAX_PRICING_LLM_MDX_2026_12.replace(
+        'style:{margin:0}',
+        'style:{textDecoration:`line-through`}',
+      ),
+    )
+    expect(() => section(styled)).toThrow(
+      'minimax: <li> style in the price section is not read',
+    )
+  })
+
+  it('still refuses a sub-heading that is not a model group', () => {
+    const html = minimaxPricingHtml(
+      MINIMAX_PRICING_LLM_MDX_2026_12.replace(
+        'children:`Third-Party Models`',
+        'children:`Batch API`',
+      ),
+    )
+    expect(prices(html).size).toBe(0)
+    // The China platform names no group headings.
+    expect(
+      parseMinimaxPricing(section(DECEMBER), { ...MINIMAX, modelGroups: [] })
+        .size,
+    ).toBe(0)
   })
 })

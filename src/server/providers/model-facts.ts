@@ -362,9 +362,7 @@ export const DOCS_TTL_SECONDS = 6 * 60 * 60
 // v66: Gemini Transcribe Live reads "Streaming audio (raw 16-bit PCM…)"
 // as input audio and "Streaming text transcripts" as output text (#885).
 // A v65 entry stored `modalities: null` and reported the cell.
-// v67: MiniMax reads the SDK page's HTML tables, so a v66 entry may lack
-// DeepSeek-Flash and the M4 efforts, and still hold spec output caps.
-const DOCS_CACHE_VERSION = 'v67'
+const DOCS_CACHE_VERSION = 'v66'
 
 /** Fresh-window key for one parsed docs page. Shared with the stale copy. */
 export function docsCacheKey(url: string): string {

@@ -14,6 +14,12 @@ import {
   minimaxPricingHtml,
 } from './fixtures/minimax-docs.ts'
 import {
+  MINIMAX_MATRIX_PAGE,
+  MINIMAX_PRICING_IMAGE_MDX_2026_12,
+  MINIMAX_PRICING_LLM_MDX_2026_12,
+} from './fixtures/minimax-2026-12.ts'
+import { MINIMAX_MATRIX_URL } from './minimax-matrix.ts'
+import {
   fetchMinimaxPage,
   MINIMAX,
   MINIMAX_CN,
@@ -957,9 +963,11 @@ describe('a maximum equal to the context window is not an output cap', () => {
     globalThis.fetch = originalFetch
   })
 
+  // The SDK page and chat spec, as the global platform published them
+  // before 2026-12-16 and the China platform still does.
   const PLATFORMS = [
     {
-      platform: MINIMAX,
+      platform: { ...MINIMAX, matrixUrl: undefined },
       sdk: MINIMAX_SDK_PAGE,
       pricing: MINIMAX_PRICING_LLM_MDX,
       description: MINIMAX_MAX_COMPLETION_TOKENS,
@@ -1012,4 +1020,66 @@ describe('a maximum equal to the context window is not an output cap', () => {
       )
     })
   }
+})
+
+describe('minimax facts from the Compare Models page', () => {
+  const originalFetch = globalThis.fetch
+  afterEach(() => {
+    globalThis.fetch = originalFetch
+  })
+
+  const facts = (matrix: string) => {
+    const pages: Record<string, string> = {
+      [MINIMAX_MATRIX_URL]: matrix,
+      [MINIMAX.pricingUrl]: minimaxPricingHtml(
+        MINIMAX_PRICING_LLM_MDX_2026_12,
+        MINIMAX_PRICING_IMAGE_MDX_2026_12,
+      ),
+    }
+    globalThis.fetch = ((url: string) => {
+      const page = pages[String(url)]
+      return page === undefined
+        ? Promise.reject(new Error(`unexpected fetch: ${String(url)}`))
+        : Promise.resolve(new Response(page))
+    }) as typeof fetch
+    return minimaxModelFacts(undefined, MINIMAX)
+  }
+
+  it('reads limits, inputs and thinking from the matrix and prices from the pricing page', async () => {
+    const of = await facts(MINIMAX_MATRIX_PAGE)
+    expect(of('MiniMax-M4')).toMatchObject({
+      contextWindow: 1_000_000,
+      maxOutput: 262_144,
+      modalities: { input: ['text', 'image', 'video'], output: ['text'] },
+      reasoning: { mode: 'adaptive', mandatory: true },
+      pricing: {
+        tables: { rate: { standard: { base: { input_tokens: 0.8 / 1e6 } } } },
+      },
+      factSources: {
+        contextWindow: { sourceUrl: MINIMAX_MATRIX_URL },
+        maxOutput: { sourceUrl: MINIMAX_MATRIX_URL },
+        modalities: { sourceUrl: MINIMAX_MATRIX_URL },
+        reasoning: { sourceUrl: MINIMAX_MATRIX_URL },
+        pricing: { sourceUrl: MINIMAX.pricingUrl },
+      },
+    })
+    // Peak and off-peak rows are no single price.
+    expect(of('DeepSeek-Flash').pricing).toBeNull()
+    expect(of('DeepSeek-Flash').factSources?.pricing).toBeUndefined()
+    expect(of('DeepSeek-Flash').contextWindow).toBe(1_000_000)
+    expect(of('MiniMax-M9')).toEqual({})
+  })
+
+  it('stores no cap equal to the context window', async () => {
+    const of = await facts(
+      MINIMAX_MATRIX_PAGE.replace('<td>1M</td>', '<td>256K</td>'),
+    )
+    expect(of('MiniMax-M4').contextWindow).toBe(256_000)
+    expect(of('MiniMax-M4').maxOutput).toBe(262_144)
+    const equal = await facts(
+      MINIMAX_MATRIX_PAGE.replace('<td>1M</td>', '<td>262,144</td>'),
+    )
+    expect(equal('MiniMax-M4').maxOutput).toBeNull()
+    expect(equal('MiniMax-M4').factSources?.maxOutput).toBeUndefined()
+  })
 })
