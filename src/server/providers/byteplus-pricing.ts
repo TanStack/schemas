@@ -1066,11 +1066,20 @@ export function parseByteplusVideo(
   for (const { spec, tab } of docTables(doc)) {
     const grid = tableGrid(doc, spec) ?? []
     const [head = []] = grid
-    if (headerKey(head[0]?.text ?? '') !== 'model') continue
     const tiers = head.map(
       (_, at) => VIDEO_TIERS[headerKey(spanText(head, at))],
     )
     if (!tiers.some(Boolean)) continue
+    if (headerKey(head[0]?.text ?? '') !== 'model') {
+      // Tier headers with another id column: a video table this parser
+      // does not read, so its rows would drop with no trace.
+      warnUnread(
+        'video header',
+        head[0]?.text ?? '',
+        head.map((each) => each.text),
+      )
+      continue
+    }
     const hasSub = (grid[1]?.[0]?.text ?? '') === ''
     const sub = hasSub ? (grid[1] ?? []) : []
     const tabVariant = VIDEO_VARIANTS[(tab ?? '').toLowerCase()]
@@ -1114,7 +1123,12 @@ export function parseByteplusVideo(
     const variants = new Set(
       slots.flatMap((byVariant) => Object.keys(byVariant)),
     )
-    if (slots.length === 0) out.delete(id)
+    if (slots.length === 0) {
+      // Every cell "Not supported": the page lists the id and prices nothing.
+      out.delete(id)
+      warnUnread('video', id, [])
+      continue
+    }
     // Video-only rates, or a with-video row that prices nothing: one rate
     // for every input would misprice video requests.
     const videoUnpriced = withVideoRows.has(id) && !variants.has('video')
@@ -2192,7 +2206,7 @@ export async function byteplusModelPricing(
     const seedance = byteplusRatesFor(rawId, video)
     if (seedance) {
       const model = byteplusRatesFor(rawId, geometry)
-      return compileSeedanceCard(
+      const compiled = compileSeedanceCard(
         seedance,
         source,
         model && guide
@@ -2210,6 +2224,12 @@ export async function byteplusModelPricing(
             }
           : undefined,
       )
+      // Tiers that disagree on resolutions or variants compile to no card;
+      // say so, or the row's `pricing_lost` has no cause in the logs.
+      if (!compiled) {
+        warnUnread('video card', rawId, [JSON.stringify(seedance)])
+      }
+      return compiled
     }
     const tiered = byteplusRatesFor(rawId, pixelTiers)
     if (tiered) return compileSeedreamProCard(tiered, source)
