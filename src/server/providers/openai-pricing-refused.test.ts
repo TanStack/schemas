@@ -13,17 +13,18 @@ import {
   parseModelPricing,
 } from './openai-model-docs.ts'
 
-// Monitor openai/pricing_lost, 2026-12-14T22:15Z to 2026-12-15T04:00Z:
-// gpt-4o-transcribe, gpt-4o-mini-transcribe, gpt-4o-transcribe-diarize and
-// gpt-4o-mini-transcribe-2025-12-15 logged `parser_miss` on 24 polls, and
-// again on 23 polls from 2026-12-15T06:15Z to 12:00Z (96 events), and on
-// 24 polls from 2026-12-15T16:15Z to 22:00Z (96 events), and on 24 polls
-// from 2026-12-16T00:15Z to 06:00Z (96 events), and on 23 polls from
-// 2026-12-16T02:15Z to 08:00Z (92 events) while this fix was still
-// unmerged. The
-// event names no section, row or bullet, so the page change could not be
-// read from it, and developers.openai.com is not reachable from the fix
-// job. This page is CONSTRUCTED, not captured: token tables beside the
+// Monitor openai/pricing_lost: gpt-4o-transcribe, gpt-4o-mini-transcribe,
+// gpt-4o-transcribe-diarize and gpt-4o-mini-transcribe-2025-12-15 logged
+// `parser_miss` on every poll while this fix was unmerged:
+//   2026-12-14T22:15Z to 2026-12-15T04:00Z, 24 polls
+//   2026-12-15T06:15Z to 12:00Z, 23 polls (96 events)
+//   2026-12-15T16:15Z to 22:00Z, 24 polls (96 events)
+//   2026-12-16T00:15Z to 06:00Z, 24 polls (96 events)
+//   2026-12-16T02:15Z to 08:00Z, 23 polls (92 events)
+//   2026-12-16T14:15Z to 20:00Z, 24 polls (96 events)
+// The event names no section, row or bullet, so it does not show what
+// changed on the page, and the fix job cannot reach developers.openai.com.
+// This page is CONSTRUCTED, not captured: token tables beside the
 // per-minute estimate that the pricing page states for these models
 // (fixtures/openai-pricing.md.txt, Transcription table). It shows that a
 // refusal now names its location.
