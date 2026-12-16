@@ -620,6 +620,31 @@ describe('gemini features (issue #77)', () => {
       ).rejects.toThrow('gemini model pages: 0 of 2 state modalities')
     })
 
+    it('names the page and cell when no page states modalities', async () => {
+      await expect(
+        withPages(
+          {
+            'gemini-2.5-flash': '| Supported modalities | Text |',
+            'gemini-2.5-pro': '| Supported modalities | Text |',
+          },
+          () => geminiModelFeatures(['gemini-2.5-flash', 'gemini-2.5-pro']),
+        ),
+      ).rejects.toThrow(
+        'gemini model pages: 0 of 2 state modalities; 2 with no section, 0 with an unread data types cell; first: https://aistudio.google.com/docs/models/gemini-2.5-flash.md: no Supported data types row',
+      )
+      await expect(
+        withPages(
+          {
+            'gemini-2.5-flash': page('**Input** Text **Result** Text'),
+            'gemini-2.5-pro': '| Supported modalities | Text |',
+          },
+          () => geminiModelFeatures(['gemini-2.5-flash', 'gemini-2.5-pro']),
+        ),
+      ).rejects.toThrow(
+        '1 with no section, 1 with an unread data types cell; first: https://aistudio.google.com/docs/models/gemini-2.5-flash.md: Supported data types "**Input** Text **Result** Text"',
+      )
+    })
+
     it('reads a model page the index does not link, by its own id (#409)', async () => {
       const own = (code: string) =>
         `## ${code}\n\n| Model code | \`${code}\` |\n${page('**Inputs** Text **Output** Text')}`
