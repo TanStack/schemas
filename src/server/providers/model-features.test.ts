@@ -22,6 +22,7 @@ import {
   parsePageTools,
   parseThinkingBudgets,
   parseThinkingPage,
+  modalitiesMissReport,
 } from './gemini-features.ts'
 import { GEMINI_LIVE_GUIDE_URL } from './gemini-live-thinking.ts'
 import { grokReasoningGap, parseGrokReasoning } from './grok.ts'
@@ -642,6 +643,23 @@ describe('gemini features (issue #77)', () => {
         ),
       ).rejects.toThrow(
         '1 with no section, 1 with an unread data types cell; first: https://aistudio.google.com/docs/models/gemini-2.5-flash.md: Supported data types "**Input** Text **Result** Text"',
+      )
+    })
+
+    it('names a page with sections before an empty unindexed one', () => {
+      expect(
+        modalitiesMissReport([
+          {
+            url: 'https://aistudio.google.com/docs/models/gemini-9.md',
+            sections: [],
+          },
+          {
+            url: 'https://aistudio.google.com/docs/models/gemini-2.5-flash.md',
+            sections: [{}],
+          },
+        ]),
+      ).toBe(
+        '1 with no section, 0 with an unread data types cell; first: https://aistudio.google.com/docs/models/gemini-2.5-flash.md: no Supported data types row',
       )
     })
 

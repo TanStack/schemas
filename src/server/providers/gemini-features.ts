@@ -839,7 +839,8 @@ const GUIDE_TOOLS = z.object({
 /**
  * Why no loaded page stated modalities, for the throw below: how many pages
  * had no section, how many had a Supported data types cell the parser does
- * not read, and the first page with what it showed. The throw is all the
+ * not read, and the first page with what it showed: an unread cell, else a
+ * page with sections. The throw is all the
  * monitor sees, so it names the page and cell to read next.
  */
 export function modalitiesMissReport(
@@ -854,7 +855,9 @@ export function modalitiesMissReport(
     page.sections.some((section) => section.modalitiesUnreadable),
   )
   const empty = loaded.filter((page) => page.sections.length === 0).length
-  const first = unread[0] ?? loaded[0]
+  // A page with sections says more than an empty one (an unindexed 404).
+  const first =
+    unread[0] ?? loaded.find((page) => page.sections.length > 0) ?? loaded[0]
   const cell = first?.sections.find(
     (section) => section.modalitiesUnreadable,
   )?.modalitiesCell
