@@ -966,14 +966,14 @@ describe('byteplus Seedance rows the page names but no card prices', () => {
       return parsed.skipped ? [`${parsed.table ?? ''}:${parsed.skipped}`] : []
     })
 
-  it('logs a card the rates cannot compile (tiers price other resolutions)', async () => {
-    const { models, warnings } = await listWith({
+  it('prices online per resolution beside one offline price', async () => {
+    const { models } = await listWith({
       [BYTEPLUS_PRICING_URL]: page([
         {
           tab: 'Input without video',
           rows: [
             ...VIDEO_HEADER,
-            // Online per resolution, offline one price: tiers disagree.
+            // Online per resolution, offline one price for every resolution.
             [
               'seedance-1-0-pro-fast-251015',
               '$1.0',
@@ -986,10 +986,35 @@ describe('byteplus Seedance rows the page names but no card prices', () => {
       ]),
     })
     const row = models.find((m) => m.rawId === 'seedance-1-0-pro-fast-251015')
+    expect(row?.pricing).toMatchObject({
+      tables: {
+        rate: {
+          default: { '480p': { all: 1 }, '720p': { all: 1 } },
+          flex: { '480p': { all: 0.5 }, '720p': { all: 0.5 } },
+        },
+      },
+    })
+  })
+
+  it('logs a card the rates cannot compile (tiers price other variants)', async () => {
+    const { models, warnings } = await listWith({
+      [BYTEPLUS_PRICING_URL]: page([
+        {
+          rows: [
+            ['Model', 'Online inference', '', 'Offline inference'],
+            ['', 'Video with audio', 'Video without audio', ''],
+            // Online splits on audio, offline does not: tiers disagree.
+            ['seedance-1-0-pro-fast-251015', '$2.0', '$1.0', '$0.5'],
+          ],
+          merges: [[[0], [1, 2]]],
+        },
+      ]),
+    })
+    const row = models.find((m) => m.rawId === 'seedance-1-0-pro-fast-251015')
     expect(row?.pricing).toBeFalsy()
     // Named on the page, so the stored card is kept (pricing_lost)...
     expect(row?.absent?.pricing).toBeUndefined()
-    // ...and the step that dropped it is now in the logs.
+    // ...and the step that dropped it is in the logs.
     expect(skipped(warnings)).toContain(
       'video card:seedance-1-0-pro-fast-251015',
     )

@@ -1198,3 +1198,61 @@ describe('byteplus tutorial notes and columns', () => {
     })
   })
 })
+
+describe('byteplus video: unmerged online row beside one offline column', () => {
+  // Monitor (byteplus/pricing_lost parser_miss, 2026-12-16): both Seedance
+  // 1.0 pro ids were named on the page but got no card. An online price
+  // per resolution column beside the one Offline inference column parsed
+  // as `480p/720p/1080p` vs `*`, and the card refused the mismatch.
+  const page = pricingDoc([
+    {
+      tab: 'Input without video',
+      rows: [
+        ['Model', 'Online inference', '', '', 'Offline inference'],
+        ['', '480p and 720p', '1080p', '4K', ''],
+        ['seedance-1-0-pro-250528', '$2.5', '$2.5', 'Not supported', '$1.25'],
+        [
+          'seedance-1-0-pro-fast-251015',
+          '$1.0',
+          '$1.0',
+          'Not supported',
+          '$0.5',
+        ],
+      ],
+      merges: [[[0], [1, 2, 3]]],
+    },
+  ])
+  const video = parseByteplusVideo(page)
+
+  it('copies the one offline rate onto each online resolution', () => {
+    for (const [id, online, offline] of [
+      ['seedance-1-0-pro-250528', 2.5, 1.25],
+      ['seedance-1-0-pro-fast-251015', 1, 0.5],
+    ] as const) {
+      const rates = video.get(id)
+      expect(rates, id).toBeDefined()
+      const card = rates && compileSeedanceCard(rates, SOURCE)
+      expect(card, id).not.toBeNull()
+      if (!card) continue
+      const usage = { completion_tokens: 1e6 }
+      expect(price(card, { resolution: '1080p' }, usage)).toBe(online)
+      expect(
+        price(card, { resolution: '480p', service_tier: 'flex' }, usage),
+      ).toBe(offline)
+      // 4K is "Not supported": not a resolution the card prices.
+      expect(() => price(card, { resolution: '4k' }, usage)).toThrow()
+    }
+  })
+
+  it('still refuses a tier that mixes a flat rate with named resolutions', () => {
+    expect(
+      compileSeedanceCard(
+        {
+          default: { '480p': { all: 1 }, '*': { all: 2 } },
+          flex: { '*': { all: 1 } },
+        },
+        SOURCE,
+      ),
+    ).toBeNull()
+  })
+})

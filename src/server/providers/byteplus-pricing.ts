@@ -1578,6 +1578,39 @@ export function seedanceMinInputSeconds(output: number): number {
   return output - Math.floor((output - 3) / 3) - 1
 }
 
+/**
+ * A tier the page prices in one column with no resolution sub-header (the
+ * Offline inference column) states one rate whatever the resolution. When
+ * another tier names resolutions (an unmerged Online inference row:
+ * `$2.5 | $2.5 | Not supported`), that one rate is copied onto each named
+ * resolution, so the tiers share a shape. A tier mixing `*` with named
+ * resolutions is left as parsed and still refuses.
+ */
+function spreadFlatTiers(rates: ByteplusVideoRates): ByteplusVideoRates {
+  const named = [
+    ...new Set(
+      Object.values(rates).flatMap((byResolution) =>
+        Object.keys(byResolution).filter((resolution) => resolution !== '*'),
+      ),
+    ),
+  ]
+  if (named.length === 0) return rates
+  return Object.fromEntries(
+    Object.entries(rates).map(([tier, byResolution]) => {
+      const flat = byResolution['*']
+      if (!flat || Object.keys(byResolution).length !== 1) {
+        return [tier, byResolution]
+      }
+      return [
+        tier,
+        Object.fromEntries(
+          named.map((resolution) => [resolution, { ...flat }]),
+        ),
+      ]
+    }),
+  )
+}
+
 export function compileSeedanceCard(
   rates: ByteplusVideoRates,
   source: RateCard['source'],
@@ -1589,6 +1622,7 @@ export function compileSeedanceCard(
     videoMinimumsThrough?: number
   },
 ): RateCard | null {
+  rates = spreadFlatTiers(rates)
   const online = rates.default
   if (!online) return null
   const resolutions = Object.keys(online)
