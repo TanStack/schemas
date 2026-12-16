@@ -282,6 +282,23 @@ describe('minimaxPricingSection', () => {
     expect(() => section(joined)).toThrow('minimax: expected `:`')
   })
 
+  // 2026-12-16 (ingest_failed x27 over 24 polls, still unmerged): the same
+  // guard, now at offset 36860, in a section after the price one.
+  it('reads a page whose _mintAsset image sits in a section after the next one', () => {
+    const video =
+      '_jsxs(`section`,{id:`models/video`,children:[_jsx(Heading,{level:`2`,id:`video`,children:`Video`}),' +
+      IMAGE +
+      ']})'
+    const imaged = minimaxPricingHtml(
+      MINIMAX_PRICING_LLM_MDX,
+      MINIMAX_PRICING_AUDIO_MDX,
+      video,
+    )
+    expect(imaged).toContain('(typeof _mintAsset===`function`?_mintAss')
+    expect(section(imaged)).toBe(section(EN))
+    expect([...prices(imaged)]).toEqual([...prices(EN)])
+  })
+
   it('throws on any other parenthesised expression', () => {
     const other = minimaxPricingHtml(
       MINIMAX_PRICING_LLM_MDX,
