@@ -1,0 +1,8 @@
+[
+  {
+    "providerId": "opencode",
+    "event": "ingest_failed",
+    "errorIncludes": "GPT-Transcribe has",
+    "reason": "The OpenCode console models page lists this transcription model in its Endpoints table without a price in any table the parser reads, and no price may be invented for it."
+  }
+]
