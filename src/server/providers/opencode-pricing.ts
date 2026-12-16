@@ -409,6 +409,35 @@ function sectionTable(
   return rows
 }
 
+/** The `###` subsections this parser reads under `## Pricing`. */
+const READ_PRICING_SUBSECTIONS = new Set([
+  'Image pricing',
+  'Embedding pricing',
+  'Video pricing',
+])
+
+/**
+ * `###` headings under `## Pricing` that no table parser reads. Named in
+ * the missing-price error so a new price table shows where it sits.
+ */
+function unreadPricingSubsections(page: string): Array<string> {
+  const text = `\n${page}`
+  const start = text.indexOf('\n## Pricing\n')
+  if (start < 0) return []
+  const unread: Array<string> = []
+  for (const line of text
+    .slice(start + 1)
+    .split('\n')
+    .slice(1)) {
+    if (line.startsWith('## ')) break
+    const heading = /^### (.+?)\s*$/.exec(line)
+    if (heading && !READ_PRICING_SUBSECTIONS.has(heading[1]!)) {
+      unread.push(heading[1]!)
+    }
+  }
+  return unread
+}
+
 /** `Free` → 0, `-` → not billed, `$1.40` → 1.4, `~~$1.36~~ $0.68` → the billed 0.68. */
 function usd(value: string, name: string): number | undefined {
   if (value === '-') return undefined
@@ -596,7 +625,13 @@ export function parseOpenCodePricing(
       !imagePriced.has(name) &&
       !unverified.has(name)
     ) {
-      throw new Error(`opencode: ${name} has an endpoint but no price row`)
+      const unread = unreadPricingSubsections(doc.text)
+      throw new Error(
+        `opencode: ${name} has an endpoint but no price row` +
+          (unread.length > 0
+            ? ` (unread Pricing subsections: ${unread.join(', ')})`
+            : ''),
+      )
     }
   }
   assertParsed(cards, 'opencode-pricing')
