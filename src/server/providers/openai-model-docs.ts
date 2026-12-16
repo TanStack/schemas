@@ -500,7 +500,7 @@ export function parseOpenAiServiceTiers(
 ): OpenAiServiceTierDoc {
   const end = markdown.search(/\nMultimodal models\b/)
   const flagship = end < 0 ? markdown : markdown.slice(0, end)
-  const threshold = longContextThreshold(flagship)
+  const threshold = longContextThreshold(flagship, markdown)
   // OpenAI is winding Flex down and adds it to no new model. A flagship
   // section that names Flex nowhere states no Flex price, so no model gets
   // a flex sheet. One that still names Flex without its tier heading has
@@ -517,16 +517,45 @@ export function parseOpenAiServiceTiers(
   return { flex, priority }
 }
 
-function longContextThreshold(flagship: string): number {
+/**
+ * The flagship tables' "Short context: ≤272K input tokens. Long context:
+ * >272K input tokens." sentence. A page that no longer reads that way
+ * throws with where the sentence is, or that it is gone, quoting the
+ * served words so the parser change can be made from them.
+ */
+function longContextThreshold(flagship: string, markdown: string): number {
   const stated = flagship.match(
     /short context:\s*≤\s*([\d,.]+\s*[km]?)\s*input tokens\.\s*long context:\s*>\s*([\d,.]+\s*[km]?)/i,
   )
   const short = tokenCount(stated?.[1])
   const long = tokenCount(stated?.[2])
   if (short === null || short !== long || short <= 0) {
-    throw new Error('openai pricing page: no long-context threshold')
+    throw new Error(
+      `openai pricing page: no long-context threshold; ${thresholdLocation(flagship, markdown)}`,
+    )
   }
   return short
+}
+
+/** Where the threshold sentence is, for the error: section, offset, words. */
+function thresholdLocation(flagship: string, markdown: string): string {
+  const quote = (text: string, at: number) =>
+    JSON.stringify(
+      text
+        .slice(at, at + 160)
+        .replace(/\s+/g, ' ')
+        .trim(),
+    )
+  const sentence = /short context:/i
+  const inFlagship = flagship.search(sentence)
+  if (inFlagship >= 0) {
+    return `flagship section (${flagship.length} chars) reads ${quote(flagship, inFlagship)}`
+  }
+  const inPage = markdown.search(sentence)
+  if (inPage >= 0) {
+    return `flagship section ends at char ${flagship.length} ("Multimodal models"), before ${quote(markdown, inPage)} at char ${inPage}`
+  }
+  return `no "Short context:" sentence on the page (flagship section ${flagship.length} of ${markdown.length} chars)`
 }
 
 function tierRows(

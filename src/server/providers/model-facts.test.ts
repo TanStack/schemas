@@ -1462,6 +1462,44 @@ Ultrafast
       12.5 / 1e6,
     )
   })
+  // The live page could not be read for this fix (job egress blocks
+  // developers.openai.com), so these cases start from the 2026-12-07
+  // fixture and pin what the error says about the threshold sentence.
+  describe('long-context threshold errors', () => {
+    const served = readFileSync(
+      new URL('./fixtures/openai-pricing.md.txt', import.meta.url),
+      'utf8',
+    )
+    const sentence =
+      'Short context: ≤272K input tokens. Long context: >272K input tokens.'
+
+    it('quotes a reworded sentence inside the flagship section', () => {
+      const reworded = served.replace(
+        sentence,
+        'Short context: up to 272K input tokens. Long context: over 272K input tokens.',
+      )
+      expect(() => parseOpenAiServiceTiers(reworded)).toThrow(
+        /^openai pricing page: no long-context threshold; flagship section \(\d+ chars\) reads "Short context: up to 272K input tokens\. Long context: over 272K input tokens\./,
+      )
+    })
+
+    it('names the section end when the sentence sits past "Multimodal models"', () => {
+      const reworded = served
+        .replace(sentence, '')
+        .replace('\nMultimodal models', `\nMultimodal models\n\n${sentence}\n`)
+      expect(() => parseOpenAiServiceTiers(reworded)).toThrow(
+        /^openai pricing page: no long-context threshold; flagship section ends at char \d+ \("Multimodal models"\), before "Short context: ≤272K input tokens\. Long context: >272K input tokens\. [^"]*" at char \d+$/,
+      )
+    })
+
+    it('says the sentence is gone when the page has none', () => {
+      expect(() =>
+        parseOpenAiServiceTiers(served.replace(sentence, '')),
+      ).toThrow(
+        /^openai pricing page: no long-context threshold; no "Short context:" sentence on the page \(flagship section \d+ of \d+ chars\)$/,
+      )
+    })
+  })
 })
 
 describe('anthropic pricing page', () => {
