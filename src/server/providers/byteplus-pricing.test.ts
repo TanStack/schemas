@@ -779,6 +779,88 @@ describe('byteplus video and image tables', () => {
   })
 })
 
+// Production monitor, 2026-12-17: `pricing_lost` `parser_miss` for
+// seedance-1-0-pro-250528 and seedance-1-0-pro-fast-251015 on every poll.
+// The page still names both ids, but the card came back null. The online
+// price is no longer one cell merged over every resolution: each
+// resolution column is priced and 4K is "Not supported". The offline
+// column is still one price with no resolution, so the tiers had
+// different shapes. The live page was not reachable from this job, so this
+// row is a reconstruction of that shape, not a copy of the page.
+describe('byteplus Seedance 1.0 row priced per online resolution', () => {
+  const page = pricingDoc([
+    {
+      tab: 'Input without video',
+      rows: [
+        ...VIDEO_HEADER,
+        ['seedance-1-0-pro-250528', '$2.5', '$2.5', 'Not supported', '$1.25'],
+        [
+          'seedance-1-0-pro-fast-251015',
+          '$1.0',
+          '$1.0',
+          'Not supported',
+          '$0.5',
+        ],
+        // Online at 480p and 720p only: offline takes those two, no more.
+        [
+          'seedance-9-split-261231',
+          '$1',
+          'Not supported',
+          'Not supported',
+          '$1',
+        ],
+      ],
+      merges: [[[0], [1, 2, 3]]],
+    },
+  ])
+  const video = parseByteplusVideo(page)
+
+  it('prices the one offline rate at every resolution online names', () => {
+    expect(video.get('seedance-1-0-pro-250528')).toEqual({
+      default: {
+        '480p': { all: 2.5 },
+        '720p': { all: 2.5 },
+        '1080p': { all: 2.5 },
+      },
+      flex: { '*': { all: 1.25 } },
+    })
+    const card = (id: string) => {
+      const rates = video.get(id)
+      return rates ? compileSeedanceCard(rates, SOURCE) : null
+    }
+    const pro = card('seedance-1-0-pro-250528')
+    const fast = card('seedance-1-0-pro-fast-251015')
+    if (!pro || !fast) throw new Error('no Seedance 1.0 card')
+    const usage = { completion_tokens: 1e6 }
+    expect(price(pro, { resolution: '1080p' }, usage)).toBe(2.5)
+    expect(
+      price(pro, { resolution: '480p', service_tier: 'flex' }, usage),
+    ).toBe(1.25)
+    expect(
+      price(fast, { resolution: '720p', service_tier: 'flex' }, usage),
+    ).toBe(0.5)
+    // 4K is "Not supported" online, so it is not a resolution the card takes.
+    expect(() => price(pro, { resolution: '4k' }, usage)).toThrow()
+    expect(() =>
+      price(pro, { resolution: '4k', service_tier: 'flex' }, usage),
+    ).toThrow()
+  })
+
+  it('spreads the offline rate only to resolutions the online tier prices', () => {
+    const rates = video.get('seedance-9-split-261231')
+    const card = rates && compileSeedanceCard(rates, SOURCE)
+    if (!card) throw new Error('no card')
+    expect(card.inputs.resolution).toMatchObject({ values: ['480p', '720p'] })
+    const usage = { completion_tokens: 1e6 }
+    expect(
+      price(card, { resolution: '720p', service_tier: 'flex' }, usage),
+    ).toBe(1)
+    expect(() =>
+      price(card, { resolution: '1080p', service_tier: 'flex' }, usage),
+    ).toThrow()
+  })
+})
+
 describe('byteplus image table as published 2026-11-13 (#640)', () => {
   // The image table cut verbatim from the live doc: the "Output image"
   // header now carries a note line, and Seedream 5.0 pro's tiers read

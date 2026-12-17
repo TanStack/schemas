@@ -1528,8 +1528,36 @@ export function seedanceMinInputSeconds(output: number): number {
   return output - Math.floor((output - 3) / 3) - 1
 }
 
+/**
+ * A tier the page prices with one column and no resolution (`*`) charges
+ * that rate at every resolution. Beside a tier that names its resolutions
+ * (an online price no longer merged over every resolution column), it
+ * takes those names, so the tiers share one shape. A tier mixing `*` and
+ * names is left as is, and the shape check refuses it.
+ */
+function spreadWholeTiers(rates: ByteplusVideoRates): ByteplusVideoRates {
+  const named = new Set(
+    Object.values(rates).flatMap((tier) =>
+      Object.keys(tier).filter((resolution) => resolution !== '*'),
+    ),
+  )
+  if (named.size === 0) return rates
+  return Object.fromEntries(
+    Object.entries(rates).map(([tier, byResolution]) => {
+      const whole = byResolution['*']
+      if (!whole || Object.keys(byResolution).length !== 1) {
+        return [tier, byResolution]
+      }
+      return [
+        tier,
+        Object.fromEntries([...named].map((r) => [r, { ...whole }])),
+      ]
+    }),
+  )
+}
+
 export function compileSeedanceCard(
-  rates: ByteplusVideoRates,
+  published: ByteplusVideoRates,
   source: RateCard['source'],
   geometry?: {
     model: SeedanceGeometry
@@ -1539,6 +1567,7 @@ export function compileSeedanceCard(
     videoMinimumsThrough?: number
   },
 ): RateCard | null {
+  const rates = spreadWholeTiers(published)
   const online = rates.default
   if (!online) return null
   const resolutions = Object.keys(online)

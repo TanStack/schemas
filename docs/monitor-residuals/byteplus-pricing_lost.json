@@ -1,8 +1,0 @@
-[
-  {
-    "providerId": "byteplus",
-    "event": "pricing_lost",
-    "errorIncludes": "parser_miss",
-    "reason": "The ModelArk pricing page still names both Seedance 1.0 Pro snapshots but no longer prints a price row the video parser can read for them, so the stored cards are kept until BytePlus publishes a price again or drops the ids."
-  }
-]
