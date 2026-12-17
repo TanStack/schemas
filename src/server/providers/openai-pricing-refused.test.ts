@@ -23,6 +23,7 @@ import {
 //   2026-12-16T02:15Z to 08:00Z, 23 polls (92 events)
 //   2026-12-16T14:15Z to 20:00Z, 24 polls (96 events)
 //   2026-12-16T16:15Z to 22:00Z, 24 polls (96 events)
+//   2026-12-16T20:15Z to 2026-12-17T02:00Z, 24 polls (96 events)
 // The event names no section, row or bullet, so it does not show what
 // changed on the page, and the fix job cannot reach developers.openai.com.
 // This page is CONSTRUCTED, not captured: token tables beside the
