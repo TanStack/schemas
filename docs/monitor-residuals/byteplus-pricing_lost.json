@@ -1,0 +1,8 @@
+[
+  {
+    "providerId": "byteplus",
+    "event": "pricing_lost",
+    "errorIncludes": "parser_miss",
+    "reason": "The ModelArk pricing page still mentions both Seedance 1.0 Pro snapshots but no longer prices them in a table the video parser reads, and the page was unreachable from the fix job, so its new wording could not be captured."
+  }
+]
