@@ -296,7 +296,8 @@ describe('together native-thinking page that parses no evidence', () => {
   // Production, 2026-12-13: "together native thinking: parsed no evidence
   // from https://docs.together.ai/docs/deepseek-v4-quickstart.md" failed the
   // whole Together poll 29 times, and again 26 times over 24 polls on
-  // 2026-12-15 (14:19 to 20:04 UTC). The page below is the stored quickstart
+  // 2026-12-15 (14:19 to 20:04 UTC), and 31 times over 25 polls from
+  // 2026-12-16 18:08 to 2026-12-17 00:05 UTC. The page below is the stored quickstart
   // without the model ID sentence and the multi-turn replay prose, the two
   // things the parser reads, so it parses to no evidence the same way.
   const DEEPSEEK = 'https://docs.together.ai/docs/deepseek-v4-quickstart.md'
