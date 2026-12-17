@@ -1,18 +1,16 @@
 /**
- * MiniMax chat facts from platform.minimax.io. The Anthropic SDK page has
- * the context-window, thinking, and content-type tables. The chat spec
- * states the output cap. The pricing overview page has the token prices,
- * USD per 1M tokens. A parse that finds no rows throws.
+ * MiniMax chat facts from platform.minimax.io. Since 2026-12 the Compare
+ * Models page (`guides/text-models-matrix.md`) states input, context,
+ * output cap, and thinking per model, and the chat spec only points at it
+ * (`parseMinimaxMatrix`). The China platform still reads the Anthropic SDK
+ * page's tables and the chat spec's output cap. The pricing overview page
+ * has the token prices, USD per 1M tokens. A parse that finds no rows
+ * throws.
  *
  * The pricing section is read from the HTML page's compiled MDX
  * (`minimax-pricing-mdx.ts`): the `.md` export (#379) and, since
  * 2026-10-21, `llms-full.txt` (#399) render `<Tab>` titles as bold lines,
  * which leaves no tab boundary to tell the tiers apart.
- *
- * As of 2026-12-16 the global platform states context, output maximum, input
- * types and thinking per model on its Compare Models page
- * (`minimax-matrix.ts`, `matrixUrl`), which the chat spec now links to
- * instead of stating the maximums: those facts come from there.
  *
  * The China platform (platform.minimaxi.com) publishes the same pages in
  * Chinese: `MINIMAX_CN` holds its URLs and wording. Its prices are yuan
@@ -32,17 +30,20 @@ import {
   tokenCount,
 } from './model-facts.ts'
 import type { ModelFacts } from './model-facts.ts'
-import { MINIMAX_MATRIX_URL, parseMinimaxMatrix } from './minimax-matrix.ts'
 import { minimaxPricingSection } from './minimax-pricing-mdx.ts'
 import { MODEL_INFO } from './model-info-shape.ts'
 import { sha256Text } from './types.ts'
-import type { ModelReasoning } from './types.ts'
+import type { ModelInfo, ModelReasoning } from './types.ts'
+
+/** One chat id's facts; `maker` is stated only for a third-party row. */
+type MinimaxFacts = Partial<ModelFacts> & Pick<ModelInfo, 'maker'>
 
 const DOCS = 'https://platform.minimax.io/docs'
 export const MINIMAX_SDK_URL = `${DOCS}/api-reference/text-anthropic-api.md`
 export const MINIMAX_PRICING_URL = `${DOCS}/pricing/overview`
 export const MINIMAX_CHAT_SPEC_URL = `${DOCS}/api-reference/text/api/openapi-chat-openai.json`
 export const MINIMAX_MESSAGES_SPEC_URL = `${DOCS}/api-reference/text/api/openapi-chat-anthropic.json`
+export const MINIMAX_MATRIX_URL = `${DOCS}/guides/text-models-matrix.md`
 
 const ID_PREFIX = 'MiniMax-'
 
@@ -55,8 +56,10 @@ export interface MinimaxPlatform {
   sdkUrl: string
   chatSpecUrl: string
   /**
-   * The Compare Models page. When set, context, output maximum, input types
-   * and thinking come from it, and the SDK page and chat spec are not read.
+   * The Compare Models page (`parseMinimaxMatrix`). When set, it is the
+   * source of every chat fact but the price, and the SDK page and chat
+   * spec are not read: since 2026-12 the spec's `max_completion_tokens`
+   * and `thinking` descriptions only point at it.
    */
   matrixUrl?: string
   /** The pricing overview HTML page, whose compiled MDX holds the prices. */
@@ -65,6 +68,12 @@ export interface MinimaxPlatform {
   currency?: string
   /** `## <heading>` of the token-price tables. */
   priceSection: string
+  /**
+   * `### <heading>` titles inside the price section that only group its
+   * tables (`Official Models`, `Third-Party Models`, since 2026-12). Any
+   * other heading there still refuses the section.
+   */
+  priceSubHeadings: Array<string>
   /** Title of the standard-tier `<Tab>`; every other tab is dropped. */
   standardTab: string
   /**
@@ -73,12 +82,6 @@ export interface MinimaxPlatform {
    * refuses the section when it does.
    */
   legacyAccordion: string
-  /**
-   * `### <title>` lines that only group models in the price section
-   * (`Official Models`, seen 2026-12-16). Any other heading there may hold
-   * another tier's table, and refuses the section.
-   */
-  modelGroups: Array<string>
   /** First header cell of a price table. */
   modelHeader: string
   /** Price-table header cell → the usage lever it prices. */
@@ -122,9 +125,9 @@ export const MINIMAX: MinimaxPlatform = {
   matrixUrl: MINIMAX_MATRIX_URL,
   pricingUrl: MINIMAX_PRICING_URL,
   priceSection: 'LLM',
+  priceSubHeadings: ['Official Models', 'Third-Party Models'],
   standardTab: 'Standard',
   legacyAccordion: 'Legacy Models',
-  modelGroups: ['Official Models', 'Third-Party Models'],
   modelHeader: '**Model**',
   // The header carries the unit, so a reworded unit prices nothing.
   priceLevers: {
@@ -160,9 +163,9 @@ export const MINIMAX_CN: MinimaxPlatform = {
   pricingUrl: `${DOCS_CN}/pricing/overview`,
   currency: 'CNY',
   priceSection: '语言模型',
+  priceSubHeadings: [],
   standardTab: '标准',
   legacyAccordion: '历史模型',
-  modelGroups: [],
   modelHeader: '**模型**',
   // The header carries the unit, so a reworded unit prices nothing.
   priceLevers: {
@@ -405,6 +408,195 @@ function maxCompletionTokensDescription(spec: unknown): string {
   return found
 }
 
+/** A cell of an HTML `<table>` in a `.md` page: its lines, split at `\` breaks. */
+type HtmlCell = Array<string>
+
+/**
+ * Every `<table>` of a `.md` page as rows of cells. A cell is the list of
+ * its lines: Mintlify writes a line break inside a cell as `\` at the end
+ * of a line. Whitespace runs are one space and empty lines are dropped, so
+ * a self-closing `<td colSpan="4" />` is an empty cell.
+ */
+function htmlTables(markdown: string): Array<Array<Array<HtmlCell>>> {
+  return [...markdown.matchAll(/<table>([\s\S]*?)<\/table>/g)].map((table) =>
+    [...(table[1] ?? '').matchAll(/<tr>([\s\S]*?)<\/tr>/g)].map((row) =>
+      [
+        ...(row[1] ?? '').matchAll(
+          /<(td|th)\b[^>]*?(?:\/>|>([\s\S]*?)<\/\1>)/g,
+        ),
+      ].map((cell) =>
+        (cell[2] ?? '')
+          .split(/\\\n/)
+          .map((line) => line.replace(/\s+/g, ' ').trim())
+          .filter((line) => line !== ''),
+      ),
+    ),
+  )
+}
+
+/** Ids of a model cell whose every line is one backtick id; else null. */
+function cellIds(cell: HtmlCell | undefined): Array<string> | null {
+  if (!cell || cell.length === 0) return null
+  const ids: Array<string> = []
+  for (const line of cell) {
+    const id = /^`([A-Za-z0-9][\w.-]*)`$/.exec(line)?.[1]
+    if (id === undefined) return null
+    ids.push(id)
+  }
+  return ids
+}
+
+/** One model's facts from the Compare Models page. */
+export interface MinimaxMatrixFacts {
+  contextWindow: number | null
+  maxOutput: number | null
+  input: Array<string> | null
+  reasoning: ModelReasoning | null
+  /** Listed under a `Third-Party Models` group row: another company makes it. */
+  thirdParty: boolean
+}
+
+/** `a / b / c` of backtick values, the whole line. */
+const VALUE_LIST = /^`[a-z]+`(?: \/ `[a-z]+`)*$/
+
+function valueList(line: string | undefined): Array<string> | null {
+  if (line === undefined || !VALUE_LIST.test(line)) return null
+  return [...line.matchAll(/`([a-z]+)`/g)].flatMap((match) =>
+    match[1] ? [match[1]] : [],
+  )
+}
+
+/**
+ * `Core Capabilities` cells → input, context, and the output cap.
+ * `Max 256K` is read with K = 1024: the chat spec stated MiniMax-M4's cap
+ * as 262144 and MiniMax-M3's as 524288 before it moved the limits to this
+ * page, and the SDK page states the `1M` contexts as 1,000,000, so M is a
+ * million. A cap cell with no `Max`, two of them, or another unit is not
+ * read; neither is an input type outside text, image, video, audio.
+ */
+function coreFacts(
+  input: HtmlCell | undefined,
+  context: HtmlCell | undefined,
+  output: HtmlCell | undefined,
+): Pick<MinimaxMatrixFacts, 'contextWindow' | 'maxOutput' | 'input'> {
+  const types =
+    input?.length === 1
+      ? (input[0] ?? '').split(/,\s*/).map((type) => type.toLowerCase())
+      : []
+  const window =
+    context?.length === 1 && /^\d+(?:\.\d+)?[KM]$/.test(context[0] ?? '')
+      ? tokenCount(context[0])
+      : null
+  const caps = [...(output ?? []).join(' ').matchAll(/\bMax (\S+)/g)]
+  const cap = caps.length === 1 ? /^(\d+)K$/.exec(caps[0]?.[1] ?? '') : null
+  return {
+    input:
+      types.includes('text') && types.every((type) => INPUT_TYPES.has(type))
+        ? types
+        : null,
+    contextWindow: window,
+    maxOutput: cap ? Number(cap[1]) * 1024 : null,
+  }
+}
+
+/** The effort cell line that adds `none` to the level list. */
+const NONE_LINE = '`none`: disables thinking'
+
+/**
+ * `Parameter Support` cells → reasoning. The `thinking` cell's first line
+ * lists the accepted types: with `adaptive` the mode is adaptive;
+ * `disabled` among them states thinking can be turned off, and a list
+ * ending in ` only` without it states it cannot. The effort cell's first
+ * line is the level list, and a `` `none`: disables thinking `` line adds
+ * `none`. Another shape (`No depth tuning`) gives no efforts, and `none`
+ * on a model that cannot turn thinking off gives no reasoning at all.
+ */
+function matrixReasoning(
+  thinking: HtmlCell | undefined,
+  effort: HtmlCell | undefined,
+): ModelReasoning | null {
+  const first = thinking?.[0] ?? ''
+  const only = first.endsWith(' only')
+  const types = valueList(only ? first.slice(0, -' only'.length) : first)
+  if (!types?.includes('adaptive')) return null
+  const mandatory = types.includes('disabled') ? false : only ? true : null
+  const levels = valueList(effort?.[0])
+  const none = (effort ?? []).includes(NONE_LINE)
+  if (none && mandatory === true) return null
+  if (!levels || levels.length < 2) return { mode: 'adaptive', mandatory }
+  return {
+    mode: 'adaptive',
+    mandatory,
+    efforts: none && !levels.includes('none') ? [...levels, 'none'] : levels,
+  }
+}
+
+/**
+ * The Compare Models page's two tables, found by header: `Core
+ * Capabilities` (Input, Context, Output (Default / Max)) and `Parameter
+ * Support` (`thinking`, `output_config.effort`). A model cell lists one or
+ * more backtick ids, one per line; group rows (`Official Models`) are
+ * skipped. An id in two rows of one table gets nothing from that table.
+ */
+export function parseMinimaxMatrix(
+  markdown: string,
+): Map<string, MinimaxMatrixFacts> {
+  const out = new Map<string, MinimaxMatrixFacts>()
+  const entry = (id: string): MinimaxMatrixFacts => {
+    const known = out.get(id)
+    if (known) return known
+    const fresh: MinimaxMatrixFacts = {
+      contextWindow: null,
+      maxOutput: null,
+      input: null,
+      reasoning: null,
+      thirdParty: false,
+    }
+    out.set(id, fresh)
+    return fresh
+  }
+  for (const [header = [], ...rows] of htmlTables(markdown)) {
+    const titles = header.map((cell) => cell.join(' '))
+    const input = titles.indexOf('Input')
+    const context = titles.indexOf('Context')
+    const output = titles.indexOf('Output (Default / Max)')
+    const thinking = titles.indexOf('`thinking`')
+    const effort = titles.findIndex((title) =>
+      title.startsWith('`output_config.effort`'),
+    )
+    const core = input > 0 && context > 0 && output > 0
+    const params = thinking > 0 && effort > 0
+    if (titles[0] !== 'Model' || core === params) continue
+    // A group row is its title and empty cells: `Official Models`.
+    let group = ''
+    const named = rows.flatMap((cells) => {
+      const ids = cellIds(cells[0])
+      if (ids === null) {
+        const empty = cells.slice(1).every((cell) => cell.length === 0)
+        group = empty && cells[0]?.length === 1 ? (cells[0][0] ?? '') : ''
+        return []
+      }
+      return ids.map((id) => [id, cells, group] as const)
+    })
+    const count = new Map<string, number>()
+    for (const [id] of named) count.set(id, (count.get(id) ?? 0) + 1)
+    for (const [id, cells, title] of named) {
+      if (count.get(id) !== 1) continue
+      const facts = entry(id)
+      if (title === 'Third-Party Models') facts.thirdParty = true
+      if (core) {
+        Object.assign(
+          facts,
+          coreFacts(cells[input], cells[context], cells[output]),
+        )
+      } else {
+        facts.reasoning = matrixReasoning(cells[thinking], cells[effort])
+      }
+    }
+  }
+  return out
+}
+
 /**
  * `~~$0.60~~ $0.30` → 0.30: the struck list price is not
  * billed. The caller takes a struck row only under a `Permanent` badge.
@@ -435,8 +627,8 @@ export interface MinimaxRates {
  * What it cannot attribute it refuses. Nothing is priced when a `<Tab`
  * other than the standard one survives, a tab or accordion nests another,
  * a price row sits in a callout (`<Note>`, `<Info>`, …), or the section
- * holds a heading of its own: markdown other than a `modelGroups` title,
- * `<h1>`–`<h6>`, or a line that is bold text alone (`**Batch API**`). A model gets no price when a
+ * holds a heading of its own: markdown, `<h1>`–`<h6>`, or a line that is
+ * bold text alone (`**Batch API**`). A model gets no price when a
  * row of its has text beside the id that is not a bound or the permanent
  * badge, a price cell that does not read, a second base row, or a
  * repeated tier threshold.
@@ -448,8 +640,14 @@ export function parseMinimaxPricing(
   // MDX text nests each `## ` section in a `<section>` element, which
   // closes the section even when the next heading is not `## `.
   // `minimaxPricingSection` output already ends where the section does.
+  const grouping = new Set(
+    platform.priceSubHeadings.map((title) => `### ${title}`),
+  )
   const tabbed = markdownSection(dedent(markdown), platform.priceSection)
     .replace(/<\/section>[\s\S]*/i, '')
+    .split('\n')
+    .filter((line) => !grouping.has(line))
+    .join('\n')
     .replace(
       new RegExp(
         `<Tab title="(?!${platform.standardTab}")[^"]*">[\\s\\S]*?</Tab>`,
@@ -462,12 +660,7 @@ export function parseMinimaxPricing(
   // tier's table under the same headers. A tab nested in a dropped one
   // ends the strip early and leaves a `</Tab>` with no standard opening.
   const standard = `<Tab title="${platform.standardTab}">`
-  const groups = new Set(platform.modelGroups.map((title) => `### ${title}`))
-  const content = tabbed
-    .slice(tabbed.indexOf('\n'))
-    .split('\n')
-    .filter((line) => !groups.has(line))
-    .join('\n')
+  const content = tabbed.slice(tabbed.indexOf('\n'))
   if (
     /<Tab(?!s>)/.test(tabbed.replaceAll(standard, '')) ||
     tabbed.split(standard).length !== tabbed.split('</Tab>').length ||
@@ -621,112 +814,103 @@ const MINIMAX_FACTS = z.object({
       pricing: true,
       reasoning: true,
       serverTools: true,
+      maker: true,
       factSources: true,
     }),
   ),
 })
 
-/** The pricing page's price section, its hash, and the parsed rates. */
-async function minimaxPrices(
-  platform: MinimaxPlatform,
-): Promise<{ rates: Map<string, MinimaxRates>; hash: string }> {
-  const { label, pricingUrl } = platform
-  const html = await fetchMinimaxPage(pricingUrl, platform)
-  // Hashed as the rendered section: the HTML around it changes with
-  // every docs deploy.
-  const section = minimaxPricingSection(
-    html,
-    platform.priceSection,
-    `${label} pricing page`,
-  )
-  const rates = parseMinimaxPricing(section, platform)
-  assertParsed(rates, `${label} pricing page`)
-  return { rates, hash: await sha256Text(section) }
-}
-
-function tokenCardOf(
-  rates: MinimaxRates | undefined,
-  platform: MinimaxPlatform,
-  hash: string,
-  extractedAt: string,
-): ModelFacts['pricing'] {
-  return rates
-    ? compileTokenCard(
-        rates.base,
-        rates.tiers,
-        { url: platform.pricingUrl, hash, extractedAt },
-        { currency: platform.currency },
-      )
-    : null
-}
-
-/**
- * Facts from the Compare Models page and the pricing page. Every id the
- * Core Capabilities table lists gets an entry.
- */
-async function minimaxMatrixFacts(
-  platform: MinimaxPlatform,
-  matrixUrl: string,
-): Promise<{ facts: Record<string, Partial<ModelFacts>> }> {
-  const { label, pricingUrl } = platform
-  const [matrix, prices] = await Promise.all([
-    fetchMinimaxPage(matrixUrl, platform),
-    minimaxPrices(platform),
-  ])
-  const rows = parseMinimaxMatrix(matrix)
-  assertParsed(
-    new Map([...rows].filter(([, row]) => row.contextWindow !== null)),
-    `${label} compare models`,
-  )
-  const matrixHash = await sha256Text(matrix)
-  const extractedAt = new Date().toISOString()
-  const facts: Record<string, Partial<ModelFacts>> = {}
-  for (const [id, row] of rows) {
-    const fromMatrix = {
-      contextWindow: row.contextWindow,
-      // A maximum equal to the whole context window is the context bound,
-      // not an output cap.
-      maxOutput:
-        row.maxOutput === null || row.maxOutput === row.contextWindow
-          ? null
-          : row.maxOutput,
-      modalities: row.input ? { input: row.input, output: ['text'] } : null,
-      reasoning: row.reasoning,
-    }
-    const pricing = tokenCardOf(
-      prices.rates.get(id),
-      platform,
-      prices.hash,
-      extractedAt,
-    )
-    facts[id] = {
-      ...fromMatrix,
-      pricing,
-      factSources: {
-        ...tagDocsFacts(fromMatrix, matrixUrl, matrixHash),
-        ...tagDocsFacts({ pricing }, pricingUrl, prices.hash),
-      },
-    }
-  }
-  return { facts }
-}
-
 /** Facts for one chat id; `{}` when the docs do not name it. */
 export async function minimaxModelFacts(
   kv?: KVNamespace,
   platform: MinimaxPlatform = MINIMAX,
-): Promise<(rawId: string) => Partial<ModelFacts>> {
+): Promise<(rawId: string) => MinimaxFacts> {
   const { label, sdkUrl, chatSpecUrl, pricingUrl, matrixUrl } = platform
+  const fetchPage = (url: string) => fetchMinimaxPage(url, platform)
   if (matrixUrl !== undefined) {
     const doc = await cachedDocs(
       kv,
       matrixUrl,
-      () => minimaxMatrixFacts(platform, matrixUrl),
+      async () => {
+        const [matrix, pricingHtml] = await Promise.all([
+          fetchPage(matrixUrl),
+          fetchPage(pricingUrl),
+        ])
+        // Hashed as the rendered section: the HTML around it changes with
+        // every docs deploy.
+        const pricingPage = minimaxPricingSection(
+          pricingHtml,
+          platform.priceSection,
+          `${label} pricing page`,
+        )
+        const rows = parseMinimaxMatrix(matrix)
+        const stated = (key: keyof MinimaxMatrixFacts) =>
+          new Map([...rows].filter(([, facts]) => facts[key] !== null))
+        assertParsed(stated('contextWindow'), `${label} matrix context`)
+        assertParsed(stated('input'), `${label} matrix input`)
+        assertParsed(stated('maxOutput'), `${label} matrix output cap`)
+        assertParsed(stated('reasoning'), `${label} matrix thinking`)
+        const prices = parseMinimaxPricing(pricingPage, platform)
+        assertParsed(prices, `${label} pricing page`)
+
+        const [matrixHash, pricingHash] = await Promise.all([
+          sha256Text(matrix),
+          sha256Text(pricingPage),
+        ])
+        const extractedAt = new Date().toISOString()
+        const facts: Record<string, MinimaxFacts> = {}
+        for (const [id, row] of rows) {
+          const fromMatrix = {
+            contextWindow: row.contextWindow,
+            // A maximum as large as the whole context is the context
+            // bound, not an output cap: nothing is stored for it.
+            maxOutput:
+              row.maxOutput !== null &&
+              row.contextWindow !== null &&
+              row.maxOutput >= row.contextWindow
+                ? null
+                : row.maxOutput,
+            modalities: row.input
+              ? { input: row.input, output: ['text'] }
+              : null,
+            reasoning: row.reasoning,
+          }
+          const rates = prices.get(id)
+          const pricing = rates
+            ? compileTokenCard(
+                rates.base,
+                rates.tiers,
+                { url: pricingUrl, hash: pricingHash, extractedAt },
+                { currency: platform.currency },
+              )
+            : null
+          facts[id] = {
+            ...fromMatrix,
+            pricing,
+            // A third-party row names no maker: `firstParty` is then false.
+            ...(row.thirdParty ? { maker: null } : {}),
+            factSources: {
+              ...tagDocsFacts(fromMatrix, matrixUrl, matrixHash),
+              ...tagDocsFacts({ pricing }, pricingUrl, pricingHash),
+              ...(row.thirdParty
+                ? {
+                    maker: {
+                      derivation: 'docs-derived',
+                      sourceUrl: matrixUrl,
+                      sourceHash: matrixHash,
+                      path: 'third-party',
+                    },
+                  }
+                : {}),
+            },
+          }
+        }
+        return { facts }
+      },
       MINIMAX_FACTS,
     )
     return (rawId) => doc.facts[rawId] ?? {}
   }
-  const fetchPage = (url: string) => fetchMinimaxPage(url, platform)
   const doc = await cachedDocs(
     kv,
     sdkUrl,
@@ -765,7 +949,7 @@ export async function minimaxModelFacts(
         sha256Text(specText),
       ])
       const extractedAt = new Date().toISOString()
-      const facts: Record<string, Partial<ModelFacts>> = {}
+      const facts: Record<string, MinimaxFacts> = {}
       for (const id of ids) {
         const input = inputs.get(id)
         const fromSdk = {

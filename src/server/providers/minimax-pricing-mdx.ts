@@ -44,14 +44,14 @@ type MdxValue =
   | MdxObject
   | Array<MdxValue>
 
-/**
- * Mintlify wraps an icon prop's element in this call: the value is the
- * element itself when no `_mintAsset` is defined.
- */
-const MINT_ASSET = '(typeof _mintAsset===`function`?_mintAsset:value=>value)('
-
 const IDENTIFIER = /^[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)?/
 const SCALAR = /^(?:true|false|null|-?\d+(?:\.\d+)?)(?![\w$])/
+/**
+ * Mintlify wraps an icon element in this call (served since 2026-12, in a
+ * `<Warning icon={…}>` of the Image section). Only this exact text is
+ * read; any other expression is still an unreadable value.
+ */
+const MINT_ASSET = '(typeof _mintAsset===`function`?_mintAsset:value=>value)('
 const ESCAPES: Record<string, string> = {
   n: '\n',
   t: '\t',
@@ -180,11 +180,11 @@ class MdxReader {
     if (char === '{') return { kind: 'object', props: this.object() }
     if (this.next('_jsxs(') || this.next('_jsx(')) return this.element()
     if (this.next(MINT_ASSET)) {
-      // Kept as its own element type, which `render` does not read: an
-      // asset in the price section throws.
-      const children = this.value()
+      // Mintlify's asset wrapper, the identity when no `_mintAsset` is
+      // defined: read as its one argument.
+      const wrapped = this.value()
       this.expect(')')
-      return { kind: 'element', type: '_mintAsset', props: { children } }
+      return wrapped
     }
     const scalar = SCALAR.exec(this.source.slice(this.at))?.[0]
     if (scalar === undefined) this.fail('an unreadable value')
@@ -311,6 +311,9 @@ const BLOCKS = new Set([
   ...CALLOUTS,
 ])
 
+/** A margin or padding: `0` or a positive length. */
+const SPACING = /^(?:0|\d+(?:\.\d+)?(?:px|rem|em))$/
+
 /** A prop check: the prop's value is one this renderer knows the meaning of. */
 type PropCheck = (value: MdxValue) => boolean
 
@@ -318,7 +321,7 @@ const anyText: PropCheck = (value) =>
   typeof value === 'string' && !/["\n]/.test(value)
 /**
  * `style:{key:`value`}` with exactly these keys, each value allowed. A
- * number (`margin:0`) is tested as its decimal text.
+ * number value (`margin:0`) is tested as its decimal text.
  */
 const style =
   (allowed: Record<string, RegExp>): PropCheck =>
@@ -329,23 +332,14 @@ const style =
     value.kind === 'object' &&
     Object.entries(value.props).every(([key, prop]) => {
       const pattern = allowed[key]
-      return (
-        pattern !== undefined &&
-        (typeof prop === 'string' || typeof prop === 'number') &&
-        pattern.test(String(prop))
-      )
+      const text =
+        typeof prop === 'number'
+          ? String(prop)
+          : typeof prop === 'string'
+            ? prop
+            : null
+      return pattern !== undefined && text !== null && pattern.test(text)
     })
-
-/** A CSS length: `0`, `0.25rem`, `12px`. */
-const LENGTH = /^(?:0|\d+(?:\.\d+)?(?:rem|em|px))$/
-
-/** List spacing in a callout (seen 2026-12-16): layout, it hides nothing. */
-const listSpacing = style({
-  margin: LENGTH,
-  marginTop: LENGTH,
-  marginBottom: LENGTH,
-  paddingLeft: LENGTH,
-})
 
 /**
  * The props each element may carry beside `children`. Any other prop, or
@@ -360,17 +354,19 @@ const PROPS: Record<string, Record<string, PropCheck>> = {
   del: {},
   code: {},
   br: {},
+  // A callout's numbered notes (2026-12): spacing only, no text hidden.
   ol: {
-    className: (value) =>
-      typeof value === 'string' && /^mint-list-(?:decimal|disc)$/.test(value),
-    style: listSpacing,
+    className: (value) => value === 'mint-list-decimal',
+    style: style({ margin: SPACING, paddingLeft: SPACING }),
   },
-  ul: {
-    className: (value) =>
-      typeof value === 'string' && /^mint-list-(?:decimal|disc)$/.test(value),
-    style: listSpacing,
+  ul: {},
+  li: {
+    style: style({
+      margin: SPACING,
+      marginTop: SPACING,
+      marginBottom: SPACING,
+    }),
   },
-  li: { style: listSpacing },
   a: { href: anyText },
   Tabs: {},
   Tab: { title: anyText, id: anyText },

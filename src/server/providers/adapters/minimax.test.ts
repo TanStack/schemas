@@ -2,21 +2,24 @@ import { afterEach, describe, expect, it } from 'vitest'
 
 import {
   MINIMAX_MATRIX_PAGE,
-  MINIMAX_MODELS_PAGE_2026_12,
+  MINIMAX_MAX_COMPLETION_TOKENS,
   MINIMAX_PRICING_IMAGE_MDX_2026_12,
+  MINIMAX_PRICING_LLM_MDX,
   MINIMAX_PRICING_LLM_MDX_2026_12,
-} from '../fixtures/minimax-2026-12.ts'
-import { minimaxPricingHtml } from '../fixtures/minimax-docs.ts'
+  MINIMAX_SDK_PAGE,
+  minimaxPricingHtml,
+} from '../fixtures/minimax-docs.ts'
 import {
   MINIMAX_CHAT_SPEC_URL,
+  MINIMAX_MATRIX_URL,
   MINIMAX_MESSAGES_SPEC_URL,
   MINIMAX_PRICING_URL,
+  MINIMAX_SDK_URL,
 } from '../minimax-docs.ts'
-import { MINIMAX_MATRIX_URL } from '../minimax-matrix.ts'
-import { MINIMAX_MODELS_URL, parseMinimaxModels, provider } from './minimax.ts'
+import { MINIMAX_MODELS_URL, provider } from './minimax.ts'
 
 /** Excerpt of platform.minimax.io models-intro.md (2026-10-04). */
-const OCTOBER = `
+const FIXTURE = `
 ### Language
 
 | **Models** | **Description** |
@@ -39,17 +42,29 @@ const OCTOBER = `
 | [speech-2.8-turbo](/docs/api-reference/speech-t2a-http) | Seamless speed meets natural flow |
 `
 
+const CHAT_SPEC = {
+  openapi: '3.1.0',
+  paths: { '/v1/chat/completions': { post: {} } },
+  components: {
+    schemas: {
+      ChatCompletionReq: {
+        properties: {
+          max_completion_tokens: {
+            type: 'integer',
+            description: MINIMAX_MAX_COMPLETION_TOKENS,
+          },
+        },
+      },
+    },
+  },
+}
+
 const PAGES: Record<string, string> = {
-  [MINIMAX_MODELS_URL]: MINIMAX_MODELS_PAGE_2026_12,
+  [MINIMAX_MODELS_URL]: FIXTURE,
+  [MINIMAX_SDK_URL]: MINIMAX_SDK_PAGE,
   [MINIMAX_MATRIX_URL]: MINIMAX_MATRIX_PAGE,
-  [MINIMAX_PRICING_URL]: minimaxPricingHtml(
-    MINIMAX_PRICING_LLM_MDX_2026_12,
-    MINIMAX_PRICING_IMAGE_MDX_2026_12,
-  ),
-  [MINIMAX_CHAT_SPEC_URL]: JSON.stringify({
-    openapi: '3.1.0',
-    paths: { '/v1/chat/completions': { post: {} } },
-  }),
+  [MINIMAX_PRICING_URL]: minimaxPricingHtml(MINIMAX_PRICING_LLM_MDX),
+  [MINIMAX_CHAT_SPEC_URL]: JSON.stringify(CHAT_SPEC),
   [MINIMAX_MESSAGES_SPEC_URL]: JSON.stringify({
     openapi: '3.1.0',
     paths: { '/anthropic/v1/messages': { post: {} } },
@@ -72,40 +87,17 @@ afterEach(() => {
 })
 
 describe('minimax', () => {
-  it('still reads the October 2026 models page', () => {
-    expect(
-      parseMinimaxModels(OCTOBER).map((model) => [model.rawId, model.activity]),
-    ).toEqual([
-      ['MiniMax-M2.7', 'chat'],
-      ['MiniMax-M3', 'chat'],
-      ['speech-2.8-hd', 'audio'],
-      ['speech-2.8-turbo', 'audio'],
-    ])
-  })
-
-  it('lists the 2026-12-16 models page, legacy accordions included, and fills chat rows', async () => {
+  it('lists linked model ids and fills chat rows from the docs pages', async () => {
     mockFetch(PAGES)
 
     const listed = await provider.listModels({})
 
     expect(listed.models.map((model) => [model.rawId, model.activity])).toEqual(
       [
-        ['MiniMax-M4', 'chat'],
-        ['MiniMax-M4-Highspeed', 'chat'],
-        ['MiniMax-M3.1-Flash', 'chat'],
-        ['DeepSeek-Flash', 'chat'],
+        ['MiniMax-M2.7', 'chat'],
         ['MiniMax-M3', 'chat'],
-        ['MiniMax-H3', 'video'],
-        ['MiniMax-H3-Image', 'image'],
-        ['MiniMax-H3-Image-Highspeed', 'image'],
-        ['image-01', 'image'],
-        ['image-01-live', 'image'],
         ['speech-2.8-hd', 'audio'],
         ['speech-2.8-turbo', 'audio'],
-        ['speech-2.6-hd', 'audio'],
-        ['speech-2.6-turbo', 'audio'],
-        ['speech-02-hd', 'audio'],
-        ['speech-02-turbo', 'audio'],
       ],
     )
     const m3 = listed.models.find((model) => model.rawId === 'MiniMax-M3')
@@ -116,12 +108,7 @@ describe('minimax', () => {
       reasoning: { mode: 'adaptive', mandatory: false },
       pricing: {
         tables: {
-          rate: {
-            standard: {
-              base: { input_tokens: 0.3 / 1e6 },
-              '512000': { input_tokens: 0.6 / 1e6 },
-            },
-          },
+          rate: { standard: { base: { input_tokens: 0.3 / 1e6 } } },
         },
         source: { url: MINIMAX_PRICING_URL },
       },
@@ -136,56 +123,146 @@ describe('minimax', () => {
         pricing: { sourceUrl: MINIMAX_PRICING_URL },
       },
     })
-    expect(m3?.maker).toBeUndefined()
-    expect(m3?.factSources?.maker).toBeUndefined()
-    // Listed under Third-Party Models: no maker named, not MiniMax's own.
-    const deepseek = listed.models.find(
-      (model) => model.rawId === 'DeepSeek-Flash',
-    )
-    expect(deepseek).toMatchObject({
-      maker: null,
-      contextWindow: 1_000_000,
-      factSources: {
-        maker: {
-          derivation: 'docs-derived',
-          sourceUrl: MINIMAX_MODELS_URL,
-          path: 'third-party',
-        },
-        contextWindow: { sourceUrl: MINIMAX_MATRIX_URL },
-      },
-    })
-    expect(deepseek?.pricing).toBeNull()
     // Speech rows stay as listed: the chat pages say nothing about them.
     expect(
       listed.models.find((model) => model.rawId === 'speech-2.8-hd'),
     ).toEqual({ rawId: 'speech-2.8-hd', activity: 'audio', pricing: null })
-    expect(
-      listed.models.some((model) => model.rawId === 'MiniMax Hailuo 2.3'),
-    ).toBe(false)
+    expect(listed.models.some((model) => model.rawId === 'fal.ai')).toBe(false)
+    expect(listed.models.some((model) => model.rawId === 'MiniMax H3')).toBe(
+      false,
+    )
+  })
+
+  it('reads the 2026-12 pages: an LLM section, the matrix, and the regrouped prices', async () => {
+    // models-intro.md (2026-12): the chat section is `### LLM`, with a
+    // second table for the third-party DeepSeek-Flash.
+    const models = [
+      '### LLM',
+      '',
+      '| **Models** | **Description** |',
+      '| :- | :- |',
+      '| [MiniMax-M4](https://platform.minimax.io/docs/api-reference/text-anthropic-api.md) | 2.74T natively multimodal open-weight flagship |',
+      '| [MiniMax-M3.1-Flash](https://platform.minimax.io/docs/api-reference/text-anthropic-api.md) | Frontier multimodal coding model |',
+      '',
+      '| **Models** | **Description** |',
+      '| :- | :- |',
+      '| [DeepSeek-Flash](https://platform.minimax.io/docs/guides/text-models-matrix.md) | DeepSeek V4.1 Flash (1214) third-party model |',
+      '',
+      '### Audio',
+      '',
+      '| **Models** | **Description** |',
+      '| :- | :- |',
+      '| [speech-2.8-hd](https://platform.minimax.io/docs/api-reference/speech-t2a-http.md) | Ultra-realistic |',
+    ].join('\n')
+    mockFetch({
+      ...PAGES,
+      [MINIMAX_MODELS_URL]: models,
+      [MINIMAX_PRICING_URL]: minimaxPricingHtml(
+        MINIMAX_PRICING_LLM_MDX_2026_12,
+        MINIMAX_PRICING_IMAGE_MDX_2026_12,
+      ),
+    })
+
+    const listed = await provider.listModels({})
+    const row = (id: string) =>
+      listed.models.find((model) => model.rawId === id)
+
+    expect(listed.models.map((model) => [model.rawId, model.activity])).toEqual(
+      [
+        ['MiniMax-M4', 'chat'],
+        ['MiniMax-M3.1-Flash', 'chat'],
+        ['DeepSeek-Flash', 'chat'],
+        ['speech-2.8-hd', 'audio'],
+      ],
+    )
+    expect(row('MiniMax-M4')).toMatchObject({
+      contextWindow: 1_000_000,
+      maxOutput: 262_144,
+      modalities: { input: ['text', 'image', 'video'], output: ['text'] },
+      reasoning: {
+        mode: 'adaptive',
+        mandatory: true,
+        efforts: ['low', 'medium', 'high', 'xhigh', 'max'],
+      },
+      pricing: {
+        tables: {
+          rate: {
+            standard: {
+              base: {
+                input_tokens: 0.8 / 1e6,
+                output_tokens: 3.1 / 1e6,
+                cache_read_tokens: 0.05 / 1e6,
+              },
+            },
+          },
+        },
+      },
+    })
+    expect(row('MiniMax-M4')).not.toHaveProperty('maker')
+    expect(row('MiniMax-M3.1-Flash')?.maxOutput).toBe(524_288)
+    // Peak and off-peak rows carry a qualifier: no card, and the matrix
+    // lists it under Third-Party Models with no maker named.
+    expect(row('DeepSeek-Flash')).toMatchObject({
+      contextWindow: 1_000_000,
+      maxOutput: 393_216,
+      modalities: { input: ['text', 'image'], output: ['text'] },
+      reasoning: {
+        mode: 'adaptive',
+        mandatory: false,
+        efforts: ['low', 'medium', 'high', 'xhigh', 'max', 'none'],
+      },
+      pricing: null,
+      maker: null,
+      factSources: {
+        maker: { sourceUrl: MINIMAX_MATRIX_URL, path: 'third-party' },
+      },
+    })
+  })
+
+  it('prices from the HTML page when llms-full.txt renders tabs as labels', async () => {
+    // platform.minimax.io/docs/llms-full.txt (2026-10-21): `<Tab>` titles
+    // are bold lines and the struck price is gone (#399). Nothing reads it.
+    const flattened = [
+      '# Pricing Overview',
+      'Source: https://platform.minimax.io/docs/pricing/overview',
+      '',
+      '## LLM',
+      '',
+      '**Standard**',
+      '',
+      '| Model | Input | Output | Prompt caching Read |',
+      '| :- | :- | :- | :- |',
+      '| **MiniMax-M3** ≤ 512k input tokens | \\$0.30 / M tokens | \\$1.20 / M tokens | \\$0.06 / M tokens |',
+    ].join('\n')
+    mockFetch({
+      ...PAGES,
+      'https://platform.minimax.io/docs/llms-full.txt': flattened,
+    })
+
+    const listed = await provider.listModels({})
+
+    const m3 = listed.models.find((model) => model.rawId === 'MiniMax-M3')
+    expect(m3?.pricing).toMatchObject({
+      tables: {
+        rate: {
+          standard: {
+            base: { input_tokens: 0.3 / 1e6 },
+            '512000': { input_tokens: 0.6 / 1e6 },
+          },
+        },
+      },
+    })
   })
 
   it('throws when a docs page parses nothing', async () => {
     mockFetch({
       ...PAGES,
       [MINIMAX_PRICING_URL]: minimaxPricingHtml(
-        MINIMAX_PRICING_LLM_MDX_2026_12.replaceAll(
-          '`Input`',
-          '`Input (batch)`',
-        ),
+        MINIMAX_PRICING_LLM_MDX.replaceAll('`Input`', '`Input (batch)`'),
       ),
     })
     await expect(provider.listModels({})).rejects.toThrow(
       'minimax pricing page: parsed 0 model rows',
-    )
-    mockFetch({
-      ...PAGES,
-      [MINIMAX_MATRIX_URL]: MINIMAX_MATRIX_PAGE.replaceAll(
-        '<td>1M</td>',
-        '<td>1 million</td>',
-      ),
-    })
-    await expect(provider.listModels({})).rejects.toThrow(
-      'minimax compare models: parsed 0 model rows',
     )
   })
 

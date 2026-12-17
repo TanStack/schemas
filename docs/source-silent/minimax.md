@@ -1,1 +1,0 @@
-- minimax/MiniMax-M3: efforts — Compare Models lists no effort levels for MiniMax-M3 ("No depth tuning"; `none` only disables thinking), and the OpenAI SDK page says MiniMax-M3 "does not support tuning thinking depth and ignores `reasoning_effort`", https://platform.minimax.io/docs/guides/text-models-matrix.md, checked 2026-12-16

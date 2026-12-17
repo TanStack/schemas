@@ -1,7 +1,6 @@
 /**
  * MiniMax — model ids from the public models overview (platform.minimax.io).
- * Chat rows take their facts from the docs pages in `minimax-docs.ts`: the
- * Compare Models page and the pricing overview. The
+ * Chat rows take their facts from the docs pages in `minimax-docs.ts`. The
  * spec is the two chat documents the docs site publishes: OpenAI-compatible
  * chat completions and Anthropic-compatible messages.
  */
@@ -12,7 +11,7 @@ import {
   MINIMAX_MESSAGES_SPEC_URL,
   minimaxModelFacts,
 } from '../minimax-docs.ts'
-import { fetchOpenApi, fetchText, sha256Text } from '../types.ts'
+import { fetchOpenApi, fetchText } from '../types.ts'
 import type {
   ListModelsResult,
   ModelInfo,
@@ -27,6 +26,7 @@ export const MINIMAX_MODELS_URL =
 const SPEC_URLS = [MINIMAX_CHAT_SPEC_URL, MINIMAX_MESSAGES_SPEC_URL]
 
 const SECTION_ACTIVITY: Array<[RegExp, Activity | null]> = [
+  // `### LLM` since 2026-12; `### Language` before.
   [/^Language|^LLM\b|^语言模型/, 'chat'],
   [/^Video|^视频/, 'video'],
   [/^Speech|^Audio|^语音/, 'audio'],
@@ -36,13 +36,9 @@ const SECTION_ACTIVITY: Array<[RegExp, Activity | null]> = [
 
 const WIRE_ID = /^[A-Za-z0-9][A-Za-z0-9._-]*$/
 
-/**
- * First-column link whose label is a wire id. Spaced display names stay out.
- * A `Legacy Models` accordion renders as a blockquote (`> | … |`): its
- * rows are still listed models.
- */
+/** First-column link whose label is a wire id. Spaced display names stay out. */
 function modelColumnId(line: string): string | null {
-  const trimmed = line.trim().replace(/^>\s*/, '')
+  const trimmed = line.trim()
   if (!trimmed.startsWith('|') || /^\|\s*:?-+/.test(trimmed)) return null
   const first = trimmed.split('|')[1]?.trim() ?? ''
   const markdown = first.match(/^\[([^\]]+)\]\([^)]+\)$/)
@@ -51,41 +47,19 @@ function modelColumnId(line: string): string | null {
   return WIRE_ID.test(label) ? label : null
 }
 
-/** The plain line over the tables of models another company makes. */
-const THIRD_PARTY = 'Third-Party Models'
-
-export interface MinimaxListedModel extends ModelInfo {
-  /** Listed under `Third-Party Models`: another company makes it. */
-  thirdParty?: true
-}
-
-export function parseMinimaxModels(
-  markdown: string,
-): Array<MinimaxListedModel> {
-  const models: Array<MinimaxListedModel> = []
+export function parseMinimaxModels(markdown: string): Array<ModelInfo> {
+  const models: Array<ModelInfo> = []
   const seen = new Set<string>()
   for (const chunk of markdown.split(/^### /m).slice(1)) {
     const newline = chunk.indexOf('\n')
     const title = newline === -1 ? chunk : chunk.slice(0, newline)
     const known = SECTION_ACTIVITY.find(([pattern]) => pattern.test(title))
     const activity = known ? known[1] : null
-    // `Third-Party Models` holds until the next line that is neither a
-    // table row nor blank (`Official Models`, a legacy accordion).
-    let thirdParty = false
-    for (const line of chunk.slice(newline + 1).split('\n')) {
-      const text = line.trim()
-      if (text !== '' && !text.replace(/^>\s*/, '').startsWith('|')) {
-        thirdParty = text === THIRD_PARTY
-      }
+    for (const line of chunk.split('\n')) {
       const rawId = modelColumnId(line)
       if (!rawId || seen.has(rawId)) continue
       seen.add(rawId)
-      models.push({
-        rawId,
-        activity,
-        pricing: null,
-        ...(thirdParty ? { thirdParty: true as const } : {}),
-      })
+      models.push({ rawId, activity, pricing: null })
     }
   }
   if (models.length === 0) {
@@ -99,36 +73,11 @@ async function listModels(
   kv?: KVNamespace,
 ): Promise<ListModelsResult> {
   const markdown = await fetchText(MINIMAX_MODELS_URL)
-  const [facts, hash] = await Promise.all([
-    minimaxModelFacts(kv),
-    sha256Text(markdown),
-  ])
+  const facts = await minimaxModelFacts(kv)
   return {
-    models: parseMinimaxModels(markdown).map(({ thirdParty, ...model }) => {
-      // The page names no maker for a third-party model: `firstParty` is
-      // false on it, and MiniMax's own rows stay its own.
-      const maker: Partial<ModelInfo> = thirdParty
-        ? {
-            maker: null,
-            factSources: {
-              maker: {
-                derivation: 'docs-derived',
-                sourceUrl: MINIMAX_MODELS_URL,
-                sourceHash: hash,
-                path: 'third-party',
-              },
-            },
-          }
-        : {}
-      if (model.activity !== 'chat') return { ...model, ...maker }
-      const docs = facts(model.rawId)
-      return {
-        ...model,
-        ...docs,
-        ...maker,
-        factSources: { ...docs.factSources, ...maker.factSources },
-      }
-    }),
+    models: parseMinimaxModels(markdown).map((model) =>
+      model.activity === 'chat' ? { ...model, ...facts(model.rawId) } : model,
+    ),
   }
 }
 
