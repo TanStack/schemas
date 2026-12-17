@@ -552,9 +552,7 @@ async function listWith(pages: Record<string, (() => string) | null>) {
   }) as typeof fetch
   const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
   try {
-    const result = await byteplusProvider.listModels({})
-    const warnings = warn.mock.calls.map(([line]) => String(line))
-    return { ...result, warnings }
+    return await byteplusProvider.listModels({})
   } finally {
     globalThis.fetch = original
     warn.mockRestore()
@@ -944,113 +942,6 @@ describe('byteplus ids the pricing page no longer names (#646)', () => {
       expect(row?.pricing).toBeFalsy()
       expect(row?.absent?.pricing).toBeUndefined()
     }
-  })
-})
-
-describe('byteplus Seedance rows the page names but no card prices', () => {
-  // Monitor 2026-12-16 (pricing_lost parser_miss, 18 polls):
-  // seedance-1-0-pro-250528 and seedance-1-0-pro-fast-251015 were named
-  // on the pricing page and got no card, and no log line said which step
-  // dropped them. These tables are made up, not the live page (the job
-  // that wrote this could not reach docs.byteplus.com). Each one hits one
-  // of the paths that used to drop a row with no log.
-  const VIDEO_HEADER = [
-    ['Model', 'Online inference', '', '', 'Offline inference'],
-    ['', '480p and 720p', '1080p', '4K', ''],
-  ]
-  const page = (tables: Array<PricingTable>) => () =>
-    routerHtml(pricingDoc([...PRICING_TABLES, ...tables]))
-  const skipped = (warnings: Array<string>) =>
-    warnings.flatMap((line) => {
-      const parsed = JSON.parse(line) as { skipped?: string; table?: string }
-      return parsed.skipped ? [`${parsed.table ?? ''}:${parsed.skipped}`] : []
-    })
-
-  it('prices online per resolution beside one offline price', async () => {
-    const { models } = await listWith({
-      [BYTEPLUS_PRICING_URL]: page([
-        {
-          tab: 'Input without video',
-          rows: [
-            ...VIDEO_HEADER,
-            // Online per resolution, offline one price for every resolution.
-            [
-              'seedance-1-0-pro-fast-251015',
-              '$1.0',
-              '$1.2',
-              'Not supported',
-              '$0.5',
-            ],
-          ],
-        },
-      ]),
-    })
-    const row = models.find((m) => m.rawId === 'seedance-1-0-pro-fast-251015')
-    expect(row?.pricing).toMatchObject({
-      tables: {
-        rate: {
-          default: { '480p': { all: 1 }, '720p': { all: 1 } },
-          flex: { '480p': { all: 0.5 }, '720p': { all: 0.5 } },
-        },
-      },
-    })
-  })
-
-  it('logs a card the rates cannot compile (tiers price other variants)', async () => {
-    const { models, warnings } = await listWith({
-      [BYTEPLUS_PRICING_URL]: page([
-        {
-          rows: [
-            ['Model', 'Online inference', '', 'Offline inference'],
-            ['', 'Video with audio', 'Video without audio', ''],
-            // Online splits on audio, offline does not: tiers disagree.
-            ['seedance-1-0-pro-fast-251015', '$2.0', '$1.0', '$0.5'],
-          ],
-          merges: [[[0], [1, 2]]],
-        },
-      ]),
-    })
-    const row = models.find((m) => m.rawId === 'seedance-1-0-pro-fast-251015')
-    expect(row?.pricing).toBeFalsy()
-    // Named on the page, so the stored card is kept (pricing_lost)...
-    expect(row?.absent?.pricing).toBeUndefined()
-    // ...and the step that dropped it is in the logs.
-    expect(skipped(warnings)).toContain(
-      'video card:seedance-1-0-pro-fast-251015',
-    )
-  })
-
-  it('logs a video table keyed by another id column, and a row priced nowhere', async () => {
-    const { warnings } = await listWith({
-      [BYTEPLUS_PRICING_URL]: page([
-        {
-          tab: 'Input without video',
-          rows: [
-            ['Model ID', 'Online inference', 'Offline inference'],
-            ['seedance-1-0-pro-fast-251015', '$1.0', '$0.5'],
-          ],
-        },
-        {
-          tab: 'Input without video',
-          rows: [
-            ...VIDEO_HEADER,
-            [
-              'seedance-1-0-pro-fast-251015',
-              'Not supported',
-              'Not supported',
-              'Not supported',
-              'Not supported',
-            ],
-          ],
-        },
-      ]),
-    })
-    expect(skipped(warnings)).toEqual(
-      expect.arrayContaining([
-        'video header:Model ID',
-        'video:seedance-1-0-pro-fast-251015',
-      ]),
-    )
   })
 })
 

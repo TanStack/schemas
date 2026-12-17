@@ -1004,37 +1004,6 @@ function spanText(row: Array<GridCell>, at: number): string {
 }
 
 /**
- * Merged region → its text. Lark keeps a region's text in its top-left
- * cell only, so a region merged down over several model rows ("Not
- * supported" in one column) is blank on every row below the first.
- * Reading those rows one at a time dropped them as unreadable
- * (pricing_lost on seedance-1-0-pro-250528 and
- * seedance-1-0-pro-fast-251015, 2026-12-16). Rows are scanned top to
- * bottom, so the first text found is the top-left cell's.
- */
-function regionTexts(rows: Array<Array<GridCell>>): Map<string, string> {
-  const out = new Map<string, string>()
-  for (const row of rows) {
-    for (const cell of row) {
-      if (cell.merge && cell.text !== '' && !out.has(cell.merge)) {
-        out.set(cell.merge, cell.text)
-      }
-    }
-  }
-  return out
-}
-
-/** A price cell's text: its merged region's text when it has one. */
-function priceText(
-  row: Array<GridCell>,
-  at: number,
-  regions: Map<string, string>,
-): string {
-  const merge = row[at]?.merge
-  return (merge && regions.get(merge)) ?? spanText(row, at)
-}
-
-/**
  * One model row → tier → resolution → variant, or null for a cell this
  * parser cannot read. A price merged over every column of its tier is the
  * rate whatever the resolution (`*`), as is a column with no sub-header.
@@ -1044,7 +1013,6 @@ function videoRow(
   sub: Array<GridCell>,
   tiers: Array<string | undefined>,
   tabVariant: string | undefined,
-  regions: Map<string, string>,
 ): ByteplusVideoRates | null {
   const out: ByteplusVideoRates = {}
   for (const tier of new Set(tiers)) {
@@ -1056,7 +1024,7 @@ function videoRow(
       merge !== undefined && columns.every((at) => row[at]?.merge === merge)
     const priced: Record<string, Record<string, number>> = {}
     for (const at of whole ? [first] : columns) {
-      const text = priceText(row, at, regions)
+      const text = spanText(row, at)
       if (/^not supported/i.test(text)) continue
       const rate = dollars(text)
       if (rate === null) return null
@@ -1098,28 +1066,15 @@ export function parseByteplusVideo(
   for (const { spec, tab } of docTables(doc)) {
     const grid = tableGrid(doc, spec) ?? []
     const [head = []] = grid
+    if (headerKey(head[0]?.text ?? '') !== 'model') continue
     const tiers = head.map(
       (_, at) => VIDEO_TIERS[headerKey(spanText(head, at))],
     )
     if (!tiers.some(Boolean)) continue
-    if (headerKey(head[0]?.text ?? '') !== 'model') {
-      // Tier headers with another id column: a video table this parser
-      // does not read, so its rows would drop with no trace.
-      warnUnread(
-        'video header',
-        head[0]?.text ?? '',
-        head.map((each) => each.text),
-      )
-      continue
-    }
     const hasSub = (grid[1]?.[0]?.text ?? '') === ''
     const sub = hasSub ? (grid[1] ?? []) : []
     const tabVariant = VIDEO_VARIANTS[(tab ?? '').toLowerCase()]
-    const body = grid.slice(hasSub ? 2 : 1)
-    // Header cells stay row-local: a tier merged down into the sub-header
-    // row is a column with no sub-header, not a resolution.
-    const regions = regionTexts(body)
-    for (const row of body) {
+    for (const row of grid.slice(hasSub ? 2 : 1)) {
       const cell = row[0]?.text ?? ''
       const id = cell.split(' ')[0] ?? ''
       if (!/^[a-z0-9-]+$/.test(id)) {
@@ -1127,7 +1082,7 @@ export function parseByteplusVideo(
         continue
       }
       if (tabVariant === 'video') withVideoRows.add(id)
-      const rates = videoRow(row, sub, tiers, tabVariant, regions)
+      const rates = videoRow(row, sub, tiers, tabVariant)
       const held = out.get(id) ?? {}
       let readable = rates !== null
       for (const [tier, byResolution] of Object.entries(rates ?? {})) {
@@ -1159,12 +1114,7 @@ export function parseByteplusVideo(
     const variants = new Set(
       slots.flatMap((byVariant) => Object.keys(byVariant)),
     )
-    if (slots.length === 0) {
-      // Every cell "Not supported": the page lists the id and prices nothing.
-      out.delete(id)
-      warnUnread('video', id, [])
-      continue
-    }
+    if (slots.length === 0) out.delete(id)
     // Video-only rates, or a with-video row that prices nothing: one rate
     // for every input would misprice video requests.
     const videoUnpriced = withVideoRows.has(id) && !variants.has('video')
@@ -1578,39 +1528,6 @@ export function seedanceMinInputSeconds(output: number): number {
   return output - Math.floor((output - 3) / 3) - 1
 }
 
-/**
- * A tier the page prices in one column with no resolution sub-header (the
- * Offline inference column) states one rate whatever the resolution. When
- * another tier names resolutions (an unmerged Online inference row:
- * `$2.5 | $2.5 | Not supported`), that one rate is copied onto each named
- * resolution, so the tiers share a shape. A tier mixing `*` with named
- * resolutions is left as parsed and still refuses.
- */
-function spreadFlatTiers(rates: ByteplusVideoRates): ByteplusVideoRates {
-  const named = [
-    ...new Set(
-      Object.values(rates).flatMap((byResolution) =>
-        Object.keys(byResolution).filter((resolution) => resolution !== '*'),
-      ),
-    ),
-  ]
-  if (named.length === 0) return rates
-  return Object.fromEntries(
-    Object.entries(rates).map(([tier, byResolution]) => {
-      const flat = byResolution['*']
-      if (!flat || Object.keys(byResolution).length !== 1) {
-        return [tier, byResolution]
-      }
-      return [
-        tier,
-        Object.fromEntries(
-          named.map((resolution) => [resolution, { ...flat }]),
-        ),
-      ]
-    }),
-  )
-}
-
 export function compileSeedanceCard(
   rates: ByteplusVideoRates,
   source: RateCard['source'],
@@ -1622,7 +1539,6 @@ export function compileSeedanceCard(
     videoMinimumsThrough?: number
   },
 ): RateCard | null {
-  rates = spreadFlatTiers(rates)
   const online = rates.default
   if (!online) return null
   const resolutions = Object.keys(online)
@@ -2276,7 +2192,7 @@ export async function byteplusModelPricing(
     const seedance = byteplusRatesFor(rawId, video)
     if (seedance) {
       const model = byteplusRatesFor(rawId, geometry)
-      const compiled = compileSeedanceCard(
+      return compileSeedanceCard(
         seedance,
         source,
         model && guide
@@ -2294,12 +2210,6 @@ export async function byteplusModelPricing(
             }
           : undefined,
       )
-      // Tiers that disagree on resolutions or variants compile to no card;
-      // say so, or the row's `pricing_lost` has no cause in the logs.
-      if (!compiled) {
-        warnUnread('video card', rawId, [JSON.stringify(seedance)])
-      }
-      return compiled
     }
     const tiered = byteplusRatesFor(rawId, pixelTiers)
     if (tiered) return compileSeedreamProCard(tiered, source)
