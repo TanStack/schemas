@@ -40,10 +40,21 @@ const modelsInSamples = (text: string): Array<string> => [
     ),
   ),
 ]
+/**
+ * The lead paragraphs between the page title and its first section. Mintlify
+ * prepends a "Documentation Index" banner with its own `## ` heading; once
+ * that banner is not blockquoted, splitting the whole page at the first `## `
+ * leaves an empty intro, so start at the `# ` title when the page has one.
+ */
+export function pageIntro(markdown: string): string {
+  const title = markdown.search(/^# /m)
+  const body = title === -1 ? markdown : markdown.slice(title)
+  return body.split(/^## /m)[0] ?? ''
+}
 export function parseTogetherNativeThinking(
   markdown: string,
 ): Pick<Evidence, 'ids' | 'replay'> {
-  const intro = markdown.split(/^## /m)[0] ?? ''
+  const intro = pageIntro(markdown)
   const named = intro.match(/The model ID is `([^`]+)`/)?.[1]
   const ids = new Set<string>()
   if (named && /reasoning/i.test(intro)) ids.add(named)

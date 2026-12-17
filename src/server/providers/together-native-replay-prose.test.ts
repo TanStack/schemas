@@ -54,3 +54,25 @@ it('requires both native DeepSeek instructions as positive prose sentences', () 
     ).replay,
   ).toEqual([])
 })
+it('reads the DeepSeek intro when the Mintlify index banner is a plain `## ` heading', () => {
+  // ingest_failed: "together native thinking: parsed no evidence from
+  // https://docs.together.ai/docs/deepseek-v4-quickstart.md". The banner
+  // lines below are Mintlify's own text, no longer blockquoted.
+  const text = native[TOGETHER_DEEPSEEK_URL]
+  if (text === undefined) throw new Error('missing native DeepSeek fixture')
+  const banner = text.replace(
+    /^> (## Documentation Index)\n> (.*)\n> (.*)\n/m,
+    '$1\n$2\n$3\n',
+  )
+  expect(banner.startsWith('## Documentation Index\n')).toBe(true)
+  expect(parseTogetherNativeThinking(banner)).toEqual({
+    ids: ['deepseek-ai/DeepSeek-V4-Pro-0813'],
+    replay: ['deepseek-ai/DeepSeek-V4-Pro-0813'],
+  })
+  // Without the model ID sentence the page still yields nothing.
+  expect(
+    parseTogetherNativeThinking(
+      banner.replace('The model ID is `', 'The model is `'),
+    ),
+  ).toEqual({ ids: [], replay: [] })
+})
