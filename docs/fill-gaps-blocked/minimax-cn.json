@@ -1,0 +1,4 @@
+{
+  "provider": "minimax-cn",
+  "reason": "Add platform.minimax.cn to the 'minimax-cn' entry of FILL_HOSTS in .source/agent-workflows/fill-gaps.ts, because every platform.minimaxi.com docs URL (models-intro.md, openapi-chat-openai.json, openapi-chat-anthropic.json) now answers 302 to platform.minimax.cn, which this job's egress refuses with 403."
+}
