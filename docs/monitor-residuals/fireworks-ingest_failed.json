@@ -1,0 +1,8 @@
+[
+  {
+    "providerId": "fireworks",
+    "event": "ingest_failed",
+    "errorIncludes": "m4-1209 → 404",
+    "reason": "Fireworks' inference model listing names this dated MiniMax id while its own per-model metadata resource for that same id does not exist, so the adapter correctly keeps the row's stored facts and reports the miss until Fireworks makes the two agree."
+  }
+]
