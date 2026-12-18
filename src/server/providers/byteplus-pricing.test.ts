@@ -596,6 +596,72 @@ const IMAGE_TABLE: PricingTable = {
   ],
 }
 
+describe('byteplus video card with a 4K column it does not serve', () => {
+  // Seedance 1.0 pro and pro fast (pricing_lost parser_miss, 2026-12-18):
+  // the online price merged over "480p and 720p" and "1080p" with "4K"
+  // "Not supported", and one offline column that names no resolution.
+  // The online tier then names resolutions and the offline tier is `*`,
+  // which the card refused, so both stored cards were reported lost.
+  const page = pricingDoc([
+    {
+      tab: 'Input without video',
+      rows: [
+        ...VIDEO_HEADER,
+        ['seedance-1-0-pro-250528', '$2.5', '', 'Not supported', '$1.25'],
+        ['seedance-1-0-pro-fast-251015', '$1.0', '', 'Not supported', '$0.5'],
+      ],
+      merges: [
+        [[0], [1, 2, 3]],
+        [[0], [4]],
+        [[2], [1, 2]],
+        [[3], [1, 2]],
+      ],
+    },
+  ])
+  const video = parseByteplusVideo(page)
+
+  it('prices every tier at the resolutions the online columns name', () => {
+    expect(video.get('seedance-1-0-pro-250528')).toEqual({
+      default: {
+        '480p': { all: 2.5 },
+        '720p': { all: 2.5 },
+        '1080p': { all: 2.5 },
+      },
+      flex: { '*': { all: 1.25 } },
+    })
+    for (const [id, online, offline] of [
+      ['seedance-1-0-pro-250528', 2.5, 1.25],
+      ['seedance-1-0-pro-fast-251015', 1, 0.5],
+    ] as const) {
+      const rates = video.get(id)
+      const card = rates && compileSeedanceCard(rates, SOURCE)
+      if (!card) throw new Error(`no card for ${id}`)
+      expect(card.inputs.resolution).toMatchObject({
+        values: ['480p', '720p', '1080p'],
+      })
+      const usage = { completion_tokens: 1e6 }
+      expect(price(card, { resolution: '1080p' }, usage)).toBe(online)
+      expect(
+        price(card, { resolution: '480p', service_tier: 'flex' }, usage),
+      ).toBe(offline)
+      // 4K is not served: no rate.
+      expect(() => price(card, { resolution: '4k' }, usage)).toThrow()
+    }
+  })
+
+  it('still refuses tiers that name different resolutions', () => {
+    expect(
+      compileSeedanceCard(
+        {
+          default: { '480p': { all: 1 }, '1080p': { all: 2 } },
+          flex: { '480p': { all: 0.5 } },
+        },
+        SOURCE,
+      ),
+    ).toBeNull()
+  })
+})
+
 describe('byteplus video and image tables', () => {
   const page = pricingDoc([...VIDEO_TABLES, IMAGE_TABLE])
   const video = parseByteplusVideo(page)
@@ -1133,11 +1199,10 @@ describe('byteplus video rates that compile to no card', () => {
     vi.restoreAllMocks()
   })
 
-  // pricing_lost / parser_miss for seedance-1-0-pro-250528 and
-  // seedance-1-0-pro-fast-251015 from 2026-12-17 22:16 UTC on. This job
-  // could not fetch docs.byteplus.com, so this row is NOT the live text:
-  // it is one shape that reaches the silent path (online priced per
-  // resolution, offline one price for every resolution).
+  // A row whose tiers name different resolutions still compiles to no
+  // card (the offline tier here prices 480p and 720p but not 1080p). One
+  // offline price for every resolution is no longer this case: see
+  // "byteplus video card with a 4K column it does not serve".
   const page = pricingDoc([
     {
       tab: 'Standard',
@@ -1163,10 +1228,14 @@ describe('byteplus video rates that compile to no card', () => {
     {
       tab: 'Input without video',
       rows: [
-        ...VIDEO_HEADER,
-        ['seedance-1-0-pro-250528', '$2.5', '$2.5', 'Not supported', '$1.25'],
+        ['Model', 'Online inference', '', 'Offline inference', ''],
+        ['', '480p and 720p', '1080p', '480p and 720p', '1080p'],
+        ['seedance-1-0-pro-250528', '$2.5', '$2.5', '$1.25', 'Not supported'],
       ],
-      merges: [[[0], [1, 2, 3]]],
+      merges: [
+        [[0], [1, 2]],
+        [[0], [3, 4]],
+      ],
     },
     IMAGE_TABLE,
   ])

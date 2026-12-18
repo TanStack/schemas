@@ -1528,8 +1528,37 @@ export function seedanceMinInputSeconds(output: number): number {
   return output - Math.floor((output - 3) / 3) - 1
 }
 
+/**
+ * A tier whose one column prices every resolution (`*`, e.g. offline
+ * inference beside online columns split "480p and 720p ‖ 1080p ‖ 4K") states
+ * that rate for each resolution the model's other tiers name. Spread it
+ * there so every tier keys the same resolutions. Tiers that name different
+ * resolutions are left as they are and the card refuses.
+ */
+function spreadAnyResolution(rates: ByteplusVideoRates): ByteplusVideoRates {
+  const named = Object.values(rates)
+    .map((tier) => Object.keys(tier).sort())
+    .filter((keys) => keys.join() !== '*')
+  const [resolutions] = named
+  if (
+    !resolutions ||
+    named.some((keys) => keys.join() !== resolutions.join())
+  ) {
+    return rates
+  }
+  return Object.fromEntries(
+    Object.entries(rates).map(([tier, byResolution]) => {
+      const any = byResolution['*']
+      if (Object.keys(byResolution).join() !== '*' || !any) {
+        return [tier, byResolution]
+      }
+      return [tier, Object.fromEntries(resolutions.map((r) => [r, { ...any }]))]
+    }),
+  )
+}
+
 export function compileSeedanceCard(
-  rates: ByteplusVideoRates,
+  published: ByteplusVideoRates,
   source: RateCard['source'],
   geometry?: {
     model: SeedanceGeometry
@@ -1539,6 +1568,7 @@ export function compileSeedanceCard(
     videoMinimumsThrough?: number
   },
 ): RateCard | null {
+  const rates = spreadAnyResolution(published)
   const online = rates.default
   if (!online) return null
   const resolutions = Object.keys(online)
