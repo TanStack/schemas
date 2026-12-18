@@ -110,7 +110,10 @@ export function parseFishAudioPricing(page: string): Map<string, FishAudioRow> {
       const price = PRICE.exec((cells[1] ?? '').trim())
       const unit = price?.[2]?.trim()
       if (!price?.[1] || !unit || !(unit in UNITS)) {
-        throw new Error(`fish-audio pricing: ${rawId} has an unread price`)
+        // Quote the row: a new unit or wording is fixed from its exact text.
+        throw new Error(
+          `fish-audio pricing: ${rawId} has an unread price: "| ${cells.join(' | ')} |"`,
+        )
       }
       if (rows.has(rawId)) {
         throw new Error(`fish-audio pricing: ${rawId} is listed twice`)

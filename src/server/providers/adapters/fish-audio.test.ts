@@ -107,7 +107,9 @@ describe('parseFishAudioPricing', () => {
   it('throws on an unread price, an unparsed promotion, or a row with no id', () => {
     expect(() =>
       parseFishAudioPricing(PRICING_PAGE.replace('/ audio hour', '/ minute')),
-    ).toThrow(/transcribe-1-pro has an unread price/)
+    ).toThrow(
+      'fish-audio pricing: transcribe-1-pro has an unread price: "| `transcribe-1-pro` (recommended) | \\$0.36 / minute |"',
+    )
     expect(() =>
       parseFishAudioPricing(
         PRICING_PAGE.replace('Through November 30, 2026', 'Until Nov 30'),
@@ -223,6 +225,37 @@ describe('parseFishAudioPricing promotion mentions', () => {
     })
     const none = parseFishAudioPricing(PRICING_PAGE.replace(SENTENCE, ''))
     expect(none.get('drama-3')?.promo).toBeUndefined()
+  })
+})
+
+describe('parseFishAudioPricing unread price rows', () => {
+  // 2026-12-18 10:17 to 16:06 UTC (36 failures over 24 polls): the page
+  // added `transcribe-2-pro` and the error said only "transcribe-2-pro has
+  // an unread price". The live page was not reachable from the fix job, so
+  // the row below is an edit of the 2026-11-10 excerpt, not upstream text:
+  // it pins that the throw now quotes the row, so the next failure carries
+  // the exact cell to add a unit from.
+  const NEW_ROW =
+    '| `transcribe-2-pro` | \\$0.36 / audio hour, billed per second |'
+
+  it('quotes the row whose price it could not read', () => {
+    const page = PRICING_PAGE.replace(
+      '| `transcribe-stream-1`',
+      `${NEW_ROW}\n| \`transcribe-stream-1\``,
+    )
+    expect(() => parseFishAudioPricing(page)).toThrow(
+      'fish-audio pricing: transcribe-2-pro has an unread price: "| `transcribe-2-pro` | \\$0.36 / audio hour, billed per second |"',
+    )
+  })
+
+  it('quotes a row with no price cell', () => {
+    const page = PRICING_PAGE.replace(
+      '| `transcribe-stream-1`',
+      '| `transcribe-2-pro` |\n| `transcribe-stream-1`',
+    )
+    expect(() => parseFishAudioPricing(page)).toThrow(
+      'fish-audio pricing: transcribe-2-pro has an unread price: "| `transcribe-2-pro` |"',
+    )
   })
 })
 
