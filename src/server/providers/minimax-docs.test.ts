@@ -14,16 +14,25 @@ import {
   minimaxPricingHtml,
 } from './fixtures/minimax-docs.ts'
 import {
+  MINIMAX_MATRIX_PAGE,
+  MINIMAX_PRICING_IMAGE_MDX_2026_12,
+  MINIMAX_PRICING_LLM_MDX_2026_12,
+} from './fixtures/minimax-docs-2026-12.ts'
+import { minimaxPricingSection } from './minimax-pricing-mdx.ts'
+import {
   fetchMinimaxPage,
+  htmlTableRows,
   MINIMAX,
   MINIMAX_CN,
   minimaxModelFacts,
+  parseMinimaxMatrix,
   parseMinimaxContextWindows,
   parseMinimaxInputModalities,
   parseMinimaxMaxOutput,
   parseMinimaxPricing,
   parseMinimaxReasoning,
 } from './minimax-docs.ts'
+import type { MinimaxPlatform } from './minimax-docs.ts'
 
 const IDS = ['MiniMax-M4', 'MiniMax-M3.1-Flash', 'MiniMax-M3']
 
@@ -957,9 +966,13 @@ describe('a maximum equal to the context window is not an output cap', () => {
     globalThis.fetch = originalFetch
   })
 
+  // The international platform reads the Compare Models page instead;
+  // this is the SDK-page path the China platform still takes.
+  const sdkOnly: MinimaxPlatform = { ...MINIMAX }
+  delete sdkOnly.matrixUrl
   const PLATFORMS = [
     {
-      platform: MINIMAX,
+      platform: sdkOnly,
       sdk: MINIMAX_SDK_PAGE,
       pricing: MINIMAX_PRICING_LLM_MDX,
       description: MINIMAX_MAX_COMPLETION_TOKENS,
@@ -1012,4 +1025,169 @@ describe('a maximum equal to the context window is not an output cap', () => {
       )
     })
   }
+})
+
+describe('minimax Compare Models page', () => {
+  it('reads limits, inputs and thinking for each id row, not the US Hosting rows', () => {
+    const rows = parseMinimaxMatrix(MINIMAX_MATRIX_PAGE)
+    expect([...rows.keys()]).toEqual([
+      'MiniMax-M4',
+      'MiniMax-M4-Highspeed',
+      'MiniMax-M3.1-Flash',
+      'MiniMax-M3',
+      'DeepSeek-Flash',
+    ])
+    expect(rows.get('MiniMax-M3.1-Flash')).toEqual({
+      contextWindow: 1_000_000,
+      maxOutput: 512_000,
+      input: ['text', 'image', 'video'],
+      reasoning: {
+        mode: 'adaptive',
+        mandatory: true,
+        efforts: ['low', 'medium', 'high', 'xhigh', 'max'],
+      },
+    })
+    // `adaptive` / `disabled` and `No depth tuning`: can turn off, no levels.
+    expect(rows.get('MiniMax-M3')?.reasoning).toEqual({
+      mode: 'adaptive',
+      mandatory: false,
+    })
+    expect(rows.get('DeepSeek-Flash')).toMatchObject({
+      maxOutput: 384_000,
+      input: ['text', 'image'],
+      reasoning: {
+        mandatory: false,
+        efforts: ['low', 'medium', 'high', 'xhigh', 'max', 'none'],
+      },
+    })
+  })
+
+  it('reads a cell split by a backslash line break as lines', () => {
+    expect(
+      htmlTableRows(
+        '<tr>\n<td>`a`\\\n  Default `max`</td>\n<td colSpan="2" />\n</tr>',
+      ),
+    ).toEqual([['`a`\nDefault `max`', '']])
+  })
+
+  it('states nothing from a cell it does not read', () => {
+    const reworded = MINIMAX_MATRIX_PAGE.replace(
+      'Default 128K / Max 512K',
+      'Default 128K / Up to 512K',
+    )
+      .replaceAll('Text, Image, Video', 'Text, Image, Video, PDF')
+      .replace(
+        '`adaptive` / `disabled`\\',
+        '`adaptive` / `disabled` (Chat only)\\',
+      )
+    const rows = parseMinimaxMatrix(reworded)
+    expect(rows.get('MiniMax-M3.1-Flash')?.maxOutput).toBeUndefined()
+    expect(rows.get('MiniMax-M4')?.input).toBeUndefined()
+    expect(rows.get('MiniMax-M3')?.reasoning).toBeUndefined()
+    expect(rows.get('DeepSeek-Flash')?.input).toEqual(['text', 'image'])
+  })
+
+  it('drops an effort list beside a line it does not read', () => {
+    const rows = parseMinimaxMatrix(
+      MINIMAX_MATRIX_PAGE.replace(
+        'Default `high`\\\n      `none`: disables thinking',
+        'Default `high`\\\n      `none`: beta only',
+      ),
+    )
+    expect(rows.get('DeepSeek-Flash')?.reasoning).toEqual({
+      mode: 'adaptive',
+      mandatory: false,
+    })
+  })
+
+  it('gives an id listed twice in a table nothing from that table', () => {
+    const page = MINIMAX_MATRIX_PAGE.replace(
+      '<td>`MiniMax-M4-Highspeed`</td>',
+      '<td>`MiniMax-M4`</td>',
+    )
+    const rows = parseMinimaxMatrix(page)
+    expect(rows.get('MiniMax-M4')).not.toHaveProperty('contextWindow')
+    expect(rows.get('MiniMax-M4')).not.toHaveProperty('maxOutput')
+  })
+
+  it('takes every chat fact but the price from the page, and throws when a column reads nothing', async () => {
+    const originalFetch = globalThis.fetch
+    const serve = (matrix: string) => {
+      const pages: Record<string, string> = {
+        [MINIMAX.matrixUrl ?? '']: matrix,
+        [MINIMAX.pricingUrl]: minimaxPricingHtml(
+          MINIMAX_PRICING_LLM_MDX_2026_12,
+          MINIMAX_PRICING_IMAGE_MDX_2026_12,
+        ),
+      }
+      globalThis.fetch = ((url: string) => {
+        const page = pages[String(url)]
+        return page === undefined
+          ? Promise.reject(new Error(`unexpected fetch: ${String(url)}`))
+          : Promise.resolve(new Response(page))
+      }) as typeof fetch
+    }
+    try {
+      serve(MINIMAX_MATRIX_PAGE)
+      const of = await minimaxModelFacts(undefined, MINIMAX)
+      expect(of('MiniMax-M4').factSources).toMatchObject({
+        contextWindow: { sourceUrl: MINIMAX.matrixUrl },
+        maxOutput: { sourceUrl: MINIMAX.matrixUrl },
+        modalities: { sourceUrl: MINIMAX.matrixUrl },
+        reasoning: { sourceUrl: MINIMAX.matrixUrl },
+        pricing: { sourceUrl: MINIMAX.pricingUrl },
+      })
+      serve(MINIMAX_MATRIX_PAGE.replace('<th>Context</th>', '<th>Window</th>'))
+      await expect(minimaxModelFacts(undefined, MINIMAX)).rejects.toThrow(
+        'minimax compare models context windows: parsed 0 model rows',
+      )
+    } finally {
+      globalThis.fetch = originalFetch
+    }
+  })
+})
+
+describe('minimax pricing, December 2026 page', () => {
+  const section = minimaxPricingSection(
+    minimaxPricingHtml(
+      MINIMAX_PRICING_LLM_MDX_2026_12,
+      MINIMAX_PRICING_IMAGE_MDX_2026_12,
+    ),
+    'LLM',
+    'minimax pricing page',
+  )
+
+  it('prices the base rows under the group headings and skips US Hosting rows', () => {
+    const prices = parseMinimaxPricing(section)
+    expect([...prices.keys()]).toEqual([
+      'MiniMax-M4',
+      'MiniMax-M4-Highspeed',
+      'MiniMax-M3.1-Flash',
+      'MiniMax-M3',
+    ])
+    expect(prices.get('MiniMax-M4-Highspeed')?.base).toEqual({
+      input_tokens: 1.6 / 1e6,
+      output_tokens: 6.2 / 1e6,
+      cache_read_tokens: 0.1 / 1e6,
+    })
+  })
+
+  it('refuses a group heading it does not know', () => {
+    const prices = parseMinimaxPricing(
+      section.replace('### Third-Party Models', '### Batch API'),
+    )
+    expect(prices.size).toBe(0)
+  })
+
+  it('refuses a model whose only badge is not another host', () => {
+    const prices = parseMinimaxPricing(
+      section.replaceAll('US Hosting (by partners)', 'Launch week price'),
+    )
+    expect(prices.has('MiniMax-M4')).toBe(false)
+    expect(prices.has('MiniMax-M3.1-Flash')).toBe(true)
+  })
+
+  it('has no price for the time-of-day DeepSeek-Flash rows', () => {
+    expect(parseMinimaxPricing(section).has('DeepSeek-Flash')).toBe(false)
+  })
 })

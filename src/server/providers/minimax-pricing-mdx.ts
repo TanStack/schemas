@@ -46,6 +46,8 @@ type MdxValue =
 
 const IDENTIFIER = /^[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)?/
 const SCALAR = /^(?:true|false|null|-?\d+(?:\.\d+)?)(?![\w$])/
+/** Mintlify's identity wrapper around an `icon` element, up to its argument. */
+const MINT_ASSET = '(typeof _mintAsset===`function`?_mintAsset:value=>value)('
 const ESCAPES: Record<string, string> = {
   n: '\n',
   t: '\t',
@@ -173,6 +175,13 @@ class MdxReader {
     if (char === '[') return this.array()
     if (char === '{') return { kind: 'object', props: this.object() }
     if (this.next('_jsxs(') || this.next('_jsx(')) return this.element()
+    // Mintlify wraps a callout's `icon` element in an identity call: the
+    // wrapped value is the value.
+    if (this.next(MINT_ASSET)) {
+      const wrapped = this.value()
+      this.expect(')')
+      return wrapped
+    }
     const scalar = SCALAR.exec(this.source.slice(this.at))?.[0]
     if (scalar === undefined) this.fail('an unreadable value')
     this.at += scalar.length
@@ -303,7 +312,9 @@ type PropCheck = (value: MdxValue) => boolean
 
 const anyText: PropCheck = (value) =>
   typeof value === 'string' && !/["\n]/.test(value)
-/** `style:{key:`value`}` with exactly these keys, each value allowed. */
+/** A margin or padding: `0`, or a length in rem, em or px. */
+const SPACING = /^(?:0|\d+(?:\.\d+)?(?:rem|em|px))$/
+/** `style:{key:`value`}` with these keys only, each value allowed. */
 const style =
   (allowed: Record<string, RegExp>): PropCheck =>
   (value) =>
@@ -314,7 +325,9 @@ const style =
     Object.entries(value.props).every(([key, prop]) => {
       const pattern = allowed[key]
       return (
-        pattern !== undefined && typeof prop === 'string' && pattern.test(prop)
+        pattern !== undefined &&
+        (typeof prop === 'string' || typeof prop === 'number') &&
+        pattern.test(String(prop))
       )
     })
 
@@ -331,9 +344,19 @@ const PROPS: Record<string, Record<string, PropCheck>> = {
   del: {},
   code: {},
   br: {},
-  ol: {},
+  // List markers and spacing (2027-01): layout only, nothing hidden.
+  ol: {
+    className: (value) => value === 'mint-list-decimal',
+    style: style({ margin: SPACING, paddingLeft: SPACING }),
+  },
   ul: {},
-  li: {},
+  li: {
+    style: style({
+      margin: SPACING,
+      marginTop: SPACING,
+      marginBottom: SPACING,
+    }),
+  },
   a: { href: anyText },
   Tabs: {},
   Tab: { title: anyText, id: anyText },
