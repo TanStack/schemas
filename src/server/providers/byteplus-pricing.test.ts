@@ -602,6 +602,9 @@ describe('byteplus video card with a 4K column it does not serve', () => {
   // "Not supported", and one offline column that names no resolution.
   // The online tier then names resolutions and the offline tier is `*`,
   // which the card refused, so both stored cards were reported lost.
+  // This table is rebuilt from the parser, not copied from the page: the
+  // fix job could not reach docs.byteplus.com. Replace it with the live
+  // rows once someone has read them.
   const page = pricingDoc([
     {
       tab: 'Input without video',
