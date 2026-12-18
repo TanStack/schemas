@@ -748,7 +748,8 @@ Prices per 1M tokens.
   })
 
   it('names the request variant and quotes the description it cannot read', () => {
-    // Production poll 2026-12-15: "zai: max_tokens description states no
+    // Production polls 2026-12-15 and 2026-12-18 (38 failures in 24 polls):
+    // "zai: max_tokens description states no
     // output cap", with no variant and no text to say what changed.
     expect(() =>
       zaiSpecFacts(spec({ visionMaxTokens: 'Up to 128K for every model.' })),
