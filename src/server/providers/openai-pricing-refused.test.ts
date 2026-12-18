@@ -31,6 +31,8 @@ import {
 //     gpt-5.4, gpt-5.5, gpt-5.5-2026-04-23, gpt-5.6-sol, gpt-5.6-terra,
 //     gpt-4o-transcribe-diarize, gpt-4o-mini-transcribe, gpt-realtime-2,
 //     gpt-realtime-translate, gpt-image-2.5-sunburst
+//   2026-12-18T02:15Z to 08:00Z, 24 polls (864 events), also
+//     gpt-realtime-whisper
 // The event names no section, row or bullet, so it does not show what
 // changed on the page, and the fix job cannot reach developers.openai.com.
 // This page is CONSTRUCTED, not captured: token tables beside the
