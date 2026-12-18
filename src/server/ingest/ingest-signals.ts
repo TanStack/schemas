@@ -104,6 +104,8 @@ export interface PricingWriteInput {
   /** The adapter's stated reason for no price (`ModelInfo.absent.pricing`). */
   absent?: FactAbsence
   refused?: string
+  /** The adapter's reason it read no price (`ModelInfo.pricingMiss`). */
+  miss?: string
 }
 
 export interface PricingWriteDecision {
@@ -166,7 +168,9 @@ export function observePricingWrite(
           properties: {
             providerId: input.providerId,
             rawId: input.rawId,
-            reason: 'parser_miss',
+            // A stated miss goes after the fixed prefix, so the PostHog row
+            // names the page instead of a bare parser_miss.
+            reason: input.miss ? `parser_miss: ${input.miss}` : 'parser_miss',
           },
         },
       ],

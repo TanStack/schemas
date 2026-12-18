@@ -37,6 +37,12 @@ import {
 //     gpt-5.6-sol, gpt-4o-transcribe-diarize, gpt-5.5-2026-04-23,
 //     gpt-4o-mini-transcribe, gpt-5.5, gpt-realtime-translate,
 //     gpt-realtime-2, gpt-realtime-whisper, gpt-5.6-terra
+//   2026-12-18T10:15Z to 16:00Z, 24 polls (864 events): gpt-5.4,
+//     gpt-5.6-sol, gpt-4o-transcribe-diarize, gpt-5.5-2026-04-23,
+//     gpt-4o-mini-transcribe, gpt-5.5, gpt-realtime-translate,
+//     gpt-realtime-2, gpt-realtime-whisper, gpt-image-2.5-sunburst
+// A row that no indexed page names, or whose page states no price, still
+// logged a bare parser_miss; it now carries `pricingMiss` on the event.
 // The event names no section, row or bullet, so it does not show what
 // changed on the page, and the fix job cannot reach developers.openai.com.
 // This page is CONSTRUCTED, not captured: token tables beside the
@@ -299,5 +305,52 @@ Model ID: \`sora-2\`
         elapsedMs: 0,
       },
     ])
+  })
+
+  it('names the index or page on a row it cannot price', async () => {
+    serve({ 'gpt-4o': GPT_4O })
+    const facts = await openaiModelFacts(
+      ['gpt-4o', 'gpt-4o-2024-05-13', 'gpt-unpaged-1'],
+      undefined,
+      docsRun(),
+    )
+    expect(facts('gpt-4o').pricingMiss).toBe(
+      'openai model page gpt-4o: the page states no price',
+    )
+    expect(facts('gpt-4o-2024-05-13').pricingMiss).toBe(
+      'openai model page prices only its model id and default snapshot, not this id',
+    )
+    expect(facts('gpt-unpaged-1')).toMatchObject({
+      pricing: null,
+      pricingMiss: 'openai models index: no model page names this id',
+    })
+    // The poll puts it after the fixed reason on pricing_lost.
+    expect(
+      observePricingWrite({
+        providerId: 'openai',
+        rawId: 'gpt-unpaged-1',
+        incomingNull: true,
+        hadStoredCard: true,
+        keepExtracted: false,
+        miss: facts('gpt-unpaged-1').pricingMiss,
+      }).events,
+    ).toEqual([
+      {
+        event: 'pricing_lost',
+        properties: {
+          providerId: 'openai',
+          rawId: 'gpt-unpaged-1',
+          reason:
+            'parser_miss: openai models index: no model page names this id',
+        },
+      },
+    ])
+  })
+
+  it('carries no miss on a priced row', async () => {
+    serve({ 'gpt-live-1.1': LIVE_PAGE })
+    const facts = await openaiModelFacts(['gpt-live-1.1'], undefined, docsRun())
+    expect(facts('gpt-live-1.1').pricing).not.toBeNull()
+    expect(facts('gpt-live-1.1').pricingMiss).toBeUndefined()
   })
 })

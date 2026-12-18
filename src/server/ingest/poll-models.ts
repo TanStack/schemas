@@ -918,6 +918,7 @@ export async function pollProviderModels(
       keepExtracted,
       absent: absentPricing,
       refused: stored.refused,
+      ...(raw.pricingMiss ? { miss: raw.pricingMiss } : {}),
     })
     for (const event of decision.events) noteIngest(event)
     outcome.failures += decision.failure

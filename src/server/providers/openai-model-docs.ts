@@ -1241,6 +1241,7 @@ type OpenAiDocsFacts = ModelFacts &
     | 'absent'
     | 'aliases'
     | 'aliasOf'
+    | 'pricingMiss'
   >
 
 type AliasFacts = Pick<ModelInfo, 'aliases' | 'aliasOf'> & {
@@ -1304,6 +1305,8 @@ function withoutPageModelFacts(facts: OpenAiDocsFacts): OpenAiDocsFacts {
   return {
     ...facts,
     pricing: null,
+    pricingMiss:
+      'openai model page prices only its model id and default snapshot, not this id',
     knowledgeCutoff: null,
     factSources: sources,
   }
@@ -1757,6 +1760,13 @@ export async function openaiModelFacts(
     }
     const facts: OpenAiDocsFacts = {
       ...withPricing,
+      // A refused price is `unavailable` and logs nothing per row; any
+      // other page with no card says so on `pricing_lost`.
+      ...(withPricing.pricing
+        ? {}
+        : {
+            pricingMiss: `openai model page ${loaded.slug}: the page states no price`,
+          }),
       factSources: {
         ...tagDocsFacts(withPricing, url, loaded.page.hash),
         ...(loaded.page.toolsSilent
@@ -2114,7 +2124,10 @@ export async function openaiModelFacts(
       const familyId = undatedId(rawId)
       const family = byId.get(familyId)
       if (!family || familyId === rawId) {
-        facts = family ?? NO_FACTS
+        facts = family ?? {
+          ...NO_FACTS,
+          pricingMiss: 'openai models index: no model page names this id',
+        }
       } else {
         // The family page prices the alias and the default snapshot only.
         facts = withoutPageModelFacts(family)
@@ -2137,8 +2150,9 @@ export async function openaiModelFacts(
       sheet.serviceTiers ? { serviceTiers: sheet.serviceTiers } : undefined,
     )
     if (!pricing) return facts
+    const { pricingMiss: _miss, ...priced } = facts
     return {
-      ...facts,
+      ...priced,
       pricing,
       factSources: {
         ...facts.factSources,
