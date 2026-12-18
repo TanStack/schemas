@@ -35,3 +35,12 @@ and find the GPT-Transcribe row.
   `docs/monitor-residuals/opencode-ingest_failed.json` with
   `errorIncludes: "GPT-Transcribe has an endpoint but no price row"`,
   and delete this note.
+
+## Recurrences
+
+- 2026-12-18 16:07–22:04 UTC: 30 failures over 25 polls, same error
+  text (no `unread Pricing subsections` suffix, because production still
+  runs `main` without this branch). The fix job again could not reach the
+  page (egress to raw.githubusercontent.com, github.com, api.github.com,
+  opencode.ai and cdn.jsdelivr.net blocked). No residual was added: whether
+  the cause is upstream is still unknown.
