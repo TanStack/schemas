@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { price, priceDetailed } from '@modelschemas/rate-card'
 
+import { takeIngestEvents } from '../ingest/ingest-signals.ts'
 import { storeListedPricing } from '../rate-card.ts'
 
 import {
@@ -711,6 +712,36 @@ describe('byteplus video and image tables', () => {
     )
   })
 
+  it('reports each skipped row with its cells and why (pricing_lost had neither)', () => {
+    // 2026-12-18: seedance-1-0-pro-250528 and seedance-1-0-pro-fast-251015
+    // logged pricing_lost parser_miss for 24 polls. The skipped rows' cells
+    // only reached Workers Logs, so the page text that broke was not known.
+    takeIngestEvents()
+    parseByteplusVideo(pricingDoc(VIDEO_TABLES))
+    const errors = takeIngestEvents().map((event) => {
+      if (event.event !== 'ingest_failed') throw new Error(event.event)
+      expect(event.properties).toMatchObject({
+        job: 'models-poll',
+        providerId: 'byteplus',
+        source: 'https://docs.byteplus.com/en/docs/ModelArk/1544106',
+      })
+      return event.properties.error
+    })
+    expect(errors).toEqual(
+      expect.arrayContaining([
+        'byteplus pricing page: video row seedance-9-unknown-261231 unread (unreadable cell): ["seedance-9-unknown-261231","Contact sales","$1","$1","$1"]',
+        'byteplus pricing page: video row seedance-9-gap-261231 unread (unreadable cell): ["seedance-9-gap-261231","$1","","$1","Not supported"]',
+        'byteplus pricing page: video row seedance-9-twice-261231 unread (two prices for one slot): ["seedance-9-twice-261231","$3","Not supported","Not supported","Not supported"]',
+        'byteplus pricing page: video row seedance-9-video-only-261231 unread (priced only with video input): []',
+        'byteplus pricing page: video row seedance-9-no-video-input-261231 unread (with-video row prices nothing): []',
+      ]),
+    )
+    // A row the parser reads is not reported.
+    expect(
+      errors.some((error) => error.includes('seedance-1-0-pro-250528')),
+    ).toBe(false)
+  })
+
   it('copies a flat image price onto the model list alias, not onto chat', () => {
     const images = parseByteplusImages(page)
     const listed = doc([
@@ -1251,8 +1282,19 @@ describe('byteplus video rates that compile to no card', () => {
           : new Response('not here', { status: 404 }),
       )) as typeof fetch
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    takeIngestEvents()
     const lookup = await byteplusModelPricing(docsRun())
     const facts = lookup('seedance-1-0-pro-250528')
+    // The same skip reaches PostHog, with why, not only Workers Logs.
+    expect(
+      takeIngestEvents().filter(
+        (event) =>
+          event.event === 'ingest_failed' &&
+          event.properties.error.startsWith(
+            'byteplus pricing page: video card row seedance-1-0-pro-250528 unread (tiers price different resolutions or variants): ',
+          ),
+      ),
+    ).toHaveLength(1)
     expect(facts.pricing).toBeUndefined()
     // Named on the page: not cleared, so the poll keeps the stored card.
     expect(facts.absent).toBeUndefined()

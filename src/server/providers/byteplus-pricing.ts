@@ -43,6 +43,10 @@ import type {
 } from '@modelschemas/rate-card'
 
 import { errorMessage } from '#/server/errors.ts'
+import {
+  ingestFailedEvent,
+  noteIngest,
+} from '#/server/ingest/ingest-signals.ts'
 
 import { tagDocsFacts } from './fact-sources.ts'
 import { parseByteplusServerTools } from './server-tools.ts'
@@ -450,7 +454,7 @@ export function parseByteplusPricing(
     ])) {
       if (out.has(id)) continue
       if (rates) out.set(id, rates)
-      else warnUnread('chat', id, [])
+      else warnUnread('chat', id, [], 'no readable chat rates')
     }
   }
   const audio = standard(['model id', 'prompt length', 'input']).filter(
@@ -468,7 +472,12 @@ export function parseByteplusPricing(
         // Unreadable audio, no chat row, or other brackets: no card, so
         // audio input is never left unpriced on a text-only card.
         out.delete(id)
-        warnUnread('audio', id, [])
+        warnUnread(
+          'audio',
+          id,
+          [],
+          'audio rates unread, no chat row, or other brackets',
+        )
       }
     }
   }
@@ -1078,31 +1087,39 @@ export function parseByteplusVideo(
       const cell = row[0]?.text ?? ''
       const id = cell.split(' ')[0] ?? ''
       if (!/^[a-z0-9-]+$/.test(id)) {
-        if (cell !== '') warnUnread('video', cell, [])
+        if (cell !== '') {
+          warnUnread(
+            'video',
+            cell,
+            row.map((each) => each.text),
+            'model cell is not an id',
+          )
+        }
         continue
       }
       if (tabVariant === 'video') withVideoRows.add(id)
       const rates = videoRow(row, sub, tiers, tabVariant)
       const held = out.get(id) ?? {}
-      let readable = rates !== null
+      let why = rates === null ? 'unreadable cell' : null
       for (const [tier, byResolution] of Object.entries(rates ?? {})) {
         for (const [resolution, byVariant] of Object.entries(byResolution)) {
           for (const [variant, rate] of Object.entries(byVariant)) {
             const slot = ((held[tier] ??= {})[resolution] ??= {})
             if (slot[variant] !== undefined && slot[variant] !== rate) {
-              readable = false
+              why = 'two prices for one slot'
             }
             slot[variant] = rate
           }
         }
       }
       out.set(id, held)
-      if (!readable) {
+      if (why !== null) {
         dropped.add(id)
         warnUnread(
           'video',
           id,
           row.map((each) => each.text),
+          why,
         )
       }
     }
@@ -1120,7 +1137,14 @@ export function parseByteplusVideo(
     const videoUnpriced = withVideoRows.has(id) && !variants.has('video')
     if ((variants.has('video') && !variants.has('no_video')) || videoUnpriced) {
       dropped.add(id)
-      warnUnread('video', id, [])
+      warnUnread(
+        'video',
+        id,
+        [],
+        videoUnpriced
+          ? 'with-video row prices nothing'
+          : 'priced only with video input',
+      )
     }
     if (variants.size !== 1 || !variants.has('no_video')) continue
     for (const byVariant of slots) {
@@ -1176,7 +1200,9 @@ export function parseByteplusImages(doc: ByteplusDoc): Map<string, number> {
     if (!/^[a-z0-9-]+$/.test(id)) continue
     const rate = dollars(output)
     if (!/^free$/i.test(input) || rate === null) {
-      if (!pixelTierRates(input, output)) warnUnread('image', id, cells)
+      if (!pixelTierRates(input, output)) {
+        warnUnread('image', id, cells, 'not a flat or pixel-tier image row')
+      }
       continue
     }
     out.set(id, rate)
@@ -1198,15 +1224,35 @@ export function byteplusNamedIds(doc: ByteplusDoc): Set<string> {
   )
 }
 
-/** A priced row this parser could not read: logged so drift is visible. */
-function warnUnread(table: string, id: string, row: Array<string>): void {
+/**
+ * A priced row this parser could not read. Logged, and reported to PostHog
+ * with the row's own cells: a named id left with no card keeps its stored
+ * card and logs `pricing_lost` `parser_miss`, which says nothing about the
+ * row. The page is parsed once per docs-cache TTL, so this fires once per
+ * parse, not once per poll.
+ */
+function warnUnread(
+  table: string,
+  id: string,
+  row: Array<string>,
+  why: string,
+): void {
   console.warn(
     JSON.stringify({
       job: 'byteplus-pricing',
       skipped: id,
       table,
+      why,
       cells: row,
     }),
+  )
+  noteIngest(
+    ingestFailedEvent(
+      'models-poll',
+      'byteplus',
+      `byteplus pricing page: ${table} row ${id} unread (${why}): ${JSON.stringify(row)}`,
+      BYTEPLUS_PRICING_URL,
+    ),
   )
 }
 
@@ -2244,14 +2290,26 @@ export async function byteplusModelPricing(
       // or variants). Logged every poll: the parse warnings run only on a
       // docs-cache miss, and the row is kept as `pricing_lost`.
       if (!compiled) {
-        warnUnread('video card', rawId, [JSON.stringify(seedance)])
+        warnUnread(
+          'video card',
+          rawId,
+          [JSON.stringify(seedance)],
+          'tiers price different resolutions or variants',
+        )
       }
       return compiled
     }
     const tiered = byteplusRatesFor(rawId, pixelTiers)
     if (tiered) {
       const compiled = compileSeedreamProCard(tiered, source)
-      if (!compiled) warnUnread('image card', rawId, [JSON.stringify(tiered)])
+      if (!compiled) {
+        warnUnread(
+          'image card',
+          rawId,
+          [JSON.stringify(tiered)],
+          'pixel tier is not a size level',
+        )
+      }
       return compiled
     }
     const perImage = byteplusRatesFor(rawId, images)
