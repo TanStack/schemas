@@ -33,6 +33,10 @@ import {
 //     gpt-realtime-translate, gpt-image-2.5-sunburst
 //   2026-12-18T02:15Z to 08:00Z, 24 polls (864 events), also
 //     gpt-realtime-whisper
+//   2026-12-18T06:15Z to 12:00Z, 24 polls (864 events): gpt-5.4,
+//     gpt-5.6-sol, gpt-4o-transcribe-diarize, gpt-5.5-2026-04-23,
+//     gpt-4o-mini-transcribe, gpt-5.5, gpt-realtime-translate,
+//     gpt-realtime-2, gpt-realtime-whisper, gpt-5.6-terra
 // The event names no section, row or bullet, so it does not show what
 // changed on the page, and the fix job cannot reach developers.openai.com.
 // This page is CONSTRUCTED, not captured: token tables beside the
@@ -258,5 +262,42 @@ describe('openai model page pricing refusals (openai pricing_lost)', () => {
         OPENAI_MODEL_PAGE('gpt-4o-transcribe-diarize'),
       ].sort(),
     )
+  })
+
+  it('reports a parsed price that compiles to no card', async () => {
+    // CONSTRUCTED: the page parse reads a `$0` per-second size rate, and
+    // the unit-card compiler refuses a rate that is not above zero. Before,
+    // the row's pricing came back null with no reason (a bare parser_miss).
+    const video = `# Sora 2
+
+Model ID: \`sora-2\`
+
+## Pricing
+
+### Video generation
+
+| Metric | Price | Unit |
+| --- | ---: | --- |
+| Portrait: 720x1280 | $0 | second |
+`
+    expect(parseModelPage(video)?.pricing?.unit).toBeDefined()
+    expect(parseModelPage(video)?.pricingRefused).toBeUndefined()
+    serve({ 'sora-2': video })
+    const run = docsRun()
+    const facts = await openaiModelFacts(['sora-2'], undefined, run)
+    expect(facts('sora-2').pricing).toBeNull()
+    expect(facts('sora-2').absent?.pricing).toBe('unavailable')
+    expect(
+      docsReport(run).first.filter(
+        (failure) => failure.source === OPENAI_MODEL_PAGE('sora-2'),
+      ),
+    ).toEqual([
+      {
+        source: OPENAI_MODEL_PAGE('sora-2'),
+        error:
+          'openai model page sora-2: pricing refused: the parsed price compiles to no rate card',
+        elapsedMs: 0,
+      },
+    ])
   })
 })

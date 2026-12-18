@@ -1744,6 +1744,17 @@ export async function openaiModelFacts(
               )
             : null,
     }
+    // A price the page parse read but no card can express (a service-tier
+    // sheet, a 12-hour write or a unit rate the compiler refuses) used to
+    // null the rows it prices with no reason: a bare `parser_miss` each.
+    if (loaded.page.pricing && !withPricing.pricing) {
+      noteDocsFailure(
+        run,
+        url,
+        `openai model page ${loaded.slug}: pricing refused: the parsed price compiles to no rate card`,
+      )
+      for (const id of loaded.page.pricedIds) refusedPricing.add(id)
+    }
     const facts: OpenAiDocsFacts = {
       ...withPricing,
       factSources: {
