@@ -1,10 +1,12 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { price, priceDetailed } from '@modelschemas/rate-card'
 
 import { storeListedPricing } from '../rate-card.ts'
 
 import {
+  BYTEPLUS_PRICING_URL,
+  byteplusModelPricing,
   byteplusRatesFor,
   compilePeriodCard,
   compileSeedanceCard,
@@ -20,8 +22,9 @@ import {
 } from './byteplus-pricing.ts'
 import type { ByteplusDoc } from './byteplus-pricing.ts'
 import liveImages from './fixtures/byteplus-pricing-images.json'
-import { pricingDoc } from './fixtures/byteplus-pricing-doc.ts'
+import { pricingDoc, routerHtml } from './fixtures/byteplus-pricing-doc.ts'
 import type { PricingTable } from './fixtures/byteplus-pricing-doc.ts'
+import { docsRun } from './model-facts.ts'
 import { overlayModelFacts } from './reasoning-config.ts'
 import type { ModelInfo } from './types.ts'
 
@@ -1120,5 +1123,80 @@ describe('byteplus tutorial notes and columns', () => {
       defaulted: ['service_tier'],
       ignored: [],
     })
+  })
+})
+
+describe('byteplus video rates that compile to no card', () => {
+  const original = globalThis.fetch
+  afterEach(() => {
+    globalThis.fetch = original
+    vi.restoreAllMocks()
+  })
+
+  // pricing_lost / parser_miss for seedance-1-0-pro-250528 and
+  // seedance-1-0-pro-fast-251015 from 2026-12-17 22:16 UTC on. This job
+  // could not fetch docs.byteplus.com, so this row is NOT the live text:
+  // it is one shape that reaches the silent path (online priced per
+  // resolution, offline one price for every resolution).
+  const page = pricingDoc([
+    {
+      tab: 'Standard',
+      rows: [
+        [
+          'Model ID',
+          'Prompt length',
+          'Input',
+          'Cached input',
+          'Cache storage',
+          'Output',
+        ],
+        [
+          'seed-2-0-pro-260328',
+          'Not applicable',
+          '$0.50',
+          '$0.10',
+          '$0.0083',
+          '$3.00',
+        ],
+      ],
+    },
+    {
+      tab: 'Input without video',
+      rows: [
+        ...VIDEO_HEADER,
+        ['seedance-1-0-pro-250528', '$2.5', '$2.5', 'Not supported', '$1.25'],
+      ],
+      merges: [[[0], [1, 2, 3]]],
+    },
+    IMAGE_TABLE,
+  ])
+
+  it('keeps the row named, unpriced, and logs it on every poll', async () => {
+    globalThis.fetch = ((url: string) =>
+      Promise.resolve(
+        String(url) === BYTEPLUS_PRICING_URL
+          ? new Response(routerHtml(page))
+          : new Response('not here', { status: 404 }),
+      )) as typeof fetch
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const lookup = await byteplusModelPricing(docsRun())
+    const facts = lookup('seedance-1-0-pro-250528')
+    expect(facts.pricing).toBeUndefined()
+    // Named on the page: not cleared, so the poll keeps the stored card.
+    expect(facts.absent).toBeUndefined()
+    const logged = warn.mock.calls
+      .map(([line]) => String(line))
+      .filter((line) => line.includes('"table":"video card"'))
+    expect(logged).toHaveLength(1)
+    expect(JSON.parse(logged[0] ?? '{}')).toMatchObject({
+      job: 'byteplus-pricing',
+      skipped: 'seedance-1-0-pro-250528',
+    })
+    lookup('seedance-1-0-pro-250528')
+    expect(
+      warn.mock.calls.filter(([line]) =>
+        String(line).includes('"table":"video card"'),
+      ),
+    ).toHaveLength(2)
   })
 })

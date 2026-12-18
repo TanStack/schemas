@@ -1,8 +1,0 @@
-[
-  {
-    "providerId": "byteplus",
-    "event": "pricing_lost",
-    "errorIncludes": "parser_m",
-    "reason": "The ModelArk pricing page appears to have stopped publishing readable video rates for the two Seedance 1.0 Pro snapshots, but this was not confirmed because the docs host was unreachable from the fix job."
-  }
-]

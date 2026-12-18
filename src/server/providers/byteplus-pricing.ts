@@ -2192,7 +2192,7 @@ export async function byteplusModelPricing(
     const seedance = byteplusRatesFor(rawId, video)
     if (seedance) {
       const model = byteplusRatesFor(rawId, geometry)
-      return compileSeedanceCard(
+      const compiled = compileSeedanceCard(
         seedance,
         source,
         model && guide
@@ -2210,9 +2210,20 @@ export async function byteplusModelPricing(
             }
           : undefined,
       )
+      // Parsed but not one card (tiers that price different resolutions
+      // or variants). Logged every poll: the parse warnings run only on a
+      // docs-cache miss, and the row is kept as `pricing_lost`.
+      if (!compiled) {
+        warnUnread('video card', rawId, [JSON.stringify(seedance)])
+      }
+      return compiled
     }
     const tiered = byteplusRatesFor(rawId, pixelTiers)
-    if (tiered) return compileSeedreamProCard(tiered, source)
+    if (tiered) {
+      const compiled = compileSeedreamProCard(tiered, source)
+      if (!compiled) warnUnread('image card', rawId, [JSON.stringify(tiered)])
+      return compiled
+    }
     const perImage = byteplusRatesFor(rawId, images)
     if (perImage === undefined) return null
     // Billed per image returned (usage.generated_images); group-image mode
