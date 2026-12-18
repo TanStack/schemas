@@ -700,8 +700,15 @@ export function parseModelPricing(
     }
   }
   if (Object.keys(rates).length === 0) {
-    // No `### ` table at all is a page that states no price, not a refusal.
-    return blocks.length === 0 ? null : refuse('no token rate in any section')
+    if (blocks.length > 0) return refuse('no token rate in any section')
+    // No `### ` table and no price in the section is a page that states no
+    // price. A table row or dollar amount with no `### ` heading over it is
+    // a section that changed shape (a heading level, a table moved up): every
+    // page would come back unpriced at once, each a bare parser_miss.
+    const priced = markdownTableRows(pricing).length > 0 || /\$\d/.test(pricing)
+    return priced
+      ? refuse('Pricing section states a price under no "### " table heading')
+      : null
   }
 
   const bullets = [...pricing.matchAll(/^- (.+)$/gm)].map(

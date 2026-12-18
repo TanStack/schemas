@@ -365,7 +365,9 @@ export const DOCS_TTL_SECONDS = 6 * 60 * 60
 // v67: an OpenAI model page stores `pricingRefused`, the section, row or
 // bullet its Pricing parse refused. A v66 entry lacks it, so it would hide
 // the refusal until the TTL.
-const DOCS_CACHE_VERSION = 'v67'
+// v68: an OpenAI Pricing section with a price under no `### ` heading is
+// refused with its location. A v67 entry stored it as a page with no price.
+const DOCS_CACHE_VERSION = 'v68'
 
 /** Fresh-window key for one parsed docs page. Shared with the stale copy. */
 export function docsCacheKey(url: string): string {

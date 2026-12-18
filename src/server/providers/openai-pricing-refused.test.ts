@@ -27,6 +27,10 @@ import {
 //   2026-12-16T22:15Z to 2026-12-17T04:00Z, 24 polls (96 events)
 //   2026-12-17T08:15Z to 14:00Z, 24 polls (96 events)
 //   2026-12-17T12:15Z to 17:45Z, 23 polls (92 events)
+//   2026-12-18T00:15Z to 06:00Z, 24 polls (864 events), now every shape:
+//     gpt-5.4, gpt-5.5, gpt-5.5-2026-04-23, gpt-5.6-sol, gpt-5.6-terra,
+//     gpt-4o-transcribe-diarize, gpt-4o-mini-transcribe, gpt-realtime-2,
+//     gpt-realtime-translate, gpt-image-2.5-sunburst
 // The event names no section, row or bullet, so it does not show what
 // changed on the page, and the fix job cannot reach developers.openai.com.
 // This page is CONSTRUCTED, not captured: token tables beside the
@@ -108,7 +112,37 @@ function transcribePage(name: string, id: string, snapshot?: string): string {
     .replace('- `gpt-4o-transcribe`', `- \`${snapshot ?? id}\``)
 }
 
+// The GPT-Live-1.1 page as captured (a `### Live session duration` table).
+const LIVE_PAGE = readFileSync(
+  new URL('./fixtures/openai-gpt-live-1.1.md.txt', import.meta.url),
+  'utf8',
+)
+
 describe('openai model page pricing refusals (openai pricing_lost)', () => {
+  // 2026-12-18: token, per-minute, realtime and image rows all lost their
+  // price in the same poll, which a change to one table shape does not
+  // explain. A Pricing table whose `### ` heading is gone (here a level
+  // down) used to parse as a page that states no price, with no location.
+  it('refuses a Pricing table that has no "### " heading over it', () => {
+    expect(parseModelPage(LIVE_PAGE)?.pricing?.session).toBeDefined()
+    const shifted = LIVE_PAGE.replace(
+      '### Live session duration',
+      '#### Live session duration',
+    )
+    const page = parseModelPage(shifted)
+    expect(page?.pricing).toBeNull()
+    expect(page?.pricingRefused).toBe(
+      'Pricing section states a price under no "### " table heading',
+    )
+    // Prose with no table and no amount still states no price.
+    const prose = LIVE_PAGE.replace(
+      /### Live session duration[\s\S]*?\n## Endpoints/,
+      '## Endpoints',
+    )
+    expect(parseModelPage(prose)?.pricing).toBeNull()
+    expect(parseModelPage(prose)?.pricingRefused).toBeUndefined()
+  })
+
   it('names the section a refused Pricing table stopped at', () => {
     const page = parseModelPage(TRANSCRIBE_PAGE)
     expect(page?.pricing).toBeNull()
