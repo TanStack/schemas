@@ -1543,6 +1543,39 @@ export function seedanceMinInputSeconds(output: number): number {
   return output - Math.floor((output - 3) / 3) - 1
 }
 
+/**
+ * A tier whose one price is merged over all its columns (`*`) beside a
+ * tier priced per resolution: that price is the rate at each resolution the
+ * other tier names, so both tiers take the same keys. Seedance 1.0 Pro and
+ * Pro Fast (2026-12-19): online split into "480p and 720p" + "1080p" with
+ * "4K" not supported, offline one cell. Rates with no named resolution are
+ * returned as they are; tiers naming different resolutions still refuse.
+ */
+function spreadResolutionWide(rates: ByteplusVideoRates): ByteplusVideoRates {
+  const named = [
+    ...new Set(
+      Object.values(rates).flatMap((byResolution) =>
+        Object.keys(byResolution).filter((resolution) => resolution !== '*'),
+      ),
+    ),
+  ]
+  if (named.length === 0) return rates
+  return Object.fromEntries(
+    Object.entries(rates).map(([tier, byResolution]) => {
+      const wide = byResolution['*']
+      if (!wide || Object.keys(byResolution).length !== 1) {
+        return [tier, byResolution]
+      }
+      return [
+        tier,
+        Object.fromEntries(
+          named.map((resolution) => [resolution, { ...wide }]),
+        ),
+      ]
+    }),
+  )
+}
+
 export function compileSeedanceCard(
   rates: ByteplusVideoRates,
   source: RateCard['source'],
@@ -1554,6 +1587,7 @@ export function compileSeedanceCard(
     videoMinimumsThrough?: number
   },
 ): RateCard | null {
+  rates = spreadResolutionWide(rates)
   const online = rates.default
   if (!online) return null
   const resolutions = Object.keys(online)
