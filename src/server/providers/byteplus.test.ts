@@ -552,9 +552,7 @@ async function listWith(pages: Record<string, (() => string) | null>) {
   }) as typeof fetch
   const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
   try {
-    const result = await byteplusProvider.listModels({})
-    const warnings = warn.mock.calls.map((call) => String(call[0]))
-    return { ...result, warnings }
+    return await byteplusProvider.listModels({})
   } finally {
     globalThis.fetch = original
     warn.mockRestore()
@@ -594,117 +592,6 @@ describe('byteplus pricing pages failing', () => {
         [BYTEPLUS_MODEL_LIST_URL]: modelListFixtureHtml,
       }),
     ).rejects.toThrow(/video\): parsed 0/)
-  })
-})
-
-describe('byteplus Seedance rates no card holds', () => {
-  // pricing_lost parser_miss on seedance-1-0-pro-250528 and
-  // seedance-1-0-pro-fast-251015 from 2026-12-18 20:16 UTC. Online split
-  // by resolution beside one merged offline rate is now a card
-  // (`spreadResolutionWide`). Rows the compiler still refuses are logged.
-  // Neither table is the live page's text, which the fix job could not fetch.
-  const VIDEO_HEADER = [
-    ['Model', 'Online inference', '', '', 'Offline inference'],
-    ['', '480p and 720p', '1080p', '4K', ''],
-  ]
-  // Keeps the video table non-empty.
-  const fast20 = [
-    'dreamina-seedance-2-0-fast-260128',
-    '$5.6',
-    'Not supported',
-    'Not supported',
-    'Not supported',
-  ]
-  const page = (tables: Array<PricingTable>) => () =>
-    routerHtml(
-      pricingDoc([
-        ...PRICING_TABLES.filter((table) => table.rows[0]?.[0] !== 'Model'),
-        ...tables,
-      ]),
-    )
-  const list = async (pricing: () => string) => {
-    const { models, warnings } = await listWith({
-      [BYTEPLUS_PRICING_URL]: pricing,
-      [BYTEPLUS_VIDEO_GUIDE_URL]: guideFixtureHtml,
-      [BYTEPLUS_MODEL_LIST_URL]: modelListFixtureHtml,
-    })
-    const row = models.find((m) => m.rawId === 'seedance-1-0-pro-250528')
-    const logged = warnings
-      .map((line) => JSON.parse(line) as Record<string, unknown>)
-      .find((line) => line.table === 'video card')
-    return { row, logged }
-  }
-
-  it('prices online split by resolution beside one offline rate', async () => {
-    const { row, logged } = await list(
-      page([
-        {
-          tab: 'Input without video',
-          rows: [
-            ...VIDEO_HEADER,
-            ['seedance-1-0-pro-250528', '$2.5', '', 'Not supported', '$1.25'],
-            fast20,
-          ],
-          merges: [
-            [[0], [1, 2, 3]],
-            [[2], [1, 2]],
-          ],
-        },
-      ]),
-    )
-    expect(row?.pricing).toMatchObject({
-      inputs: { resolution: { values: ['480p', '720p', '1080p'] } },
-      tables: {
-        rate: {
-          default: { '1080p': { all: 2.5 } },
-          flex: { '480p': { all: 1.25 }, '1080p': { all: 1.25 } },
-        },
-      },
-    })
-    expect(logged).toBeUndefined()
-  })
-
-  it('logs the rate shape when compileSeedanceCard refuses a read row', async () => {
-    // Video input priced online only: offline has no video-input rate.
-    const { row, logged } = await list(
-      page([
-        {
-          tab: 'Input without video',
-          rows: [
-            ...VIDEO_HEADER,
-            ['seedance-1-0-pro-250528', '$2.5', '$3', 'Not supported', '$1.25'],
-            fast20,
-          ],
-          merges: [[[0], [1, 2, 3]]],
-        },
-        {
-          tab: 'Input with video',
-          rows: [
-            ...VIDEO_HEADER,
-            [
-              'seedance-1-0-pro-250528',
-              '$1.5',
-              '$2',
-              'Not supported',
-              'Not supported',
-            ],
-          ],
-          merges: [[[0], [1, 2, 3]]],
-        },
-      ]),
-    )
-    // Named on the page, so the stored card is kept (no `cleared`).
-    expect(row?.pricing).toBeFalsy()
-    expect(row?.absent?.pricing).toBeUndefined()
-    expect(logged).toEqual({
-      job: 'byteplus-pricing',
-      skipped: 'seedance-1-0-pro-250528',
-      table: 'video card',
-      cells: [
-        'default: 480p=no_video/video 720p=no_video/video 1080p=no_video/video',
-        'flex: *=no_video',
-      ],
-    })
   })
 })
 

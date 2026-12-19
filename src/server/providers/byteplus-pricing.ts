@@ -1198,21 +1198,6 @@ export function byteplusNamedIds(doc: ByteplusDoc): Set<string> {
   )
 }
 
-/**
- * One line per service tier: `default: 480p=no_video/video 1080p=no_video`.
- * Logged when `compileSeedanceCard` refuses rates the table did read.
- */
-export function seedanceRateShape(rates: ByteplusVideoRates): Array<string> {
-  return Object.entries(rates).map(
-    ([tier, byResolution]) =>
-      `${tier}: ${Object.entries(byResolution)
-        .map(([resolution, byVariant]) =>
-          [resolution, Object.keys(byVariant).join('/')].join('='),
-        )
-        .join(' ')}`,
-  )
-}
-
 /** A priced row this parser could not read: logged so drift is visible. */
 function warnUnread(table: string, id: string, row: Array<string>): void {
   console.warn(
@@ -1543,39 +1528,6 @@ export function seedanceMinInputSeconds(output: number): number {
   return output - Math.floor((output - 3) / 3) - 1
 }
 
-/**
- * A tier whose one price is merged over all its columns (`*`) beside a
- * tier priced per resolution: that price is the rate at each resolution the
- * other tier names, so both tiers take the same keys. Seedance 1.0 Pro and
- * Pro Fast (2026-12-19): online split into "480p and 720p" + "1080p" with
- * "4K" not supported, offline one cell. Rates with no named resolution are
- * returned as they are; tiers naming different resolutions still refuse.
- */
-function spreadResolutionWide(rates: ByteplusVideoRates): ByteplusVideoRates {
-  const named = [
-    ...new Set(
-      Object.values(rates).flatMap((byResolution) =>
-        Object.keys(byResolution).filter((resolution) => resolution !== '*'),
-      ),
-    ),
-  ]
-  if (named.length === 0) return rates
-  return Object.fromEntries(
-    Object.entries(rates).map(([tier, byResolution]) => {
-      const wide = byResolution['*']
-      if (!wide || Object.keys(byResolution).length !== 1) {
-        return [tier, byResolution]
-      }
-      return [
-        tier,
-        Object.fromEntries(
-          named.map((resolution) => [resolution, { ...wide }]),
-        ),
-      ]
-    }),
-  )
-}
-
 export function compileSeedanceCard(
   rates: ByteplusVideoRates,
   source: RateCard['source'],
@@ -1587,7 +1539,6 @@ export function compileSeedanceCard(
     videoMinimumsThrough?: number
   },
 ): RateCard | null {
-  rates = spreadResolutionWide(rates)
   const online = rates.default
   if (!online) return null
   const resolutions = Object.keys(online)
@@ -2241,7 +2192,7 @@ export async function byteplusModelPricing(
     const seedance = byteplusRatesFor(rawId, video)
     if (seedance) {
       const model = byteplusRatesFor(rawId, geometry)
-      const compiled = compileSeedanceCard(
+      return compileSeedanceCard(
         seedance,
         source,
         model && guide
@@ -2259,12 +2210,6 @@ export async function byteplusModelPricing(
             }
           : undefined,
       )
-      // Rates the table read but no card can hold (tiers priced at
-      // different resolutions or variants): say which, or the only signal
-      // is the poll's generic pricing_lost.
-      if (!compiled)
-        warnUnread('video card', rawId, seedanceRateShape(seedance))
-      return compiled
     }
     const tiered = byteplusRatesFor(rawId, pixelTiers)
     if (tiered) return compileSeedreamProCard(tiered, source)
