@@ -41,6 +41,10 @@ import {
 //     gpt-5.6-sol, gpt-4o-transcribe-diarize, gpt-5.5-2026-04-23,
 //     gpt-4o-mini-transcribe, gpt-5.5, gpt-realtime-translate,
 //     gpt-realtime-2, gpt-realtime-whisper, gpt-image-2.5-sunburst
+//   2026-12-18T22:15Z to 2026-12-19T04:00Z, 24 polls (864 events): gpt-5.4,
+//     gpt-5.6-sol, gpt-4o-transcribe-diarize, gpt-5.5-2026-04-23,
+//     gpt-4o-mini-transcribe, gpt-5.5, gpt-realtime-translate,
+//     gpt-realtime-2, gpt-realtime-whisper, gpt-5.6-terra
 // A row that no indexed page names, or whose page states no price, still
 // logged a bare parser_miss; it now carries `pricingMiss` on the event.
 // The event names no section, row or bullet, so it does not show what
