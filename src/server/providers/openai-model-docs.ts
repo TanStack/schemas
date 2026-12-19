@@ -77,11 +77,21 @@ export const OPENAI_WEB_SEARCH_GUIDE_URL =
 export const OPENAI_MODEL_PAGE = (slug: string) =>
   `https://developers.openai.com/api/docs/models/${slug}.md`
 
-/** Page slugs linked from the models index. */
+/**
+ * Page slugs linked from the models index. OpenAI's markdown links a model
+ * page in three forms: `/api/docs/models/<slug>.md`, the extensionless
+ * `/api/docs/models/<slug>`, and the absolute
+ * `https://developers.openai.com/api/docs/models/<slug>`. Reading only the
+ * `.md` form dropped every index entry written another way, so those ids
+ * fetched no page and their stored prices logged `pricing_lost` with
+ * `parser_miss` (openai, 2026-12-19).
+ */
 export function parseModelIndex(markdown: string): Set<string> {
   return new Set(
     [
-      ...markdown.matchAll(/\]\(\/api\/docs\/models\/([^)\s]+?)\.md\)/g),
+      ...markdown.matchAll(
+        /\]\((?:https:\/\/developers\.openai\.com)?\/api\/docs\/models\/([\w.-]+?)(?:\.md)?(?:#[^)\s]*)?\)/g,
+      ),
     ].flatMap((m) => (m[1] ? [m[1]] : [])),
   )
 }

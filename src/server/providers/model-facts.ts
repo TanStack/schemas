@@ -367,7 +367,10 @@ export const DOCS_TTL_SECONDS = 6 * 60 * 60
 // the refusal until the TTL.
 // v68: an OpenAI Pricing section with a price under no `### ` heading is
 // refused with its location. A v67 entry stored it as a page with no price.
-const DOCS_CACHE_VERSION = 'v68'
+// v69: the OpenAI models index also reads extensionless and absolute
+// model links. A v68 entry lacks those slugs, so their ids kept logging
+// `pricing_lost` until it expired.
+const DOCS_CACHE_VERSION = 'v69'
 
 /** Fresh-window key for one parsed docs page. Shared with the stale copy. */
 export function docsCacheKey(url: string): string {
