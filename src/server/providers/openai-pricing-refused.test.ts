@@ -45,6 +45,8 @@ import {
 //     gpt-5.6-sol, gpt-4o-transcribe-diarize, gpt-5.5-2026-04-23,
 //     gpt-4o-mini-transcribe, gpt-5.5, gpt-realtime-translate,
 //     gpt-realtime-2, gpt-realtime-whisper, gpt-5.6-terra
+//   2026-12-19T14:15Z to 20:00Z, 24 polls (864 events): EVIDENCE_2026_12_19
+//     below, the exact rawIds of that event
 // A row that no indexed page names, or whose page states no price, still
 // logged a bare parser_miss; it now carries `pricingMiss` on the event.
 // The event names no section, row or bullet, so it does not show what
@@ -356,5 +358,56 @@ Model ID: \`sora-2\`
     const facts = await openaiModelFacts(['gpt-live-1.1'], undefined, docsRun())
     expect(facts('gpt-live-1.1').pricing).not.toBeNull()
     expect(facts('gpt-live-1.1').pricingMiss).toBeUndefined()
+  })
+
+  // The ten rawIds of the 2026-12-19T14:15Z to 20:00Z event, as sent.
+  const EVIDENCE_2026_12_19 = [
+    'gpt-5.4',
+    'gpt-5.6-sol',
+    'gpt-4o-transcribe-diarize',
+    'gpt-5.5-2026-04-23',
+    'gpt-4o-mini-transcribe',
+    'gpt-5.5',
+    'gpt-realtime-translate',
+    'gpt-image-2.5-sunburst',
+    'gpt-5.6-terra',
+    'gpt-realtime-whisper',
+  ]
+
+  it('gives every id of the 2026-12-19 event a located reason, never a bare miss', async () => {
+    // One page per id that refuses its Pricing tables, and an index that
+    // links no page for the rest: the two causes the event cannot tell apart.
+    const paged = EVIDENCE_2026_12_19.filter((_, index) => index % 2 === 0)
+    serve(
+      Object.fromEntries(
+        paged.map((id) => [id, transcribePage(id, id)] as const),
+      ),
+    )
+    const run = docsRun()
+    const facts = await openaiModelFacts(EVIDENCE_2026_12_19, undefined, run)
+    for (const id of EVIDENCE_2026_12_19) {
+      const row = facts(id)
+      expect(row.pricing, id).toBeNull()
+      if (paged.includes(id)) {
+        // Refused: the stored card is kept and the page is reported once.
+        expect(row.absent?.pricing, id).toBe('unavailable')
+      } else if (paged.includes(id.replace(/-\d{4}-\d{2}-\d{2}$/, ''))) {
+        // A dated snapshot the page does not name as its default.
+        expect(row.pricingMiss, id).toBe(
+          'openai model page prices only its model id and default snapshot, not this id',
+        )
+      } else {
+        expect(row.pricingMiss, id).toBe(
+          'openai models index: no model page names this id',
+        )
+      }
+    }
+    // The pricing page and guides answer 503 here and count too; the
+    // refused page is reported with its section.
+    expect(docsReport(run).first).toContainEqual({
+      source: OPENAI_MODEL_PAGE(paged[0] ?? ''),
+      error: `openai model page ${paged[0]}: pricing refused: per-unit section "Transcription audio duration" beside 1 other pricing table(s)`,
+      elapsedMs: 0,
+    })
   })
 })
