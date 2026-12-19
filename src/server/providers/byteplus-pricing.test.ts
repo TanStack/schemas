@@ -1122,3 +1122,66 @@ describe('byteplus tutorial notes and columns', () => {
     })
   })
 })
+
+describe('byteplus Seedance 1.0 online price per resolution (pricing_lost)', () => {
+  // Reconstructed: production logged `pricing_lost` (parser_miss) for
+  // seedance-1-0-pro-250528 and seedance-1-0-pro-fast-251015 on every
+  // poll from 2026-12-19, and the job could not fetch the live page. The
+  // online price spans 480p–1080p, 4K is "Not supported", and the offline
+  // price is one cell, so the online tier names resolutions and the
+  // offline tier is `*`.
+  const page = pricingDoc([
+    {
+      tab: 'Input without video',
+      rows: [
+        ...VIDEO_HEADER,
+        ['seedance-1-0-pro-250528', '$2.5', '', 'Not supported', '$1.25'],
+        ['seedance-1-0-pro-fast-251015', '$1.0', '', 'Not supported', '$0.5'],
+      ],
+      merges: [
+        [[0], [1, 2, 3]],
+        [[2], [1, 2]],
+        [[3], [1, 2]],
+      ],
+    },
+  ])
+  const video = parseByteplusVideo(page)
+
+  it('prices each online resolution and the one offline rate', () => {
+    expect(video.get('seedance-1-0-pro-250528')).toEqual({
+      default: {
+        '480p': { all: 2.5 },
+        '720p': { all: 2.5 },
+        '1080p': { all: 2.5 },
+      },
+      flex: { '*': { all: 1.25 } },
+    })
+    for (const [id, online, offline] of [
+      ['seedance-1-0-pro-250528', 2.5, 1.25],
+      ['seedance-1-0-pro-fast-251015', 1, 0.5],
+    ] as const) {
+      const rates = video.get(id)
+      const card = rates && compileSeedanceCard(rates, SOURCE)
+      if (!card) throw new Error(`no card for ${id}`)
+      const usage = { completion_tokens: 1e6 }
+      expect(price(card, { resolution: '1080p' }, usage)).toBe(online)
+      expect(
+        price(card, { resolution: '480p', service_tier: 'flex' }, usage),
+      ).toBe(offline)
+      // 4K is not served: not a resolution this card prices.
+      expect(() => price(card, { resolution: '4k' }, usage)).toThrow()
+    }
+  })
+
+  it('still refuses tiers that name different resolutions', () => {
+    expect(
+      compileSeedanceCard(
+        {
+          default: { '480p': { all: 1 }, '1080p': { all: 2 } },
+          flex: { '480p': { all: 0.5 } },
+        },
+        SOURCE,
+      ),
+    ).toBeNull()
+  })
+})
