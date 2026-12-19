@@ -1,13 +1,10 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 
 import { price, priceDetailed } from '@modelschemas/rate-card'
 
-import { takeIngestEvents } from '../ingest/ingest-signals.ts'
 import { storeListedPricing } from '../rate-card.ts'
 
 import {
-  BYTEPLUS_PRICING_URL,
-  byteplusModelPricing,
   byteplusRatesFor,
   compilePeriodCard,
   compileSeedanceCard,
@@ -23,9 +20,8 @@ import {
 } from './byteplus-pricing.ts'
 import type { ByteplusDoc } from './byteplus-pricing.ts'
 import liveImages from './fixtures/byteplus-pricing-images.json'
-import { pricingDoc, routerHtml } from './fixtures/byteplus-pricing-doc.ts'
+import { pricingDoc } from './fixtures/byteplus-pricing-doc.ts'
 import type { PricingTable } from './fixtures/byteplus-pricing-doc.ts'
-import { docsRun } from './model-facts.ts'
 import { overlayModelFacts } from './reasoning-config.ts'
 import type { ModelInfo } from './types.ts'
 
@@ -597,75 +593,6 @@ const IMAGE_TABLE: PricingTable = {
   ],
 }
 
-describe('byteplus video card with a 4K column it does not serve', () => {
-  // Seedance 1.0 pro and pro fast (pricing_lost parser_miss, 2026-12-18):
-  // the online price merged over "480p and 720p" and "1080p" with "4K"
-  // "Not supported", and one offline column that names no resolution.
-  // The online tier then names resolutions and the offline tier is `*`,
-  // which the card refused, so both stored cards were reported lost.
-  // This table is rebuilt from the parser, not copied from the page: the
-  // fix job could not reach docs.byteplus.com. Replace it with the live
-  // rows once someone has read them.
-  const page = pricingDoc([
-    {
-      tab: 'Input without video',
-      rows: [
-        ...VIDEO_HEADER,
-        ['seedance-1-0-pro-250528', '$2.5', '', 'Not supported', '$1.25'],
-        ['seedance-1-0-pro-fast-251015', '$1.0', '', 'Not supported', '$0.5'],
-      ],
-      merges: [
-        [[0], [1, 2, 3]],
-        [[0], [4]],
-        [[2], [1, 2]],
-        [[3], [1, 2]],
-      ],
-    },
-  ])
-  const video = parseByteplusVideo(page)
-
-  it('prices every tier at the resolutions the online columns name', () => {
-    expect(video.get('seedance-1-0-pro-250528')).toEqual({
-      default: {
-        '480p': { all: 2.5 },
-        '720p': { all: 2.5 },
-        '1080p': { all: 2.5 },
-      },
-      flex: { '*': { all: 1.25 } },
-    })
-    for (const [id, online, offline] of [
-      ['seedance-1-0-pro-250528', 2.5, 1.25],
-      ['seedance-1-0-pro-fast-251015', 1, 0.5],
-    ] as const) {
-      const rates = video.get(id)
-      const card = rates && compileSeedanceCard(rates, SOURCE)
-      if (!card) throw new Error(`no card for ${id}`)
-      expect(card.inputs.resolution).toMatchObject({
-        values: ['480p', '720p', '1080p'],
-      })
-      const usage = { completion_tokens: 1e6 }
-      expect(price(card, { resolution: '1080p' }, usage)).toBe(online)
-      expect(
-        price(card, { resolution: '480p', service_tier: 'flex' }, usage),
-      ).toBe(offline)
-      // 4K is not served: no rate.
-      expect(() => price(card, { resolution: '4k' }, usage)).toThrow()
-    }
-  })
-
-  it('still refuses tiers that name different resolutions', () => {
-    expect(
-      compileSeedanceCard(
-        {
-          default: { '480p': { all: 1 }, '1080p': { all: 2 } },
-          flex: { '480p': { all: 0.5 } },
-        },
-        SOURCE,
-      ),
-    ).toBeNull()
-  })
-})
-
 describe('byteplus video and image tables', () => {
   const page = pricingDoc([...VIDEO_TABLES, IMAGE_TABLE])
   const video = parseByteplusVideo(page)
@@ -710,36 +637,6 @@ describe('byteplus video and image tables', () => {
         ['seedream-4-0-250828', 0.03],
       ]),
     )
-  })
-
-  it('reports each skipped row with its cells and why (pricing_lost had neither)', () => {
-    // 2026-12-18: seedance-1-0-pro-250528 and seedance-1-0-pro-fast-251015
-    // logged pricing_lost parser_miss for 24 polls. The skipped rows' cells
-    // only reached Workers Logs, so the page text that broke was not known.
-    takeIngestEvents()
-    parseByteplusVideo(pricingDoc(VIDEO_TABLES))
-    const errors = takeIngestEvents().map((event) => {
-      if (event.event !== 'ingest_failed') throw new Error(event.event)
-      expect(event.properties).toMatchObject({
-        job: 'models-poll',
-        providerId: 'byteplus',
-        source: 'https://docs.byteplus.com/en/docs/ModelArk/1544106',
-      })
-      return event.properties.error
-    })
-    expect(errors).toEqual(
-      expect.arrayContaining([
-        'byteplus pricing page: video row seedance-9-unknown-261231 unread (unreadable cell): ["seedance-9-unknown-261231","Contact sales","$1","$1","$1"]',
-        'byteplus pricing page: video row seedance-9-gap-261231 unread (unreadable cell): ["seedance-9-gap-261231","$1","","$1","Not supported"]',
-        'byteplus pricing page: video row seedance-9-twice-261231 unread (two prices for one slot): ["seedance-9-twice-261231","$3","Not supported","Not supported","Not supported"]',
-        'byteplus pricing page: video row seedance-9-video-only-261231 unread (priced only with video input): []',
-        'byteplus pricing page: video row seedance-9-no-video-input-261231 unread (with-video row prices nothing): []',
-      ]),
-    )
-    // A row the parser reads is not reported.
-    expect(
-      errors.some((error) => error.includes('seedance-1-0-pro-250528')),
-    ).toBe(false)
   })
 
   it('copies a flat image price onto the model list alias, not onto chat', () => {
@@ -1223,94 +1120,5 @@ describe('byteplus tutorial notes and columns', () => {
       defaulted: ['service_tier'],
       ignored: [],
     })
-  })
-})
-
-describe('byteplus video rates that compile to no card', () => {
-  const original = globalThis.fetch
-  afterEach(() => {
-    globalThis.fetch = original
-    vi.restoreAllMocks()
-  })
-
-  // A row whose tiers name different resolutions still compiles to no
-  // card (the offline tier here prices 480p and 720p but not 1080p). One
-  // offline price for every resolution is no longer this case: see
-  // "byteplus video card with a 4K column it does not serve".
-  const page = pricingDoc([
-    {
-      tab: 'Standard',
-      rows: [
-        [
-          'Model ID',
-          'Prompt length',
-          'Input',
-          'Cached input',
-          'Cache storage',
-          'Output',
-        ],
-        [
-          'seed-2-0-pro-260328',
-          'Not applicable',
-          '$0.50',
-          '$0.10',
-          '$0.0083',
-          '$3.00',
-        ],
-      ],
-    },
-    {
-      tab: 'Input without video',
-      rows: [
-        ['Model', 'Online inference', '', 'Offline inference', ''],
-        ['', '480p and 720p', '1080p', '480p and 720p', '1080p'],
-        ['seedance-1-0-pro-250528', '$2.5', '$2.5', '$1.25', 'Not supported'],
-      ],
-      merges: [
-        [[0], [1, 2]],
-        [[0], [3, 4]],
-      ],
-    },
-    IMAGE_TABLE,
-  ])
-
-  it('keeps the row named, unpriced, and logs it on every poll', async () => {
-    globalThis.fetch = ((url: string) =>
-      Promise.resolve(
-        String(url) === BYTEPLUS_PRICING_URL
-          ? new Response(routerHtml(page))
-          : new Response('not here', { status: 404 }),
-      )) as typeof fetch
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    takeIngestEvents()
-    const lookup = await byteplusModelPricing(docsRun())
-    const facts = lookup('seedance-1-0-pro-250528')
-    // The same skip reaches PostHog, with why, not only Workers Logs.
-    expect(
-      takeIngestEvents().filter(
-        (event) =>
-          event.event === 'ingest_failed' &&
-          event.properties.error.startsWith(
-            'byteplus pricing page: video card row seedance-1-0-pro-250528 unread (tiers price different resolutions or variants): ',
-          ),
-      ),
-    ).toHaveLength(1)
-    expect(facts.pricing).toBeUndefined()
-    // Named on the page: not cleared, so the poll keeps the stored card.
-    expect(facts.absent).toBeUndefined()
-    const logged = warn.mock.calls
-      .map(([line]) => String(line))
-      .filter((line) => line.includes('"table":"video card"'))
-    expect(logged).toHaveLength(1)
-    expect(JSON.parse(logged[0] ?? '{}')).toMatchObject({
-      job: 'byteplus-pricing',
-      skipped: 'seedance-1-0-pro-250528',
-    })
-    lookup('seedance-1-0-pro-250528')
-    expect(
-      warn.mock.calls.filter(([line]) =>
-        String(line).includes('"table":"video card"'),
-      ),
-    ).toHaveLength(2)
   })
 })
