@@ -552,7 +552,9 @@ async function listWith(pages: Record<string, (() => string) | null>) {
   }) as typeof fetch
   const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
   try {
-    return await byteplusProvider.listModels({})
+    const result = await byteplusProvider.listModels({})
+    const warnings = warn.mock.calls.map((call) => String(call[0]))
+    return { ...result, warnings }
   } finally {
     globalThis.fetch = original
     warn.mockRestore()
@@ -592,6 +594,66 @@ describe('byteplus pricing pages failing', () => {
         [BYTEPLUS_MODEL_LIST_URL]: modelListFixtureHtml,
       }),
     ).rejects.toThrow(/video\): parsed 0/)
+  })
+})
+
+describe('byteplus Seedance rates no card holds', () => {
+  // pricing_lost parser_miss on seedance-1-0-pro-250528 and
+  // seedance-1-0-pro-fast-251015 from 2026-12-18 20:16 UTC, with no log
+  // line naming why. A row read into rates the card compiler refuses was
+  // silent; this shape (online split by resolution, offline one merged
+  // rate) is one such row. It is not the live page's text, which this
+  // change could not fetch.
+  it('logs the rate shape when compileSeedanceCard refuses a read row', async () => {
+    const split = () =>
+      routerHtml(
+        pricingDoc(
+          PRICING_TABLES.map((table) =>
+            table.rows[0]?.[0] === 'Model'
+              ? {
+                  ...table,
+                  rows: [
+                    ...table.rows.slice(0, 2),
+                    [
+                      'seedance-1-0-pro-250528',
+                      '$2.5',
+                      '$3',
+                      'Not supported',
+                      '$1.25',
+                    ],
+                    // Keeps the video table non-empty.
+                    [
+                      'dreamina-seedance-2-0-fast-260128',
+                      '$5.6',
+                      'Not supported',
+                      'Not supported',
+                      'Not supported',
+                    ],
+                  ],
+                  merges: [[[0], [1, 2, 3]]],
+                }
+              : table,
+          ),
+        ),
+      )
+    const { models, warnings } = await listWith({
+      [BYTEPLUS_PRICING_URL]: split,
+      [BYTEPLUS_VIDEO_GUIDE_URL]: guideFixtureHtml,
+      [BYTEPLUS_MODEL_LIST_URL]: modelListFixtureHtml,
+    })
+    const row = models.find((m) => m.rawId === 'seedance-1-0-pro-250528')
+    // Named on the page, so the stored card is kept (no `cleared`).
+    expect(row?.pricing).toBeFalsy()
+    expect(row?.absent?.pricing).toBeUndefined()
+    const logged = warnings
+      .map((line) => JSON.parse(line) as Record<string, unknown>)
+      .find((line) => line.table === 'video card')
+    expect(logged).toEqual({
+      job: 'byteplus-pricing',
+      skipped: 'seedance-1-0-pro-250528',
+      table: 'video card',
+      cells: ['default: 480p=all 720p=all 1080p=all', 'flex: *=all'],
+    })
   })
 })
 

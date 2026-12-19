@@ -1198,6 +1198,21 @@ export function byteplusNamedIds(doc: ByteplusDoc): Set<string> {
   )
 }
 
+/**
+ * One line per service tier: `default: 480p=no_video/video 1080p=no_video`.
+ * Logged when `compileSeedanceCard` refuses rates the table did read.
+ */
+export function seedanceRateShape(rates: ByteplusVideoRates): Array<string> {
+  return Object.entries(rates).map(
+    ([tier, byResolution]) =>
+      `${tier}: ${Object.entries(byResolution)
+        .map(([resolution, byVariant]) =>
+          [resolution, Object.keys(byVariant).join('/')].join('='),
+        )
+        .join(' ')}`,
+  )
+}
+
 /** A priced row this parser could not read: logged so drift is visible. */
 function warnUnread(table: string, id: string, row: Array<string>): void {
   console.warn(
@@ -2192,7 +2207,7 @@ export async function byteplusModelPricing(
     const seedance = byteplusRatesFor(rawId, video)
     if (seedance) {
       const model = byteplusRatesFor(rawId, geometry)
-      return compileSeedanceCard(
+      const compiled = compileSeedanceCard(
         seedance,
         source,
         model && guide
@@ -2210,6 +2225,12 @@ export async function byteplusModelPricing(
             }
           : undefined,
       )
+      // Rates the table read but no card can hold (tiers priced at
+      // different resolutions or variants): say which, or the only signal
+      // is the poll's generic pricing_lost.
+      if (!compiled)
+        warnUnread('video card', rawId, seedanceRateShape(seedance))
+      return compiled
     }
     const tiered = byteplusRatesFor(rawId, pixelTiers)
     if (tiered) return compileSeedreamProCard(tiered, source)
