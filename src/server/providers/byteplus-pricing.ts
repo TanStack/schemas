@@ -1581,7 +1581,17 @@ export function compileSeedanceCard(
     Object.values(tier).every(
       (v) => Object.keys(v).sort().join() === [...variants].sort().join(),
     )
-  if (!Object.values(rates).every(shape)) return null
+  if (!Object.values(rates).every(shape)) {
+    // The poll logs `pricing_lost` for a named id; this says why.
+    console.warn(
+      JSON.stringify({
+        job: 'byteplus-pricing',
+        refused: 'seedance tiers price different resolutions or variants',
+        rates: parsed,
+      }),
+    )
+    return null
+  }
 
   const inputs: RateCard['inputs'] = {
     // Ark's own defaults: omitted means online inference, not a draft.
