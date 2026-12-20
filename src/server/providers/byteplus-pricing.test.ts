@@ -729,6 +729,70 @@ describe('byteplus video and image tables', () => {
     ).toThrow(/flex/)
   })
 
+  it('prices an online row split by resolution beside one offline price', () => {
+    // pricing_lost parser_miss on seedance-1-0-pro-250528 and
+    // seedance-1-0-pro-fast-251015 from 2026-12-20. The live page was not
+    // reachable from the fix job, so these rows are a reconstruction, and
+    // the prices are illustrative: per-resolution online cells beside the
+    // one offline column (`*`), the only Seedance row shape that compiled
+    // no card with no warning. Replace with the captured cells.
+    const split = parseByteplusVideo(
+      pricingDoc([
+        {
+          tab: 'Input without video',
+          rows: [
+            ...VIDEO_HEADER,
+            ['seedance-1-0-pro-250528', '$2.5', '', 'Not supported', '$1.25'],
+            [
+              'seedance-1-0-pro-fast-251015',
+              '$1.0',
+              '$1.2',
+              'Not supported',
+              '$0.5',
+            ],
+          ],
+          merges: [
+            [[0], [1, 2, 3]],
+            [[2], [1, 2]],
+          ],
+        },
+      ]),
+    )
+    expect(split.get('seedance-1-0-pro-250528')).toEqual({
+      default: {
+        '480p': { all: 2.5 },
+        '720p': { all: 2.5 },
+        '1080p': { all: 2.5 },
+      },
+      flex: { '*': { all: 1.25 } },
+    })
+    const usd = (id: string, request: Record<string, unknown>) => {
+      const rates = split.get(id)
+      const card = rates && compileSeedanceCard(rates, SOURCE)
+      if (!card) throw new Error(`no card for ${id}`)
+      return Number(price(card, request, { completion_tokens: 1e6 }).toFixed(4))
+    }
+    expect(usd('seedance-1-0-pro-250528', { resolution: '1080p' })).toBe(2.5)
+    // The one offline price holds at every resolution the row sells.
+    expect(
+      usd('seedance-1-0-pro-250528', {
+        resolution: '480p',
+        service_tier: 'flex',
+      }),
+    ).toBe(1.25)
+    expect(usd('seedance-1-0-pro-fast-251015', { resolution: '1080p' })).toBe(
+      1.2,
+    )
+    expect(
+      usd('seedance-1-0-pro-fast-251015', {
+        resolution: '1080p',
+        service_tier: 'flex',
+      }),
+    ).toBe(0.5)
+    // 4K is not sold: the card refuses it rather than price it.
+    expect(() => usd('seedance-1-0-pro-250528', { resolution: '4k' })).toThrow()
+  })
+
   it('prices Seedream 5.0 pro by size tier and extra input images', () => {
     const tiers = parseByteplusPixelTiers(page).get(
       'dola-seedream-5-0-pro-260628',
