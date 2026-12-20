@@ -1,0 +1,4 @@
+{
+  "provider": "minimax-cn",
+  "reason": "Every minimax-cn source on platform.minimaxi.com (models-intro.md, the chat OpenAPI specs, the Anthropic SDK page, the pricing overview) now answers 302 to the same path on platform.minimax.cn, which the fill-gaps job cannot reach; a person must add platform.minimax.cn to FILL_HOSTS['minimax-cn'] in .source/agent-workflows/fill-gaps.ts."
+}
