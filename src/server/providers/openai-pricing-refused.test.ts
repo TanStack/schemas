@@ -53,6 +53,9 @@ import {
 //   2026-12-20T00:15Z to 06:00Z, 24 polls (864 events): EVIDENCE_2026_12_20
 //     below, the same rows with gpt-realtime-2 in place of
 //     gpt-realtime-whisper
+//   2026-12-20T02:15Z to 08:00Z, 24 polls (864 events):
+//     EVIDENCE_2026_12_20_LATE below, gpt-realtime-whisper and
+//     gpt-realtime-2 both, and gpt-5.6-terra not among the ten
 // A row that no indexed page names, or whose page states no price, still
 // logged a bare parser_miss; it now carries `pricingMiss` on the event.
 // The event names no section, row or bullet, so it does not show what
@@ -394,16 +397,29 @@ Model ID: \`sora-2\`
     'gpt-realtime-2',
   ]
 
-  it('keeps every reason of the 2026-12-20 event inside the monitor limit', async () => {
+  // The ten rawIds of the 2026-12-20T02:15Z to 08:00Z event, as sent.
+  const EVIDENCE_2026_12_20_LATE = [
+    'gpt-5.4',
+    'gpt-5.6-sol',
+    'gpt-4o-transcribe-diarize',
+    'gpt-5.5-2026-04-23',
+    'gpt-4o-mini-transcribe',
+    'gpt-5.5',
+    'gpt-realtime-translate',
+    'gpt-realtime-2',
+    'gpt-realtime-whisper',
+    'gpt-image-2.5-sunburst',
+  ]
+
+  it('keeps every reason of the 2026-12-20 events inside the monitor limit', async () => {
     // A located reason quotes a page row or bullet. The monitor refuses an
     // error over 300 characters, which would fail its whole job.
     serve({ 'gpt-live-1.1': LIVE_PAGE })
-    const facts = await openaiModelFacts(
-      EVIDENCE_2026_12_20,
-      undefined,
-      docsRun(),
-    )
-    for (const rawId of EVIDENCE_2026_12_20) {
+    const listed = [
+      ...new Set([...EVIDENCE_2026_12_20, ...EVIDENCE_2026_12_20_LATE]),
+    ]
+    const facts = await openaiModelFacts(listed, undefined, docsRun())
+    for (const rawId of listed) {
       const miss = facts(rawId).pricingMiss
       expect(miss, rawId).toBe(
         'openai models index: no model page names this id',
