@@ -1,7 +1,10 @@
 import { readFileSync } from 'node:fs'
 
 import { requestUrl } from '#/lib/text.ts'
-import { observePricingWrite } from '#/server/ingest/ingest-signals.ts'
+import {
+  PRICING_REASON_MAX,
+  observePricingWrite,
+} from '#/server/ingest/ingest-signals.ts'
 import { afterEach, describe, expect, it } from 'vitest'
 
 import { docsReport, docsRun } from './model-facts.ts'
@@ -47,6 +50,9 @@ import {
 //     gpt-realtime-2, gpt-realtime-whisper, gpt-5.6-terra
 //   2026-12-19T14:15Z to 20:00Z, 24 polls (864 events): EVIDENCE_2026_12_19
 //     below, the exact rawIds of that event
+//   2026-12-20T00:15Z to 06:00Z, 24 polls (864 events): EVIDENCE_2026_12_20
+//     below, the same rows with gpt-realtime-2 in place of
+//     gpt-realtime-whisper
 // A row that no indexed page names, or whose page states no price, still
 // logged a bare parser_miss; it now carries `pricingMiss` on the event.
 // The event names no section, row or bullet, so it does not show what
@@ -373,6 +379,61 @@ Model ID: \`sora-2\`
     'gpt-5.6-terra',
     'gpt-realtime-whisper',
   ]
+
+  // The ten rawIds of the 2026-12-20T00:15Z to 06:00Z event, as sent.
+  const EVIDENCE_2026_12_20 = [
+    'gpt-5.4',
+    'gpt-5.6-sol',
+    'gpt-4o-transcribe-diarize',
+    'gpt-5.5-2026-04-23',
+    'gpt-4o-mini-transcribe',
+    'gpt-5.5',
+    'gpt-realtime-translate',
+    'gpt-image-2.5-sunburst',
+    'gpt-5.6-terra',
+    'gpt-realtime-2',
+  ]
+
+  it('keeps every reason of the 2026-12-20 event inside the monitor limit', async () => {
+    // A located reason quotes a page row or bullet. The monitor refuses an
+    // error over 300 characters, which would fail its whole job.
+    serve({ 'gpt-live-1.1': LIVE_PAGE })
+    const facts = await openaiModelFacts(
+      EVIDENCE_2026_12_20,
+      undefined,
+      docsRun(),
+    )
+    for (const rawId of EVIDENCE_2026_12_20) {
+      const miss = facts(rawId).pricingMiss
+      expect(miss, rawId).toBe(
+        'openai models index: no model page names this id',
+      )
+      const [event] = observePricingWrite({
+        providerId: 'openai',
+        rawId,
+        incomingNull: true,
+        hadStoredCard: true,
+        keepExtracted: false,
+        miss,
+      }).events
+      expect(event?.properties, rawId).toMatchObject({
+        reason: `parser_miss: ${miss ?? ''}`,
+      })
+    }
+    const [long] = observePricingWrite({
+      providerId: 'openai',
+      rawId: 'gpt-5.5',
+      incomingNull: true,
+      hadStoredCard: true,
+      keepExtracted: false,
+      miss: `openai model page gpt-5.5: pricing refused: unread bullet "${'x'.repeat(400)}"`,
+    }).events
+    const reason = long?.event === 'pricing_lost' ? long.properties.reason : ''
+    expect(reason).toHaveLength(PRICING_REASON_MAX)
+    expect(reason.startsWith('parser_miss: openai model page gpt-5.5: ')).toBe(
+      true,
+    )
+  })
 
   it('gives every id of the 2026-12-19 event a located reason, never a bare miss', async () => {
     // One page per id that refuses its Pricing tables, and an index that
