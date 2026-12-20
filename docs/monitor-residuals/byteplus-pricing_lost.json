@@ -1,0 +1,8 @@
+[
+  {
+    "providerId": "byteplus",
+    "event": "pricing_lost",
+    "errorIncludes": "parser_miss",
+    "reason": "No commit landed between the last deploy and the first miss, so the ModelArk pricing page itself stopped pricing the two Seedance 1.0 Pro snapshots it still mentions, and the adapter keeps their stored cards on purpose until BytePlus prices or drops them."
+  }
+]

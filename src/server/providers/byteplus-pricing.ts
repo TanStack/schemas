@@ -1528,39 +1528,8 @@ export function seedanceMinInputSeconds(output: number): number {
   return output - Math.floor((output - 3) / 3) - 1
 }
 
-/**
- * A tier priced once whatever the resolution (`*`: one cell with no
- * resolution sub-header, or one price merged over every column) beside a
- * tier priced per resolution: the one price is that tier's rate at each
- * resolution the other tiers name. Seedance 1.0's offline column is one
- * cell while its online price spans only the resolutions it serves
- * (`Not supported` under 4K). Tiers naming different resolutions stay as
- * parsed, and the card refuses them.
- */
-export function spreadWholeTiers(
-  rates: ByteplusVideoRates,
-): ByteplusVideoRates {
-  const named = Object.values(rates)
-    .map(Object.keys)
-    .find((keys) => !keys.includes('*'))
-  if (!named) return rates
-  return Object.fromEntries(
-    Object.entries(rates).map(([tier, byResolution]) => {
-      const keys = Object.keys(byResolution)
-      const whole = byResolution['*']
-      if (keys.length !== 1 || !whole) return [tier, byResolution]
-      return [
-        tier,
-        Object.fromEntries(
-          named.map((resolution) => [resolution, { ...whole }]),
-        ),
-      ]
-    }),
-  )
-}
-
 export function compileSeedanceCard(
-  parsed: ByteplusVideoRates,
+  rates: ByteplusVideoRates,
   source: RateCard['source'],
   geometry?: {
     model: SeedanceGeometry
@@ -1570,7 +1539,6 @@ export function compileSeedanceCard(
     videoMinimumsThrough?: number
   },
 ): RateCard | null {
-  const rates = spreadWholeTiers(parsed)
   const online = rates.default
   if (!online) return null
   const resolutions = Object.keys(online)
@@ -1581,17 +1549,7 @@ export function compileSeedanceCard(
     Object.values(tier).every(
       (v) => Object.keys(v).sort().join() === [...variants].sort().join(),
     )
-  if (!Object.values(rates).every(shape)) {
-    // The poll logs `pricing_lost` for a named id; this says why.
-    console.warn(
-      JSON.stringify({
-        job: 'byteplus-pricing',
-        refused: 'seedance tiers price different resolutions or variants',
-        rates: parsed,
-      }),
-    )
-    return null
-  }
+  if (!Object.values(rates).every(shape)) return null
 
   const inputs: RateCard['inputs'] = {
     // Ark's own defaults: omitted means online inference, not a draft.
