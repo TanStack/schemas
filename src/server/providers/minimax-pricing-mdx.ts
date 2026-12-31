@@ -35,6 +35,17 @@ interface MdxObject {
   props: Record<string, MdxValue>
 }
 
+/**
+ * Mintlify's asset rewrite (2026-12-14), as the compiler emits it for an
+ * image path: ``(typeof _mintAsset===`function`?_mintAsset(`…`):`…`)``.
+ * Both paths are kept as written; nothing resolves them.
+ */
+interface MdxAsset {
+  kind: 'asset'
+  path: string
+  fallback: string
+}
+
 type MdxValue =
   | string
   | number
@@ -42,9 +53,11 @@ type MdxValue =
   | null
   | MdxElement
   | MdxObject
+  | MdxAsset
   | Array<MdxValue>
 
 const IDENTIFIER = /^[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)?/
+const MINT_ASSET = /^\(\s*typeof\s+_mintAsset(?![\w$])/
 const SCALAR = /^(?:true|false|null|-?\d+(?:\.\d+)?)(?![\w$])/
 const ESCAPES: Record<string, string> = {
   n: '\n',
@@ -165,9 +178,34 @@ class MdxReader {
     return { kind: 'element', type, props }
   }
 
+  /** A template literal here, or throw naming `what`. */
+  private literalAt(what: string): string {
+    this.skip()
+    if (this.source[this.at] !== '`') this.fail(what)
+    return this.literal()
+  }
+
+  /** ``(typeof _mintAsset===`function`?_mintAsset(`…`):`…`)``, exactly. */
+  private asset(): MdxAsset {
+    const what = 'an unreadable _mintAsset expression'
+    for (const token of ['(', 'typeof', '_mintAsset', '===']) {
+      if (!this.next(token)) this.fail(what)
+    }
+    if (this.literalAt(what) !== 'function') this.fail(what)
+    if (!this.next('?') || !this.next('_mintAsset(')) this.fail(what)
+    const path = this.literalAt(what)
+    if (!this.next(')') || !this.next(':')) this.fail(what)
+    const fallback = this.literalAt(what)
+    if (!this.next(')')) this.fail(what)
+    return { kind: 'asset', path, fallback }
+  }
+
   value(): MdxValue {
     this.skip()
     const char = this.source[this.at]
+    if (MINT_ASSET.test(this.source.slice(this.at, this.at + 40))) {
+      return this.asset()
+    }
     if (char === '`') return this.literal()
     if (char === '"') return this.string()
     if (char === '[') return this.array()
@@ -267,7 +305,7 @@ function sectionsOf(value: MdxValue, heading: string): Array<Array<MdxValue>> {
     const own = value.some((item) => isHeading(item, heading)) ? [value] : []
     return [...own, ...value.flatMap((item) => sectionsOf(item, heading))]
   }
-  if (typeof value === 'object' && value !== null) {
+  if (typeof value === 'object' && value !== null && value.kind !== 'asset') {
     return Object.values(value.props).flatMap((prop) =>
       sectionsOf(prop, heading),
     )
@@ -391,6 +429,14 @@ function render(value: MdxValue, label: string, inline = false): string {
   }
   if (Array.isArray(value)) {
     return value.map((item) => render(item, label, inline)).join('')
+  }
+  if (
+    typeof value === 'object' &&
+    value !== null &&
+    !Array.isArray(value) &&
+    value.kind === 'asset'
+  ) {
+    return fail(`the _mintAsset path ${JSON.stringify(value.path)}`)
   }
   if (!isElement(value)) return fail(`a ${typeof value} value`)
   const { type, props } = value
