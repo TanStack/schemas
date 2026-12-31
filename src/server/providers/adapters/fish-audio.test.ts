@@ -141,14 +141,12 @@ describe('parseFishAudioPricing promotion mentions', () => {
     expect(SENTENCE).toMatch(/^Through .* launch promotion price .*above\.$/s)
   })
 
-  it('quotes the paragraph that mentions a promotion it could not read', () => {
+  it('an ended promotion leaves the list price', () => {
     const ended =
       'The `drama-3` launch promotion price ended on November 30, 2026.'
-    expect(() =>
-      parseFishAudioPricing(PRICING_PAGE.replace(SENTENCE, ended)),
-    ).toThrow(
-      'fish-audio pricing: a promotion sentence did not parse: "The `drama-3` launch promotion price ended on November 30, 2026."',
-    )
+    const rows = parseFishAudioPricing(PRICING_PAGE.replace(SENTENCE, ended))
+    expect(rows.get('drama-3')?.usd).toBe(50)
+    expect(rows.get('drama-3')?.promo).toBeUndefined()
   })
 
   it('counts a mention that wraps across lines or is capitalised', () => {
@@ -228,26 +226,79 @@ describe('parseFishAudioPricing promotion mentions', () => {
   })
 })
 
-describe('parseFishAudioPricing unread price rows', () => {
-  // 2026-12-18 10:17 to 16:06 UTC (36 failures over 24 polls): the page
-  // added `transcribe-2-pro` and the error said only "transcribe-2-pro has
-  // an unread price". The live page was not reachable from the fix job, so
-  // the row below is an edit of the 2026-11-10 excerpt, not upstream text:
-  // it pins that the throw now quotes the row, so the next failure carries
-  // the exact cell to add a unit from.
-  const NEW_ROW =
-    '| `transcribe-2-pro` | \\$0.36 / audio hour, billed per second |'
+describe('parseFishAudioPricing live schedule', () => {
+  // Pricing page as served on 2027-01-01. The January column is the list
+  // rate. `(launch price)` is a note, not a unit.
+  const LIVE_PAGE = `
+### Text-to-Speech (TTS) Models
 
-  it('quotes the row whose price it could not read', () => {
-    const page = PRICING_PAGE.replace(
-      '| `transcribe-stream-1`',
-      `${NEW_ROW}\n| \`transcribe-stream-1\``,
-    )
-    expect(() => parseFishAudioPricing(page)).toThrow(
-      'fish-audio pricing: transcribe-2-pro has an unread price: "| `transcribe-2-pro` | \\$0.36 / audio hour, billed per second |"',
+| Model Name | Price (USD) |
+| - | - |
+| \`drama-3\` | \\$50.00 / M UTF-8 bytes |
+
+The \`drama-3\` launch promotion price of \\$10.00 / M UTF-8 bytes ended on
+December 14, 2026 (December 15, 00:00 PT / 08:00 UTC). Since then, \`drama-3\` is
+billed at the list price above.
+
+### Automatic Speech Recognition (ASR) Models
+
+| Model Name | Price through December 31, 2026 (USD) | Price from January 1, 2027 (USD) |
+| - | - | - |
+| \`transcribe-2-pro\` (recommended) | \\$0.06 / audio hour (launch price) | \\$0.16 / audio hour |
+| \`transcribe-1-pro\` | \\$0.36 / audio hour | \\$0.36 / audio hour |
+| \`transcribe-1\` | \\$0.36 / audio hour | Retired: served and billed as \`transcribe-2-pro\` |
+| \`transcribe-stream-2\` (Realtime ASR, recommended) | \\$0.12 / session hour (launch price) | \\$0.26 / session hour |
+| Pro speaker diarization (\`results.diarization_mode: "pro"\` add-on for \`transcribe-stream-2\`) | +\\$0.06 / session hour | +\\$0.06 / session hour |
+| \`transcribe-stream-1\` (Realtime ASR) | \\$0.36 / session hour | \\$0.36 / session hour |
+
+Through December 31, 2026 (until January 1, 2027, 00:00 PT / 08:00 UTC), \`transcribe-2-pro\` is billed at a launch promotion price of \\$0.06 / audio hour. From then on, it is billed at the list price of \\$0.16 / audio hour.
+
+Through December 31, 2026, \`transcribe-stream-2\` is billed at a launch promotion price of \\$0.12 / session hour. From January 1, 2027, 08:00 UTC, it is billed at the list price of \\$0.26 / session hour.
+
+### Voice Design
+
+| Model Name | Price (USD) |
+| - | - |
+| \`voice-design-1\` | \\$0.01 / successful API request |
+`
+  const LIST_AT = Date.UTC(2027, 0, 1, 8)
+
+  it('bills the January column once the launch window ends', () => {
+    const rows = parseFishAudioPricing(LIVE_PAGE)
+    expect(rows.get('drama-3')).toMatchObject({ usd: 50 })
+    expect(rows.get('drama-3')?.promo).toBeUndefined()
+    expect(rows.has('transcribe-1')).toBe(false)
+    expect([...rows.keys()]).not.toContain('results.diarization_mode: "pro"')
+    const file = rows.get('transcribe-2-pro')
+    const stream = rows.get('transcribe-stream-2')
+    if (!file || !stream) throw new Error('missing asr rows')
+    expect(file.promo).toEqual({ usd: 0.06, endsAt: LIST_AT })
+    expect(stream.promo).toEqual({ usd: 0.12, endsAt: LIST_AT })
+    const fileCard = fishAudioCard(file, SOURCE, LIST_AT)
+    const streamCard = fishAudioCard(stream, SOURCE, LIST_AT)
+    expect(
+      fileCard && price(fileCard, {}, { audio_seconds: 3600 }),
+    ).toBeCloseTo(0.16)
+    expect(
+      streamCard && price(streamCard, {}, { session_seconds: 3600 }),
+    ).toBeCloseTo(0.26)
+    const during = fishAudioCard(file, SOURCE, LIST_AT - 1)
+    expect(during && price(during, {}, { audio_seconds: 3600 })).toBeCloseTo(
+      0.06,
     )
   })
 
+  it('binds no HTTP route for the realtime ASR models', async () => {
+    globalThis.fetch = () => Promise.resolve(new Response(LIVE_PAGE))
+    const { models } = await provider.listModels({})
+    const byId = new Map(models.map((model) => [model.rawId, model]))
+    expect(byId.get('transcribe-stream-2')?.schemaEndpointId).toBeNull()
+    expect(byId.get('transcribe-stream-1')?.schemaEndpointId).toBeNull()
+    expect(byId.get('transcribe-2-pro')?.schemaEndpointId).toBe('v1/asr')
+  })
+})
+
+describe('parseFishAudioPricing unread price rows', () => {
   it('quotes a row with no price cell', () => {
     const page = PRICING_PAGE.replace(
       '| `transcribe-stream-1`',
