@@ -183,7 +183,8 @@ ones).
   pre-currency evaluators refuse the card. Summaries and estimates name the
   currency; nothing converts or compares across currencies.
   A listing that omits a price keeps the stored card
-  and logs `pricing_lost`; any other omitted fact is written null once the
+  and logs `pricing_lost` (reason `parser_miss`, or `parser_miss: <why>`
+  when the adapter sets `ModelInfo.pricingMiss`, as OpenAI does); any other omitted fact is written null once the
   usual fills are tried (the bound schema for capabilities and modalities,
   the provider table for the request map). An adapter that knows why says
   so in `ModelInfo.absent` (`FactAbsence` in `types.ts` has the exact

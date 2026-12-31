@@ -36,6 +36,7 @@ import {
   mapConcurrent,
   markdownSection,
   markdownTableRows,
+  noteDocsFailure,
   parseDay,
   tokenCount,
   tryDocs,
@@ -76,11 +77,21 @@ export const OPENAI_WEB_SEARCH_GUIDE_URL =
 export const OPENAI_MODEL_PAGE = (slug: string) =>
   `https://developers.openai.com/api/docs/models/${slug}.md`
 
-/** Page slugs linked from the models index. */
+/**
+ * Page slugs linked from the models index. OpenAI's markdown links a model
+ * page in three forms: `/api/docs/models/<slug>.md`, the extensionless
+ * `/api/docs/models/<slug>`, and the absolute
+ * `https://developers.openai.com/api/docs/models/<slug>`. Reading only the
+ * `.md` form dropped every index entry written another way, so those ids
+ * fetched no page and their stored prices logged `pricing_lost` with
+ * `parser_miss` (openai, 2026-12-19).
+ */
 export function parseModelIndex(markdown: string): Set<string> {
   return new Set(
     [
-      ...markdown.matchAll(/\]\(\/api\/docs\/models\/([^)\s]+?)\.md\)/g),
+      ...markdown.matchAll(
+        /\]\((?:https:\/\/developers\.openai\.com)?\/api\/docs\/models\/([\w.-]+?)(?:\.md)?(?:#[^)\s]*)?\)/g,
+      ),
     ].flatMap((m) => (m[1] ? [m[1]] : [])),
   )
 }
@@ -97,6 +108,12 @@ export interface OpenAiModelPage {
   facts: ModelFacts & Pick<ModelInfo, 'knowledgeCutoff'>
   /** Token rates and tiers, or null when the page prices otherwise. */
   pricing: DocsPricing | null
+  /**
+   * Why the page's Pricing tables were refused: the section, row or
+   * bullet the parser could not read. Absent when the page parsed or
+   * states no price at all.
+   */
+  pricingRefused?: string
   /**
    * The Endpoints table marks Responses, every Realtime route and Live Not
    * supported, so the page's empty tool list is the whole statement (#707).
@@ -631,8 +648,17 @@ function tierSheet(
  * Per-token rates, long-prompt tiers and promo end from a model page's
  * `## Pricing` section.
  */
-export function parseModelPricing(markdown: string): DocsPricing | null {
+export function parseModelPricing(
+  markdown: string,
+  onRefuse?: (reason: string) => void,
+): DocsPricing | null {
   const pricing = markdownSection(markdown, 'Pricing')
+  // Every refusal says where it stopped, so a page that changed shape is
+  // reported with its section, row or bullet rather than as a bare miss.
+  const refuse = (reason: string): null => {
+    onRefuse?.(reason)
+    return null
+  }
   const rates: Record<string, number> = {}
   let cacheReadNotOffered = false
   const blocks = pricing.split('\n### ').slice(1)
@@ -649,15 +675,19 @@ export function parseModelPricing(markdown: string): DocsPricing | null {
     if (UNIT_SECTIONS.has(heading)) {
       // A model is billed one way: a page mixing token tables with a
       // per-unit one is a shape this parser does not know.
-      if (blocks.length !== 1) return null
+      if (blocks.length !== 1) {
+        return refuse(
+          `per-unit section "${heading}" beside ${String(blocks.length - 1)} other pricing table(s)`,
+        )
+      }
       const parsed = parseUnitSection(block)
-      if (!parsed) return null
+      if (!parsed) return refuse(`unreadable per-unit section "${heading}"`)
       return 'session' in parsed
         ? { rates: {}, tiers: [], session: parsed.session }
         : { rates: {}, tiers: [], unit: parsed.spec }
     }
     const levers = PRICING_LEVERS[heading]
-    if (!levers) return null
+    if (!levers) return refuse(`unknown section "${heading}"`)
     for (const [metric = '', price, unit] of markdownTableRows(block)) {
       if (metric === 'Metric') continue
       const lever = levers[metric]
@@ -670,12 +700,26 @@ export function parseModelPricing(markdown: string): DocsPricing | null {
         continue
       }
       const rate = usd(price)
-      if (!lever || rate === null || unit !== '1M tokens') return null
+      if (!lever || rate === null || unit !== '1M tokens') {
+        return refuse(
+          `section "${heading}": unreadable row "${[metric, price ?? '', unit ?? ''].join(' | ')}"`,
+        )
+      }
       rates[lever] = rate / 1e6
       if (lever === 'cache_read_tokens') cacheReadNotOffered = false
     }
   }
-  if (Object.keys(rates).length === 0) return null
+  if (Object.keys(rates).length === 0) {
+    if (blocks.length > 0) return refuse('no token rate in any section')
+    // No `### ` table and no price in the section is a page that states no
+    // price. A table row or dollar amount with no `### ` heading over it is
+    // a section that changed shape (a heading level, a table moved up): every
+    // page would come back unpriced at once, each a bare parser_miss.
+    const priced = markdownTableRows(pricing).length > 0 || /\$\d/.test(pricing)
+    return priced
+      ? refuse('Pricing section states a price under no "### " table heading')
+      : null
+  }
 
   const bullets = [...pricing.matchAll(/^- (.+)$/gm)].map(
     ([, bullet = '']) => bullet,
@@ -720,7 +764,7 @@ export function parseModelPricing(markdown: string): DocsPricing | null {
     )
     if (promo?.[1]) {
       const day = parseDay(promo[1])
-      if (day === null) return null
+      if (day === null) return refuse(`unreadable promo end "${bullet}"`)
       out.expiresAt = new Date(day + DAY_MS).toISOString()
     }
   }
@@ -736,13 +780,17 @@ export function parseModelPricing(markdown: string): DocsPricing | null {
     if (cacheRead?.[1]) {
       const input = rates.input_tokens
       const factor = Number(cacheRead[1]) / 100
-      if (input === undefined || !Number.isFinite(factor)) return null
+      if (input === undefined || !Number.isFinite(factor)) {
+        return refuse(`cached-input bullet with no input rate "${bullet}"`)
+      }
       const expected = input * factor
       const cached = rates.cache_read_tokens
       if (cached === undefined) {
         rates.cache_read_tokens = expected
       } else if (Math.abs(cached - expected) > Math.abs(expected) * 1e-9) {
-        return null
+        return refuse(
+          `cached-input bullet disagrees with the table "${bullet}"`,
+        )
       }
       continue
     }
@@ -755,9 +803,13 @@ export function parseModelPricing(markdown: string): DocsPricing | null {
     if (longAmounts) {
       const threshold = tokenCount(longAmounts[1])
       const [input, cached, output] = longAmounts.slice(2).map(usd)
-      if (threshold === null || !input || !cached || !output) return null
+      if (threshold === null || !input || !cached || !output) {
+        return refuse(`unreadable long-context bullet "${bullet}"`)
+      }
       const tier = statedTier(threshold)
-      if ('input_tokens' in tier) return null
+      if ('input_tokens' in tier) {
+        return refuse(`second long-context amounts bullet "${bullet}"`)
+      }
       tier.input_tokens = input / 1e6
       tier.cache_read_tokens = cached / 1e6
       tier.output_tokens = output / 1e6
@@ -773,7 +825,9 @@ export function parseModelPricing(markdown: string): DocsPricing | null {
     if (writes) {
       const thirty = usd(writes[2])
       const twelve = usd(writes[3])
-      if (!thirty || !twelve) return null
+      if (!thirty || !twelve) {
+        return refuse(`unreadable cache-write bullet "${bullet}"`)
+      }
       if (writes[1] === undefined) {
         const written = rates.cache_write_tokens
         if (
@@ -781,15 +835,21 @@ export function parseModelPricing(markdown: string): DocsPricing | null {
           !near(written, thirty / 1e6) ||
           cacheWrite12h !== undefined
         ) {
-          return null
+          return refuse(
+            `cache-write bullet disagrees with the table "${bullet}"`,
+          )
         }
         cacheWrite12h = twelve / 1e6
         continue
       }
       const threshold = tokenCount(writes[1])
-      if (threshold === null) return null
+      if (threshold === null) {
+        return refuse(`unreadable cache-write threshold "${bullet}"`)
+      }
       const tier = statedTier(threshold)
-      if ('cache_write_tokens' in tier) return null
+      if ('cache_write_tokens' in tier) {
+        return refuse(`second long-context cache-write bullet "${bullet}"`)
+      }
       tier.cache_write_tokens = thirty / 1e6
       statedTier12h.set(threshold, twelve / 1e6)
       continue
@@ -811,7 +871,9 @@ export function parseModelPricing(markdown: string): DocsPricing | null {
         )
     if (long) {
       const threshold = tokenCount(long[1])
-      if (threshold === null) return null
+      if (threshold === null) {
+        return refuse(`unreadable long-prompt threshold "${bullet}"`)
+      }
       const tier: Record<string, number> = {}
       for (const [lever, rate] of Object.entries(rates)) {
         const factor = INPUT_LEVERS.includes(lever)
@@ -821,7 +883,11 @@ export function parseModelPricing(markdown: string): DocsPricing | null {
             : null
         // A lever the sentence does not cover would be quoted at the base
         // rate inside the tier, which is a guess.
-        if (factor === null) return null
+        if (factor === null) {
+          return refuse(
+            `long-prompt bullet does not cover ${lever} "${bullet}"`,
+          )
+        }
         tier[lever] = rate * factor
       }
       out.tiers.push({ minPromptTokens: threshold, rates: tier })
@@ -844,9 +910,13 @@ export function parseModelPricing(markdown: string): DocsPricing | null {
         !Number.isFinite(thirty) ||
         Math.abs(written - thirty) > Math.abs(thirty) * 1e-9
       ) {
-        return null
+        return refuse(
+          `cache-retention bullet disagrees with the table "${bullet}"`,
+        )
       }
-      if (cacheWrite12h !== undefined) return null
+      if (cacheWrite12h !== undefined) {
+        return refuse(`second 12-hour cache-write bullet "${bullet}"`)
+      }
       cacheWrite12h = twelve
       continue
     }
@@ -858,7 +928,9 @@ export function parseModelPricing(markdown: string): DocsPricing | null {
     )
     if (stated12h?.[1]) {
       const twelve = statedTwelveHourWrite(rates, stated12h[1])
-      if (twelve === null || cacheWrite12h !== undefined) return null
+      if (twelve === null || cacheWrite12h !== undefined) {
+        return refuse(`unreadable 12-hour cache-write bullet "${bullet}"`)
+      }
       cacheWrite12h = twelve
       continue
     }
@@ -867,7 +939,7 @@ export function parseModelPricing(markdown: string): DocsPricing | null {
     // times", "double") or a percentage may be a surcharge or a tier this
     // card would drop.
     if (/\$|\b\d+(\.\d+)?x\b|%|\b(?:times|double|twice|half)\b/i.test(bullet)) {
-      return null
+      return refuse(`unread pricing bullet "${bullet}"`)
     }
   }
   for (const [threshold, tier] of statedTiers) {
@@ -878,7 +950,9 @@ export function parseModelPricing(markdown: string): DocsPricing | null {
       Object.keys(tier).length !== levers.length ||
       levers.some((lever) => !(lever in tier))
     ) {
-      return null
+      return refuse(
+        `long-context tier above ${String(threshold)} tokens leaves a base rate unstated`,
+      )
     }
     // The card scales the 12-hour write by the tier's 30-minute factor
     // (`twelveHourRates`). The page's own tier amount must be that number.
@@ -892,10 +966,14 @@ export function parseModelPricing(markdown: string): DocsPricing | null {
         baseWrite === undefined ||
         !near(twelve, (cacheWrite12h * write) / baseWrite)
       ) {
-        return null
+        return refuse(
+          `long-context 12-hour cache write above ${String(threshold)} tokens does not scale with the 30-minute write`,
+        )
       }
     } else if (cacheWrite12h !== undefined) {
-      return null
+      return refuse(
+        `long-context tier above ${String(threshold)} tokens states no 12-hour cache write`,
+      )
     }
     out.tiers.push({ minPromptTokens: threshold, rates: tier })
   }
@@ -1033,10 +1111,15 @@ export function parseModelPage(markdown: string): OpenAiModelPage | null {
     endpoints.has('Realtime') &&
     toolRoutes.every(([, supported]) => !supported)
 
+  let pricingRefused: string | undefined
+  const pricing = parseModelPricing(markdown, (reason) => {
+    pricingRefused = reason
+  })
   return {
     ids: [...ids],
     pricedIds: [...pricedIds],
-    pricing: parseModelPricing(markdown),
+    pricing,
+    ...(pricingRefused === undefined ? {} : { pricingRefused }),
     ...(toolsSilent ? { toolsSilent: true as const } : {}),
     facts: {
       contextWindow,
@@ -1168,6 +1251,7 @@ type OpenAiDocsFacts = ModelFacts &
     | 'absent'
     | 'aliases'
     | 'aliasOf'
+    | 'pricingMiss'
   >
 
 type AliasFacts = Pick<ModelInfo, 'aliases' | 'aliasOf'> & {
@@ -1231,6 +1315,8 @@ function withoutPageModelFacts(facts: OpenAiDocsFacts): OpenAiDocsFacts {
   return {
     ...facts,
     pricing: null,
+    pricingMiss:
+      'openai model page prices only its model id and default snapshot, not this id',
     knowledgeCutoff: null,
     factSources: sources,
   }
@@ -1499,6 +1585,7 @@ const MODEL_PAGE = z.object({
       cacheWrite12h: z.number().optional(),
     })
     .nullable(),
+  pricingRefused: z.string().optional(),
   toolsSilent: z.literal(true).optional(),
   hash: z.string(),
   extractedAt: z.string(),
@@ -1619,6 +1706,19 @@ export async function openaiModelFacts(
   const failedSlugs = new Set(
     needed.filter((_, index) => pageLoads[index] === null),
   )
+  // A page whose Pricing tables were refused is a docs failure with its
+  // location, reported once. Its priced ids keep their stored cards as
+  // `unavailable` rather than each logging a bare `parser_miss`.
+  const refusedPricing = new Set<string>()
+  for (const { slug, page } of pages) {
+    if (page.pricingRefused === undefined) continue
+    noteDocsFailure(
+      run,
+      OPENAI_MODEL_PAGE(slug),
+      `openai model page ${slug}: pricing refused: ${page.pricingRefused}`,
+    )
+    for (const id of page.pricedIds) refusedPricing.add(id)
+  }
   // A model's own page takes precedence over another alias page that names
   // it as a default snapshot. Listing order must not erase native controls.
   const primaryIds = new Set(pages.map((loaded) => loaded.page.ids[0]))
@@ -1657,8 +1757,26 @@ export async function openaiModelFacts(
               )
             : null,
     }
+    // A price the page parse read but no card can express (a service-tier
+    // sheet, a 12-hour write or a unit rate the compiler refuses) used to
+    // null the rows it prices with no reason: a bare `parser_miss` each.
+    if (loaded.page.pricing && !withPricing.pricing) {
+      noteDocsFailure(
+        run,
+        url,
+        `openai model page ${loaded.slug}: pricing refused: the parsed price compiles to no rate card`,
+      )
+      for (const id of loaded.page.pricedIds) refusedPricing.add(id)
+    }
     const facts: OpenAiDocsFacts = {
       ...withPricing,
+      // A refused price is `unavailable` and logs nothing per row; any
+      // other page with no card says so on `pricing_lost`.
+      ...(withPricing.pricing
+        ? {}
+        : {
+            pricingMiss: `openai model page ${loaded.slug}: the page states no price`,
+          }),
       factSources: {
         ...tagDocsFacts(withPricing, url, loaded.page.hash),
         ...(loaded.page.toolsSilent
@@ -1956,6 +2074,9 @@ export async function openaiModelFacts(
     const facts = withAliases(rawId, docsFacts(rawId))
     const gaps: OpenAiDocsFacts['absent'] = { ...facts.absent }
     if (!searchDoc && !facts.pricing) gaps.pricing = 'unavailable'
+    if (!facts.pricing && refusedPricing.has(rawId)) {
+      gaps.pricing = 'unavailable'
+    }
     // The pricing page's flex and fast sheets are part of the token price.
     // A failed load keeps the stored card rather than writing standard only.
     const inputs =
@@ -2013,7 +2134,10 @@ export async function openaiModelFacts(
       const familyId = undatedId(rawId)
       const family = byId.get(familyId)
       if (!family || familyId === rawId) {
-        facts = family ?? NO_FACTS
+        facts = family ?? {
+          ...NO_FACTS,
+          pricingMiss: 'openai models index: no model page names this id',
+        }
       } else {
         // The family page prices the alias and the default snapshot only.
         facts = withoutPageModelFacts(family)
@@ -2036,8 +2160,9 @@ export async function openaiModelFacts(
       sheet.serviceTiers ? { serviceTiers: sheet.serviceTiers } : undefined,
     )
     if (!pricing) return facts
+    const { pricingMiss: _miss, ...priced } = facts
     return {
-      ...facts,
+      ...priced,
       pricing,
       factSources: {
         ...facts.factSources,

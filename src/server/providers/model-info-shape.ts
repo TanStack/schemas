@@ -144,6 +144,7 @@ export const MODEL_INFO = z.object({
       z.enum(['cleared', 'unavailable']),
     )
     .optional(),
+  pricingMiss: z.string().optional(),
   schemaEndpointId: z.string().nullable().optional(),
   aliases: z.array(z.string()).nullable().optional(),
   aliasOf: z.string().nullable().optional(),

@@ -362,7 +362,15 @@ export const DOCS_TTL_SECONDS = 6 * 60 * 60
 // v66: Gemini Transcribe Live reads "Streaming audio (raw 16-bit PCM…)"
 // as input audio and "Streaming text transcripts" as output text (#885).
 // A v65 entry stored `modalities: null` and reported the cell.
-const DOCS_CACHE_VERSION = 'v66'
+// v67: an OpenAI model page stores `pricingRefused`, the section, row or
+// bullet its Pricing parse refused. A v66 entry lacks it, so it would hide
+// the refusal until the TTL.
+// v68: an OpenAI Pricing section with a price under no `### ` heading is
+// refused with its location. A v67 entry stored it as a page with no price.
+// v69: the OpenAI models index also reads extensionless and absolute
+// model links. A v68 entry lacks those slugs, so their ids kept logging
+// `pricing_lost` until it expired.
+const DOCS_CACHE_VERSION = 'v69'
 
 /** Fresh-window key for one parsed docs page. Shared with the stale copy. */
 export function docsCacheKey(url: string): string {
@@ -509,6 +517,23 @@ export async function tryDocs<T>(
       })
     }
     return null
+  }
+}
+
+/**
+ * Count a docs source that loaded but whose parse refused part of it, with
+ * the location the parser names. Same accounting as a `tryDocs` throw,
+ * with no wall-clock cost: the caller marks the facts it feeds
+ * `unavailable` and keeps the rest of the source.
+ */
+export function noteDocsFailure(
+  run: DocsRun,
+  source: string,
+  error: string,
+): void {
+  run.failed++
+  if (run.first.length < DOCS_FAILURES_KEPT) {
+    run.first.push({ source, error, elapsedMs: 0 })
   }
 }
 

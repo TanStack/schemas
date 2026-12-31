@@ -601,6 +601,12 @@ export interface ModelInfo {
   /** Facts with no value this poll for a known reason; wins over a value. */
   absent?: Partial<Record<ModelFact, FactAbsence>>
   /**
+   * Why the adapter read no price for this row, naming the page or index
+   * it read. Carried on `pricing_lost` so the signal states the location,
+   * not only `parser_miss`. Never stored, and it changes no write.
+   */
+  pricingMiss?: string
+  /**
    * Generation route (public endpoint id) when it depends on listing data
    * the read path cannot see — Gemini's `supportedGenerationMethods`.
    * Omit to let the provider's `generationEndpointId` bind by activity.

@@ -93,6 +93,12 @@ export function parseRowsEvent(source: string, rows: number): IngestEvent {
   return { event: 'parse_rows', properties: { source, rows } }
 }
 
+/**
+ * The monitor reads a `pricing_lost` reason as its error and refuses an
+ * error over 300 characters, so a stated miss is cut to fit.
+ */
+export const PRICING_REASON_MAX = 300
+
 export interface PricingWriteInput {
   providerId: string
   rawId: string
@@ -104,6 +110,8 @@ export interface PricingWriteInput {
   /** The adapter's stated reason for no price (`ModelInfo.absent.pricing`). */
   absent?: FactAbsence
   refused?: string
+  /** The adapter's reason it read no price (`ModelInfo.pricingMiss`). */
+  miss?: string
 }
 
 export interface PricingWriteDecision {
@@ -166,7 +174,11 @@ export function observePricingWrite(
           properties: {
             providerId: input.providerId,
             rawId: input.rawId,
-            reason: 'parser_miss',
+            // A stated miss goes after the fixed prefix, so the PostHog row
+            // names the page instead of a bare parser_miss.
+            reason: input.miss
+              ? `parser_miss: ${input.miss}`.slice(0, PRICING_REASON_MAX)
+              : 'parser_miss',
           },
         },
       ],
