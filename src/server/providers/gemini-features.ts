@@ -837,6 +837,38 @@ const GUIDE_TOOLS = z.object({
 })
 
 /**
+ * Why no loaded page stated modalities, for the throw below: how many pages
+ * had no section, how many had a Supported data types cell the parser does
+ * not read, and the first page with what it showed: an unread cell, else a
+ * page with sections. The throw is all the
+ * monitor sees, so it names the page and cell to read next.
+ */
+export function modalitiesMissReport(
+  loaded: ReadonlyArray<{
+    url: string
+    sections: ReadonlyArray<
+      Pick<GeminiPageSection, 'modalitiesUnreadable' | 'modalitiesCell'>
+    >
+  }>,
+): string {
+  const unread = loaded.filter((page) =>
+    page.sections.some((section) => section.modalitiesUnreadable),
+  )
+  const empty = loaded.filter((page) => page.sections.length === 0).length
+  // A page with sections says more than an empty one (an unindexed 404).
+  const first =
+    unread[0] ?? loaded.find((page) => page.sections.length > 0) ?? loaded[0]
+  const cell = first?.sections.find(
+    (section) => section.modalitiesUnreadable,
+  )?.modalitiesCell
+  const shown =
+    cell === undefined
+      ? 'no Supported data types row'
+      : `Supported data types "${cell.slice(0, 80)}"`
+  return `${String(empty)} with no section, ${String(unread.length)} with an unread data types cell; first: ${first?.url ?? 'none'}: ${shown}`
+}
+
+/**
  * Reasoning, server tools and modalities per listed id, with provenance.
  * A model page that fails to load is that family's alone: its rows keep the
  * stored tools and modalities (`absent`) and the failure is in
@@ -961,7 +993,7 @@ export async function geminiModelFeatures(
     !loaded.some((page) => page.sections.some((section) => section.modalities))
   ) {
     throw new Error(
-      `gemini model pages: 0 of ${String(loaded.length)} state modalities`,
+      `gemini model pages: 0 of ${String(loaded.length)} state modalities; ${modalitiesMissReport(loaded)}`,
     )
   }
   // A chat cell the parser does not read keeps the stored list and is
