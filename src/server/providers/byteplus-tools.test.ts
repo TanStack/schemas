@@ -73,6 +73,26 @@ describe('parseByteplusMcpSupport', () => {
     ])
   })
 
+  it('reads the ◉ mark as supported', () => {
+    // Prod 2026-12-16: the Tool use row the poll threw on, as served.
+    const support = parseByteplusMcpSupport(
+      doc([
+        ['Provider', 'Model ID', 'Function calling', 'MCP'],
+        ['ByteDance', 'dola-seed-2-1-turbo-260628', '◉', '◉'],
+      ]),
+    )
+    expect([...support]).toEqual([['dola-seed-2-1-turbo-260628', true]])
+    // A mark not seen on the page is still unread.
+    expect(() =>
+      parseByteplusMcpSupport(
+        doc([
+          ['Provider', 'Model ID', 'Function calling', 'MCP'],
+          ['ByteDance', 'dola-seed-2-1-turbo-260628', '◉', '○'],
+        ]),
+      ),
+    ).toThrow('unread Tool use row')
+  })
+
   it('throws on a missing table or a cell it cannot read', () => {
     expect(() =>
       parseByteplusMcpSupport(doc([['Model ID', 'Capabilities']])),
