@@ -12,8 +12,9 @@ function fail(message: string): never {
   throw new Error(`meta docs: ${message}`)
 }
 /**
- * Upstream text quoted in an error, cut to 100 characters: the monitor
- * drops an ingest error longer than 300, so a long row must not hide it.
+ * Upstream text quoted in an error, cut to 100 characters. errorMessage
+ * keeps the first 300 characters, and the monitor groups on the first
+ * 200, so the reason stays in both.
  */
 const quote = (text: string | undefined) => {
   const value = text ?? ''

@@ -426,15 +426,23 @@ describe('Meta native docs', () => {
         {},
         'meta docs: duplicate model ID muse-image-1.0 in models page Muse Image and models page Segment Anything Model',
       ],
+      [
+        models.replace(
+          '<td><code>sam-3.1</code></td><td>Text prompt, image, video</td><td>Boxes and masks</td>',
+          '<td><code>sam-3.1</code></td><td>Text prompt, image, video</td>',
+        ),
+        {},
+        'meta docs: models page Segment Anything Model row "sam-3.1 | Text prompt, image, video" has 2 cells, the header has 3',
+      ],
     ] as const)
       expect(() => parseMetaModels(html, { ...pages, ...family })).toThrow(
         error,
       )
   })
   it('keeps a long upstream row short enough for the monitor to read', () => {
-    // The monitor drops an ingest error over 300 characters. The Muse Spark
-    // availability row's text, as the line page renders it, is quoted
-    // whole only while it fits.
+    // errorMessage keeps the first 300 characters. This row is ellipsized
+    // because the joined text is over 100 characters, so the reason stays
+    // inside the 200 characters the monitor groups on.
     const spark = pages['muse-spark']
     const longCell = 'Pay-as-you-go and every plan '.repeat(10)
     const html = spark.replace(
