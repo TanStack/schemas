@@ -1528,8 +1528,37 @@ export function seedanceMinInputSeconds(output: number): number {
   return output - Math.floor((output - 3) / 3) - 1
 }
 
-export function compileSeedanceCard(
+/**
+ * A tier priced "whatever the resolution" (`*`: one merged cell, or the
+ * offline column, which has no resolution sub-header) beside an online
+ * tier priced per resolution: that one published price is the price at
+ * each resolution the online tier names. Without this, a Seedance row
+ * priced per online resolution column beside one offline price (Seedance
+ * 1.0 pro and pro fast) compiled no card and logged `pricing_lost`.
+ */
+function spreadWholeTiers(
   rates: ByteplusVideoRates,
+  resolutions: Array<string>,
+): ByteplusVideoRates {
+  if (resolutions.includes('*')) return rates
+  return Object.fromEntries(
+    Object.entries(rates).map(([tier, byResolution]) => {
+      const whole = byResolution['*']
+      if (!whole || Object.keys(byResolution).length !== 1) {
+        return [tier, byResolution]
+      }
+      return [
+        tier,
+        Object.fromEntries(
+          resolutions.map((resolution) => [resolution, { ...whole }]),
+        ),
+      ]
+    }),
+  )
+}
+
+export function compileSeedanceCard(
+  published: ByteplusVideoRates,
   source: RateCard['source'],
   geometry?: {
     model: SeedanceGeometry
@@ -1539,17 +1568,24 @@ export function compileSeedanceCard(
     videoMinimumsThrough?: number
   },
 ): RateCard | null {
-  const online = rates.default
+  const online = published.default
   if (!online) return null
   const resolutions = Object.keys(online)
   const variants = Object.keys(online[resolutions[0] ?? ''] ?? {})
+  const rates = spreadWholeTiers(published, resolutions)
   // Every tier prices the same resolutions, each with the same variants.
   const shape = (tier: Record<string, Record<string, number>>) =>
     Object.keys(tier).sort().join() === [...resolutions].sort().join() &&
     Object.values(tier).every(
       (v) => Object.keys(v).sort().join() === [...variants].sort().join(),
     )
-  if (!Object.values(rates).every(shape)) return null
+  if (!Object.values(rates).every(shape)) {
+    // Not silent: the row keeps its stored card and logs pricing_lost.
+    console.warn(
+      JSON.stringify({ job: 'byteplus-pricing', refused: 'video card', rates }),
+    )
+    return null
+  }
 
   const inputs: RateCard['inputs'] = {
     // Ark's own defaults: omitted means online inference, not a draft.
