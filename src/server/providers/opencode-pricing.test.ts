@@ -317,6 +317,29 @@ describe('parseOpenCodePricing', () => {
     ).toThrow(/Grok Imagine Video 1.5 Lite has an endpoint but no price row/)
   })
 
+  it('names an unread Pricing subsection when an endpoint has no price row', () => {
+    // Production, 2026-12-16: "opencode: GPT-Transcribe has an endpoint but
+    // no price row". The live page could not be fetched from the fix job, so
+    // the subsection below is a fixture, not upstream text: the error names
+    // where an unread price sits instead of guessing its format.
+    const withTranscribe = (page: string) =>
+      page.replace(
+        '| Pickle          | pickle       |',
+        '| GPT-Transcribe  | gpt-transcribe | `https://opencode.ai/inference/openai/v1/audio/transcriptions` | `@ai-sdk/openai` |\n| Pickle          | pickle       |',
+      )
+    const page = withTranscribe(PAGE).replace(
+      '\n## Privacy\n',
+      '\n### Fixture pricing\n\n| Model | Rate |\n| ----- | ---- |\n| GPT-Transcribe | $1 |\n\n## Privacy\n',
+    )
+    expect(() => parseOpenCodePricing(doc(page))).toThrow(
+      'opencode: GPT-Transcribe has an endpoint but no price row (unread Pricing subsections: Fixture pricing)',
+    )
+    // Subsections the parser reads are not named.
+    expect(() => parseOpenCodePricing(doc(withTranscribe(IMAGE_PAGE)))).toThrow(
+      /^opencode: GPT-Transcribe has an endpoint but no price row$/,
+    )
+  })
+
   it('prices embedding rows on input tokens only', () => {
     const cards = parseOpenCodePricing(doc(EMBEDDING_PAGE))
     const small = cards.get('text-embedding-3-small') as Card
