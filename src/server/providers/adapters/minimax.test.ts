@@ -1,16 +1,23 @@
 import { afterEach, describe, expect, it } from 'vitest'
 
 import {
+  MINIMAX_MATRIX_PAGE,
+  MINIMAX_MODELS_PAGE,
+  MINIMAX_OPENAI_SDK_PAGE,
+  MINIMAX_PRICING_IMAGE_MDX_2026_12,
+  MINIMAX_PRICING_LLM_MDX_2026_12,
+} from '../fixtures/minimax-docs-2026-12.ts'
+import {
   MINIMAX_MAX_COMPLETION_TOKENS,
   MINIMAX_PRICING_LLM_MDX,
-  MINIMAX_SDK_PAGE,
   minimaxPricingHtml,
 } from '../fixtures/minimax-docs.ts'
 import {
   MINIMAX_CHAT_SPEC_URL,
+  MINIMAX_MATRIX_URL,
   MINIMAX_MESSAGES_SPEC_URL,
+  MINIMAX_OPENAI_SDK_URL,
   MINIMAX_PRICING_URL,
-  MINIMAX_SDK_URL,
 } from '../minimax-docs.ts'
 import { MINIMAX_MODELS_URL, provider } from './minimax.ts'
 
@@ -57,7 +64,8 @@ const CHAT_SPEC = {
 
 const PAGES: Record<string, string> = {
   [MINIMAX_MODELS_URL]: FIXTURE,
-  [MINIMAX_SDK_URL]: MINIMAX_SDK_PAGE,
+  [MINIMAX_MATRIX_URL]: MINIMAX_MATRIX_PAGE,
+  [MINIMAX_OPENAI_SDK_URL]: MINIMAX_OPENAI_SDK_PAGE,
   [MINIMAX_PRICING_URL]: minimaxPricingHtml(MINIMAX_PRICING_LLM_MDX),
   [MINIMAX_CHAT_SPEC_URL]: JSON.stringify(CHAT_SPEC),
   [MINIMAX_MESSAGES_SPEC_URL]: JSON.stringify({
@@ -98,7 +106,7 @@ describe('minimax', () => {
     const m3 = listed.models.find((model) => model.rawId === 'MiniMax-M3')
     expect(m3).toMatchObject({
       contextWindow: 1_000_000,
-      maxOutput: 524_288,
+      maxOutput: 512_000,
       modalities: { input: ['text', 'image', 'video'], output: ['text'] },
       reasoning: { mode: 'adaptive', mandatory: false },
       pricing: {
@@ -110,11 +118,11 @@ describe('minimax', () => {
       factSources: {
         contextWindow: {
           derivation: 'docs-derived',
-          sourceUrl: MINIMAX_SDK_URL,
+          sourceUrl: MINIMAX_MATRIX_URL,
         },
-        maxOutput: { sourceUrl: MINIMAX_CHAT_SPEC_URL },
-        modalities: { sourceUrl: MINIMAX_SDK_URL },
-        reasoning: { sourceUrl: MINIMAX_SDK_URL },
+        maxOutput: { sourceUrl: MINIMAX_MATRIX_URL },
+        modalities: { sourceUrl: MINIMAX_MATRIX_URL },
+        reasoning: { sourceUrl: MINIMAX_MATRIX_URL },
         pricing: { sourceUrl: MINIMAX_PRICING_URL },
       },
     })
@@ -126,6 +134,101 @@ describe('minimax', () => {
     expect(listed.models.some((model) => model.rawId === 'MiniMax H3')).toBe(
       false,
     )
+  })
+
+  it('reads the December 2026 pages: LLM heading, quoted legacy rows, grouped prices', async () => {
+    mockFetch({
+      ...PAGES,
+      [MINIMAX_MODELS_URL]: MINIMAX_MODELS_PAGE,
+      [MINIMAX_PRICING_URL]: minimaxPricingHtml(
+        MINIMAX_PRICING_LLM_MDX_2026_12,
+        MINIMAX_PRICING_IMAGE_MDX_2026_12,
+      ),
+    })
+
+    const listed = await provider.listModels({})
+    const byId = new Map(listed.models.map((model) => [model.rawId, model]))
+
+    expect(
+      listed.models
+        .filter((model) => model.activity === 'chat')
+        .map((model) => model.rawId),
+    ).toEqual([
+      'MiniMax-M4',
+      'MiniMax-M4-Highspeed',
+      'MiniMax-M3.1-Flash',
+      'DeepSeek-Flash',
+      'MiniMax-M3',
+    ])
+    expect(byId.get('image-01')?.activity).toBe('image')
+    expect(byId.get('speech-02-hd')?.activity).toBe('audio')
+    expect(byId.get('MiniMax-M4')).toMatchObject({
+      contextWindow: 1_000_000,
+      maxOutput: 256_000,
+      modalities: { input: ['text', 'image', 'video'], output: ['text'] },
+      reasoning: {
+        mode: 'adaptive',
+        mandatory: true,
+        efforts: ['low', 'medium', 'high', 'xhigh', 'max'],
+      },
+      // The base row, not the US Hosting row beside it.
+      pricing: {
+        tables: {
+          rate: {
+            standard: {
+              base: {
+                input_tokens: 0.8 / 1e6,
+                output_tokens: 3.1 / 1e6,
+                cache_read_tokens: 0.05 / 1e6,
+              },
+            },
+          },
+        },
+      },
+    })
+    expect(byId.get('MiniMax-M3')).toMatchObject({
+      maxOutput: 512_000,
+      reasoning: { mode: 'adaptive', mandatory: false },
+      pricing: {
+        tables: {
+          rate: {
+            standard: {
+              base: { input_tokens: 0.3 / 1e6 },
+              '512000': { input_tokens: 0.6 / 1e6 },
+            },
+          },
+        },
+      },
+    })
+    expect(byId.get('MiniMax-M3')?.reasoning).not.toHaveProperty('efforts')
+    // The SDK page's replay note names M4 and not M3; the rest of the map
+    // is still the provider table's.
+    expect(byId.get('MiniMax-M4')).toMatchObject({
+      requestMap: {
+        replayReasoningContent: true,
+        maxTokensField: 'max_completion_tokens',
+      },
+      factSources: {
+        requestMapFields: {
+          replayReasoningContent: {
+            derivation: 'docs-derived',
+            sourceUrl: MINIMAX_OPENAI_SDK_URL,
+          },
+        },
+      },
+    })
+    expect(byId.get('MiniMax-M3')).not.toHaveProperty('requestMap')
+    // Peak and off-peak rows are two prices for one id: no card.
+    expect(byId.get('DeepSeek-Flash')).toMatchObject({
+      maxOutput: 384_000,
+      modalities: { input: ['text', 'image'], output: ['text'] },
+      reasoning: {
+        mode: 'adaptive',
+        mandatory: false,
+        efforts: ['low', 'medium', 'high', 'xhigh', 'max', 'none'],
+      },
+      pricing: null,
+    })
   })
 
   it('prices from the HTML page when llms-full.txt renders tabs as labels', async () => {
@@ -161,6 +264,19 @@ describe('minimax', () => {
         },
       },
     })
+  })
+
+  it('throws when the replay note is reworded', async () => {
+    mockFetch({
+      ...PAGES,
+      [MINIMAX_OPENAI_SDK_URL]: MINIMAX_OPENAI_SDK_PAGE.replace(
+        'return separately',
+        'may return',
+      ),
+    })
+    await expect(provider.listModels({})).rejects.toThrow(
+      'minimax: OpenAI SDK page has no reasoning_content replay note',
+    )
   })
 
   it('throws when a docs page parses nothing', async () => {
