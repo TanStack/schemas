@@ -54,3 +54,16 @@ it('requires both native DeepSeek instructions as positive prose sentences', () 
     ).replay,
   ).toEqual([])
 })
+it('reads the preserved-thinking instruction inside a `> [!NOTE]` callout', () => {
+  // The live GLM-5.3 quickstart, 2027-01-01.
+  const text = native[TOGETHER_GLM_URL]
+  if (text === undefined) throw new Error('missing native GLM fixture')
+  const callout = text.replace(
+    /^.*When using preserved thinking, /m,
+    '> [!NOTE]\n>\n> When using preserved thinking, ',
+  )
+  expect(callout).not.toBe(text)
+  expect(parseTogetherNativeThinking(callout).replay).toEqual([
+    'zai-org/GLM-5.3',
+  ])
+})

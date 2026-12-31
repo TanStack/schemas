@@ -2,7 +2,13 @@ import { isCapabilityMap } from '#/lib/capabilities.ts'
 /** Host-owned reasoning and replay evidence, independently of mode controls. */
 import { z } from 'zod'
 
-import { cachedDocs, markdownTableRows } from './model-facts.ts'
+import {
+  cachedDocs,
+  markdownTableRows,
+  tryDocs,
+  unavailable,
+} from './model-facts.ts'
+import type { DocsRun } from './model-facts.ts'
 import { fetchText, sha256Text } from './types.ts'
 import type { ChatRequestMap } from './request-map.ts'
 import type { ModelInfo } from './types.ts'
@@ -23,6 +29,7 @@ interface Evidence {
 }
 const normativeSentences = (text: string): string[] =>
   text
+    .replace(/^> ?/gm, '')
     .replace(/```[\s\S]*?```/g, '')
     .replace(/<[^>]+>/g, '')
     .split(/[.!?]\s+|\n/)
@@ -110,43 +117,100 @@ const NATIVE_THINKING = z.object({
   url: z.string(),
 })
 
+// Not TOGETHER_DEEPSEEK_URL: Together retired that page, and it redirects to
+// the serverless catalogue, which states none of these facts.
+export const TOGETHER_NATIVE_THINKING_URLS = [
+  TOGETHER_GLM_URL,
+  TOGETHER_NATIVE_REASONING_URL,
+  TOGETHER_KIMI_REPLAY_URL,
+] as const
+
+/** One native-thinking page, loaded through `cached`. Throws on no evidence. */
+export function loadTogetherNativeThinkingPage(
+  cached: typeof cachedDocs,
+  kv: KVNamespace | undefined,
+  url: string,
+): Promise<Evidence> {
+  return cached(
+    kv,
+    `${url}#native-thinking`,
+    async () => {
+      const markdown = await fetchText(url, {
+        signal: AbortSignal.timeout(20_000),
+      })
+      const facts = parseTogetherNativeThinking(markdown)
+      if (!facts.ids.length && !facts.replay.length)
+        throw new Error(
+          `together native thinking: parsed no evidence from ${url}`,
+        )
+      return { ...facts, url, hash: await sha256Text(markdown) }
+    },
+    NATIVE_THINKING,
+  )
+}
+
+/** Every native-thinking page; one that fails rejects the whole load. */
 export async function togetherNativeThinking(
   kv?: KVNamespace,
 ): Promise<Array<Evidence>> {
   return Promise.all(
-    [
-      TOGETHER_DEEPSEEK_URL,
-      TOGETHER_GLM_URL,
-      TOGETHER_NATIVE_REASONING_URL,
-      TOGETHER_KIMI_REPLAY_URL,
-    ].map((url) =>
-      cachedDocs(
-        kv,
-        `${url}#native-thinking`,
-        async () => {
-          const markdown = await fetchText(url, {
-            signal: AbortSignal.timeout(20_000),
-          })
-          const facts = parseTogetherNativeThinking(markdown)
-          if (!facts.ids.length && !facts.replay.length)
-            throw new Error(
-              `together native thinking: parsed no evidence from ${url}`,
-            )
-          return { ...facts, url, hash: await sha256Text(markdown) }
-        },
-        NATIVE_THINKING,
+    TOGETHER_NATIVE_THINKING_URLS.map((url) =>
+      loadTogetherNativeThinkingPage(cachedDocs, kv, url),
+    ),
+  )
+}
+
+/**
+ * The `listModels` load: each page goes through `tryDocs`, so a page that
+ * fails or parses nothing is counted in `run` and reported as a docs
+ * failure instead of failing the whole poll. `complete` is false when any
+ * page is missing from `docs`.
+ */
+export async function togetherNativeThinkingDocs(
+  run: DocsRun,
+  kv?: KVNamespace,
+): Promise<{ docs: Array<Evidence>; complete: boolean }> {
+  const loaded = await Promise.all(
+    TOGETHER_NATIVE_THINKING_URLS.map((url) =>
+      tryDocs(run, url, (cached) =>
+        loadTogetherNativeThinkingPage(cached, kv, url),
       ),
     ),
   )
+  const docs = loaded.filter((doc): doc is Evidence => doc !== null)
+  return { docs, complete: docs.length === loaded.length }
 }
 export function applyTogetherNativeThinking(
   model: ModelInfo,
   docs: Array<Evidence>,
+  complete = true,
 ): ModelInfo {
   if (model.activity !== 'chat') return model
   const reason = docs.find((doc) => doc.ids.includes(model.rawId))
   const replay = docs.find((doc) => doc.replay.includes(model.rawId))
-  if (!reason && !replay) return model
+  // A page that failed may be the one stating this row's reasoning flag or
+  // replay field: keep the stored value unless this poll already read one.
+  // `unavailable` covers the whole fact and wins over what the poll read.
+  const statesReasoning =
+    !!reason ||
+    model.unsupportedCapabilities?.includes('reasoning') ||
+    (isCapabilityMap(model.capabilities)
+      ? model.capabilities.reasoning !== undefined
+      : Array.isArray(model.capabilities) &&
+        model.capabilities.includes('reasoning'))
+  const statesReplay =
+    !!replay || typeof model.requestMap?.replayReasoningContent === 'boolean'
+  const lost: Array<'capabilities' | 'requestMap'> = complete
+    ? []
+    : [
+        ...(statesReasoning ? [] : (['capabilities'] as const)),
+        ...(statesReplay ? [] : (['requestMap'] as const)),
+      ]
+  const withLost = (row: ModelInfo): ModelInfo =>
+    lost.length > 0
+      ? { ...row, absent: { ...row.absent, ...unavailable(...lost).absent } }
+      : row
+  if (!reason && !replay) return withLost(model)
   if (replay && model.requestMap?.replayReasoningContent === false)
     throw new Error(
       'together: native replay contradicts existing explicit rejection',
@@ -194,7 +258,7 @@ export function applyTogetherNativeThinking(
           reasoningEffort: null,
         }
       : null)
-  return {
+  return withLost({
     ...model,
     ...(reason
       ? {
@@ -224,5 +288,5 @@ export function applyTogetherNativeThinking(
           }
         : {}),
     },
-  }
+  })
 }

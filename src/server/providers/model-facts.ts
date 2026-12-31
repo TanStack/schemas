@@ -362,7 +362,9 @@ export const DOCS_TTL_SECONDS = 6 * 60 * 60
 // v66: Gemini Transcribe Live reads "Streaming audio (raw 16-bit PCM…)"
 // as input audio and "Streaming text transcripts" as output text (#885).
 // A v65 entry stored `modalities: null` and reported the cell.
-const DOCS_CACHE_VERSION = 'v66'
+// v67: Together's preserved-thinking instruction is read inside a `> [!NOTE]`
+// callout (#900). A v66 entry stored no replay for GLM-5.3.
+const DOCS_CACHE_VERSION = 'v67'
 
 /** Fresh-window key for one parsed docs page. Shared with the stale copy. */
 export function docsCacheKey(url: string): string {
