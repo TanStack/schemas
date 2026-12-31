@@ -1324,6 +1324,112 @@ Ultrafast
     expect(doc.flex['gpt-5-mini']?.rates.input_tokens).toBe(0.125 / 1e6)
   })
 
+  // The page as served on 2027-01-01: the threshold sentence is reworded and
+  // Flex is a "#### Flex" heading inside the Batch tab.
+  describe('page served 2027-01-01', () => {
+    const live = readFileSync(
+      new URL('./fixtures/openai-pricing-2027-01-01.md.txt', import.meta.url),
+      'utf8',
+    )
+
+    it('prices Flex and Fast with the reworded threshold', () => {
+      const doc = parseOpenAiServiceTiers(live)
+      expect(Object.keys(doc.flex)).toHaveLength(16)
+      expect(Object.keys(doc.priority)).toHaveLength(20)
+      expect(doc.flex['gpt-6-astra']).toEqual({
+        rates: {
+          input_tokens: 5 / 1e6,
+          output_tokens: 25 / 1e6,
+          cache_read_tokens: 0.5 / 1e6,
+          cache_write_tokens: 6.25 / 1e6,
+        },
+        tiers: [
+          {
+            minPromptTokens: 272_000,
+            rates: {
+              input_tokens: 10 / 1e6,
+              output_tokens: 37.5 / 1e6,
+              cache_read_tokens: 1 / 1e6,
+              cache_write_tokens: 12.5 / 1e6,
+            },
+          },
+        ],
+      })
+      expect(doc.priority['gpt-6.3-astra']?.rates.input_tokens).toBe(16 / 1e6)
+      expect(doc.priority['gpt-6.3-astra']?.tiers?.[0]?.minPromptTokens).toBe(
+        272_000,
+      )
+    })
+
+    it('does not read Batch rows as Flex', () => {
+      const { flex } = parseOpenAiServiceTiers(live)
+      for (const id of ['gpt-6.3-astra', 'gpt-6.2-sol', 'gpt-5.2-pro']) {
+        expect(live).toContain(`\n| ${id} |`)
+        expect(flex[id]).toBeUndefined()
+      }
+    })
+
+    it('throws when the two threshold numbers disagree', () => {
+      expect(() =>
+        parseOpenAiServiceTiers(
+          live.replace('Above 272,000 input', 'Above 300,000 input'),
+        ),
+      ).toThrow('openai pricing page: no long-context threshold')
+    })
+
+    it('throws when the Flex heading is renamed', () => {
+      expect(() =>
+        parseOpenAiServiceTiers(live.replace('#### Flex', '#### Economy')),
+      ).toThrow('openai pricing page: no Flex tier')
+    })
+  })
+
+  it('still throws when the flagship section names Flex without its tier heading', () => {
+    expect(() =>
+      parseOpenAiServiceTiers(page.replace('\nFlex\n', '\nFlex (beta)\n')),
+    ).toThrow('openai pricing page: no Flex tier')
+  })
+
+  // "### Flex pricing data" is a table heading, not the tier label.
+  it('still throws when the Flex table heading stays without its tab label', () => {
+    const served = readFileSync(
+      new URL('./fixtures/openai-pricing.md.txt', import.meta.url),
+      'utf8',
+    )
+    expect(served).toContain('\nFlex\n')
+    expect(() =>
+      parseOpenAiServiceTiers(served.replace('\nFlex\n', '\n')),
+    ).toThrow('openai pricing page: no Flex tier')
+  })
+
+  it('reads tab labels with trailing whitespace or CRLF line ends', () => {
+    const served = readFileSync(
+      new URL('./fixtures/openai-pricing.md.txt', import.meta.url),
+      'utf8',
+    )
+    for (const end of ['  \n', '\t\n', '\r\n']) {
+      const doc = parseOpenAiServiceTiers(
+        served.replace(/\n(Standard|Batch|Flex|Fast)\n/g, `\n$1${end}`),
+      )
+      expect(doc.flex['gpt-5.5']?.rates.input_tokens).toBe(2.5 / 1e6)
+      expect(doc.priority['gpt-5.5']?.rates.input_tokens).toBe(12.5 / 1e6)
+    }
+  })
+
+  it('still throws when the Flex tab prices no model', () => {
+    const served = readFileSync(
+      new URL('./fixtures/openai-pricing.md.txt', import.meta.url),
+      'utf8',
+    )
+    const start = served.indexOf('\nFlex\n')
+    const end = served.indexOf('\nFast\n', start)
+    const empty =
+      served.slice(0, start) + '\nFlex\n\nComing soon.\n' + served.slice(end)
+    expect(() => parseOpenAiServiceTiers(empty)).toThrow(
+      'openai pricing page: flex or fast table parsed nothing',
+    )
+  })
+
   // fixtures/openai-pricing.md.txt is the pricing page as served on
   // 2026-12-07. Flex gpt-5.5 prices long-context input, output and cached
   // input, and dashes both cache-write columns.
@@ -1384,6 +1490,43 @@ Ultrafast
     expect(doc.flex['gpt-6-astra']?.tiers?.[0]?.rates.cache_write_tokens).toBe(
       12.5 / 1e6,
     )
+  })
+
+  // Cases start from the 2026-12-07 fixture.
+  describe('long-context threshold errors', () => {
+    const served = readFileSync(
+      new URL('./fixtures/openai-pricing.md.txt', import.meta.url),
+      'utf8',
+    )
+    const sentence =
+      'Short context: ≤272K input tokens. Long context: >272K input tokens.'
+
+    it('quotes a reworded sentence inside the flagship section', () => {
+      const reworded = served.replace(
+        sentence,
+        'Short context: up to 272K input tokens. Long context: over 272K input tokens.',
+      )
+      expect(() => parseOpenAiServiceTiers(reworded)).toThrow(
+        /^openai pricing page: no long-context threshold; flagship section \(\d+ chars\) reads "Short context: up to 272K input tokens\. Long context: over 272K input tokens\./,
+      )
+    })
+
+    it('names the section end when the sentence sits past "Multimodal models"', () => {
+      const reworded = served
+        .replace(sentence, '')
+        .replace('\nMultimodal models', `\nMultimodal models\n\n${sentence}\n`)
+      expect(() => parseOpenAiServiceTiers(reworded)).toThrow(
+        /^openai pricing page: no long-context threshold; flagship section ends at char \d+ \("Multimodal models"\), before "Short context: ≤272K input tokens\. Long context: >272K input tokens\. [^"]*" at char \d+$/,
+      )
+    })
+
+    it('says the sentence is gone when the page has none', () => {
+      expect(() =>
+        parseOpenAiServiceTiers(served.replace(sentence, '')),
+      ).toThrow(
+        /^openai pricing page: no long-context threshold; no threshold sentence on the page \(flagship section \d+ of \d+ chars\)$/,
+      )
+    })
   })
 })
 

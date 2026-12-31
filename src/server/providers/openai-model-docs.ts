@@ -491,13 +491,16 @@ export interface OpenAiServiceTierDoc {
  * lever the short row also leaves blank stays unpriced. A long-context
  * dash on a lever the short row prices, while another long-context cell
  * is priced, drops that model from the tier. The other rows still load.
+ * A tier label is a line that is exactly the tier name, bare ("Fast") or
+ * as a markdown heading ("#### Flex", which sits inside the Batch tab).
+ * Surrounding spaces and a CRLF line end are allowed.
  */
 export function parseOpenAiServiceTiers(
   markdown: string,
 ): OpenAiServiceTierDoc {
   const end = markdown.search(/\nMultimodal models\b/)
   const flagship = end < 0 ? markdown : markdown.slice(0, end)
-  const threshold = longContextThreshold(flagship)
+  const threshold = longContextThreshold(flagship, markdown)
   const flex = tierRows(flagship, 'Flex', threshold)
   const priority = tierRows(flagship, 'Fast', threshold)
   if (Object.keys(flex).length === 0 || Object.keys(priority).length === 0) {
@@ -506,16 +509,49 @@ export function parseOpenAiServiceTiers(
   return { flex, priority }
 }
 
-function longContextThreshold(flagship: string): number {
-  const stated = flagship.match(
-    /short context:\s*≤\s*([\d,.]+\s*[km]?)\s*input tokens\.\s*long context:\s*>\s*([\d,.]+\s*[km]?)/i,
-  )
+/**
+ * The flagship tables' long-context threshold, in either wording OpenAI has
+ * served: "Short context: ≤272K input tokens. Long context: >272K input
+ * tokens." or "requests with up to 272,000 input tokens, … Above 272,000
+ * input tokens, …". Both numbers must agree. Any other wording throws.
+ */
+function longContextThreshold(flagship: string, markdown: string): number {
+  const stated =
+    flagship.match(
+      /short context:\s*≤\s*([\d,.]+\s*[km]?)\s*input tokens\.\s*long context:\s*>\s*([\d,.]+\s*[km]?)/i,
+    ) ??
+    flagship.match(
+      /requests with up to\s+([\d,]+)\s*input tokens[^.]*\.\s*above\s+([\d,]+)\s*input tokens/i,
+    )
   const short = tokenCount(stated?.[1])
   const long = tokenCount(stated?.[2])
   if (short === null || short !== long || short <= 0) {
-    throw new Error('openai pricing page: no long-context threshold')
+    throw new Error(
+      `openai pricing page: no long-context threshold; ${thresholdLocation(flagship, markdown)}`,
+    )
   }
   return short
+}
+
+/** Where the threshold sentence is, for the error: section, offset, words. */
+function thresholdLocation(flagship: string, markdown: string): string {
+  const quote = (text: string, at: number) =>
+    JSON.stringify(
+      text
+        .slice(at, at + 160)
+        .replace(/\s+/g, ' ')
+        .trim(),
+    )
+  const sentence = /short context:|requests with up to/i
+  const inFlagship = flagship.search(sentence)
+  if (inFlagship >= 0) {
+    return `flagship section (${flagship.length} chars) reads ${quote(flagship, inFlagship)}`
+  }
+  const inPage = markdown.search(sentence)
+  if (inPage >= 0) {
+    return `flagship section ends at char ${flagship.length} ("Multimodal models"), before ${quote(markdown, inPage)} at char ${inPage}`
+  }
+  return `no threshold sentence on the page (flagship section ${flagship.length} of ${markdown.length} chars)`
 }
 
 function tierRows(
@@ -525,7 +561,7 @@ function tierRows(
 ): Record<string, TokenServiceTier> {
   const names = PRICING_TIER_NAMES.join('|')
   const block = new RegExp(
-    `(?:^|\\n)${name}\\n([\\s\\S]*?)(?=\\n(?:${names})\\n|$)`,
+    `(?:^|\\n)[ \\t]*(?:#{1,6} )?${name}[ \\t]*\\r?\\n([\\s\\S]*?)(?=\\n[ \\t]*(?:#{1,6} )?(?:${names})[ \\t]*\\r?\\n|$)`,
   ).exec(flagship)?.[1]
   if (block === undefined) {
     throw new Error(`openai pricing page: no ${name} tier`)
