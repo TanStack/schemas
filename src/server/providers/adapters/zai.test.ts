@@ -747,6 +747,40 @@ Prices per 1M tokens.
     ).toThrow(/states no output cap/)
   })
 
+  it('reads one cap stated for all models', () => {
+    // docs.z.ai/openapi.json on 2027-01-01.
+    const live =
+      'The maximum number of tokens for model output. All models support a maximum output length of 128K.'
+    const facts = zaiSpecFacts(spec({ textMaxTokens: live }))
+    expect(facts.get('glm-5.3')?.maxOutput).toBe(131_072)
+    expect(facts.get('glm-4.7-flash')?.maxOutput).toBe(131_072)
+    // The other variant keeps its own caps.
+    expect(facts.get('glm-4.6v')?.maxOutput).toBe(32_000)
+    // An exception must not be read as the shared cap.
+    expect(() =>
+      zaiSpecFacts(
+        spec({ textMaxTokens: `${live} GLM-4.5 is limited to 96K.` }),
+      ),
+    ).toThrow(/states no output cap/)
+  })
+
+  it('quotes the description it cannot read, then names the request', () => {
+    expect(() =>
+      zaiSpecFacts(spec({ visionMaxTokens: 'Up to 128K for every model.' })),
+    ).toThrow(
+      /states no output cap: "Up to 128K for every model\." at \/paas\/v4\/chat\/completions \(model .*glm-4\.6v/,
+    )
+  })
+
+  it('throws when a chat request has no max_tokens property', () => {
+    // A renamed property must not null the stored caps.
+    const document = spec()
+    const vision = document.components.schemas.ChatCompletionVisionRequest
+      .properties as Record<string, unknown>
+    delete vision.max_tokens
+    expect(() => zaiSpecFacts(document)).toThrow(/states no output cap: ""/)
+  })
+
   it('drops a flag whose "supported by" clause it cannot read', () => {
     expect(zaiSupportedBy('A list of tools. A max of 128.', 'glm-5')).toBeNull()
     expect(
