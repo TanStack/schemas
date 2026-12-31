@@ -309,19 +309,32 @@ function onlyNames(text: string, filler: string): boolean {
 }
 
 /**
- * A `max_tokens` description: "<models> [series] supports <N>K", repeated.
+ * One cap for every model the request lists. The whole description must
+ * match, so an added sentence (an exception, say) throws instead.
+ */
+const ALL_MODELS_CAP =
+  /^The maximum number of tokens for model output\. All models support a maximum output length of (\d+(?:\.\d+)?[KM])\.?$/
+
+/**
+ * A `max_tokens` description: "<models> [series] supports <N>K", repeated,
+ * or one cap for all of `ids`, the models the request lists.
  * Every model name must sit in a clause of exactly that shape. A clause
  * with another verb would otherwise be read as part of the next clause's
- * subject and take its cap, so anything left over throws.
+ * subject and take its cap, so anything left over throws. A description
+ * with no cap is quoted before the ids: the monitor reads 200 characters.
  */
 export function parseZaiOutputCaps(
   description: string,
   wording: GlmWording = ZAI_WORDING,
+  path = 'its request',
+  ids: Array<string> = [],
 ): Array<OutputCap> {
+  const all = tokenCount(description.trim().match(ALL_MODELS_CAP)?.[1])
+  if (all !== null) return [{ names: ids, series: false, tokens: all }]
   const [first = '', ...rest] = description.split(wording.supports)
   if (rest.length === 0) {
     throw new Error(
-      `${wording.label}: max_tokens description states no output cap`,
+      `${wording.label}: max_tokens description states no output cap: ${JSON.stringify(description)} at ${path} (model ${ids.join(', ')})`,
     )
   }
   const caps: Array<OutputCap> = []
@@ -607,6 +620,8 @@ export function zaiSpecFacts(
                 caps: parseZaiOutputCaps(
                   asText(at(spec, props.max_tokens, 'description')),
                   wording,
+                  path,
+                  ids,
                 ),
                 input: userInputs(spec, props.messages, wording.label),
               }
