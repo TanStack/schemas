@@ -26,7 +26,7 @@ export const MINIMAX_MODELS_URL =
 const SPEC_URLS = [MINIMAX_CHAT_SPEC_URL, MINIMAX_MESSAGES_SPEC_URL]
 
 const SECTION_ACTIVITY: Array<[RegExp, Activity | null]> = [
-  [/^Language|^语言模型/, 'chat'],
+  [/^Language|^LLM|^语言模型/, 'chat'],
   [/^Video|^视频/, 'video'],
   [/^Speech|^Audio|^语音/, 'audio'],
   [/^Image|^图片/, 'image'],
@@ -37,7 +37,8 @@ const WIRE_ID = /^[A-Za-z0-9][A-Za-z0-9._-]*$/
 
 /** First-column link whose label is a wire id. Spaced display names stay out. */
 function modelColumnId(line: string): string | null {
-  const trimmed = line.trim()
+  // The legacy tables sit in a quoted block (`> | …`).
+  const trimmed = line.replace(/^\s*>/, '').trim()
   if (!trimmed.startsWith('|') || /^\|\s*:?-+/.test(trimmed)) return null
   const first = trimmed.split('|')[1]?.trim() ?? ''
   const markdown = first.match(/^\[([^\]]+)\]\([^)]+\)$/)

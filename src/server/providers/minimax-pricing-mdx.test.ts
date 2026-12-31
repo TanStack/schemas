@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest'
 
 import {
+  MINIMAX_CN_PRICING_LLM_2027_MDX,
   MINIMAX_CN_PRICING_LLM_MDX,
   MINIMAX_PRICING_AUDIO_MDX,
+  MINIMAX_PRICING_LLM_2027_MDX,
   MINIMAX_PRICING_LLM_MDX,
+  MINIMAX_PRICING_WARNING_MDX,
   minimaxPricingHtml,
   minimaxPricingRscHtml,
 } from './fixtures/minimax-docs.ts'
@@ -202,6 +205,81 @@ describe('minimaxPricingSection', () => {
     expect(() => section(moved)).toThrow(
       "minimax: compiled MDX is not the manifest's page.mdx.mdxSource.compiledSource",
     )
+  })
+
+  const LIVE = minimaxPricingHtml(
+    MINIMAX_PRICING_LLM_2027_MDX,
+    MINIMAX_PRICING_WARNING_MDX,
+  )
+
+  it('prices the 2027-01-01 page, past an asset call on a callout icon', () => {
+    expect(LIVE).toContain('_mintAsset:value=>value)(_jsx(')
+    const live = prices(LIVE)
+    // DeepSeek-Flash has a peak and an off-peak price, so it gets no card.
+    expect([...live.keys()]).toEqual([
+      'MiniMax-M4',
+      'MiniMax-M4-Highspeed',
+      'MiniMax-M3.1-Flash',
+      'MiniMax-M3',
+    ])
+    // The default host's price, not the US Hosting row's $1.20 and $4.65.
+    expect(live.get('MiniMax-M4')).toEqual({
+      base: {
+        input_tokens: 0.8 / 1e6,
+        output_tokens: 3.1 / 1e6,
+        cache_read_tokens: 0.05 / 1e6,
+      },
+      tiers: [],
+    })
+    expect(live.get('MiniMax-M4-Highspeed')?.base.input_tokens).toBe(1.6 / 1e6)
+    expect(live.get('MiniMax-M3')).toEqual(prices(EN).get('MiniMax-M3'))
+  })
+
+  it('prices the 2027-01-01 China page', () => {
+    const live = prices(
+      minimaxPricingHtml(
+        MINIMAX_CN_PRICING_LLM_2027_MDX,
+        MINIMAX_PRICING_WARNING_MDX,
+      ),
+      MINIMAX_CN,
+    )
+    expect([...live.keys()]).toEqual([
+      'MiniMax-M4',
+      'MiniMax-M4-Highspeed',
+      'MiniMax-Internal-Model',
+      'MiniMax-M3.1-Flash',
+      'MiniMax-M3',
+    ])
+    expect(live.get('MiniMax-M4')?.base.input_tokens).toBe(5 / 1e6)
+  })
+
+  it('prices nothing under a sub-heading it does not know', () => {
+    const batch = LIVE.replace('children:`Official Models`', 'children:`Batch`')
+    expect(batch).not.toBe(LIVE)
+    expect(prices(batch).size).toBe(0)
+  })
+
+  it('refuses a model whose second row names a host it does not know', () => {
+    const eu = LIVE.replaceAll('US Hosting (by partners)', 'EU Hosting')
+    expect(eu).not.toBe(LIVE)
+    expect(prices(eu).has('MiniMax-M4')).toBe(false)
+  })
+
+  it('throws on a list style that could hide a price', () => {
+    const hidden = LIVE.replace('style:{margin:0,', 'style:{fontSize:0,')
+    expect(hidden).not.toBe(LIVE)
+    expect(() => section(hidden)).toThrow('minimax: <ol> style')
+  })
+
+  it('throws on any other parenthesised expression', () => {
+    const other = minimaxPricingHtml(
+      MINIMAX_PRICING_LLM_MDX,
+      MINIMAX_PRICING_AUDIO_MDX.replace(
+        /\]\}\)$/,
+        ',_jsx(_components.p,{children:(props.x)})]})',
+      ),
+    )
+    expect(() => section(other)).toThrow('an unreadable value')
   })
 
   it('throws when the page has no compiled MDX body', () => {
