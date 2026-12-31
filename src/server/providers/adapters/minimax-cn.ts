@@ -35,7 +35,7 @@ function fetchPage(url: string): Promise<string> {
 }
 
 const SECTION_ACTIVITY: Array<[RegExp, Activity | null]> = [
-  [/^Language|^语言模型/, 'chat'],
+  [/^Language|^LLM|^语言模型/, 'chat'],
   [/^Video|^视频/, 'video'],
   [/^Speech|^Audio|^语音/, 'audio'],
   [/^Image|^图片/, 'image'],
@@ -46,7 +46,8 @@ const WIRE_ID = /^[A-Za-z0-9][A-Za-z0-9._-]*$/
 
 /** First-column link whose label is a wire id. Spaced display names stay out. */
 function modelColumnId(line: string): string | null {
-  const trimmed = line.trim()
+  // The legacy tables sit in a quoted block (`> | …`).
+  const trimmed = line.replace(/^\s*>/, '').trim()
   if (!trimmed.startsWith('|') || /^\|\s*:?-+/.test(trimmed)) return null
   const first = trimmed.split('|')[1]?.trim() ?? ''
   const markdown = first.match(/^\[([^\]]+)\]\([^)]+\)$/)
@@ -88,8 +89,8 @@ async function listModels(
       const fact = facts(model.rawId)
       // An id the docs pages do not name gets no facts and no route.
       if (Object.keys(fact).length === 0) return model
-      // The chat spec says only the model with an effort list acts on
-      // `reasoning_effort`, so the shared schema does not set the flag.
+      // Compare Models lists `reasoning_effort` levels per model, so the
+      // shared schema does not set the flag.
       const capabilities = fact.reasoning?.efforts ? ['reasoning_effort'] : null
       return {
         ...model,
@@ -100,7 +101,7 @@ async function listModels(
           ...fact.factSources,
           ...tagDocsFacts(
             { capabilities },
-            MINIMAX_CN.chatSpecUrl,
+            MINIMAX_CN.matrixUrl,
             fact.factSources?.maxOutput?.sourceHash,
           ),
         },

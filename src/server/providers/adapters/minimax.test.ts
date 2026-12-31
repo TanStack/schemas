@@ -1,16 +1,15 @@
 import { afterEach, describe, expect, it } from 'vitest'
 
 import {
-  MINIMAX_MAX_COMPLETION_TOKENS,
   MINIMAX_PRICING_LLM_MDX,
-  MINIMAX_SDK_PAGE,
+  MINIMAX_MATRIX_PAGE,
   minimaxPricingHtml,
 } from '../fixtures/minimax-docs.ts'
 import {
   MINIMAX_CHAT_SPEC_URL,
   MINIMAX_MESSAGES_SPEC_URL,
   MINIMAX_PRICING_URL,
-  MINIMAX_SDK_URL,
+  MINIMAX_MATRIX_URL,
 } from '../minimax-docs.ts'
 import { MINIMAX_MODELS_URL, provider } from './minimax.ts'
 
@@ -41,23 +40,11 @@ const FIXTURE = `
 const CHAT_SPEC = {
   openapi: '3.1.0',
   paths: { '/v1/chat/completions': { post: {} } },
-  components: {
-    schemas: {
-      ChatCompletionReq: {
-        properties: {
-          max_completion_tokens: {
-            type: 'integer',
-            description: MINIMAX_MAX_COMPLETION_TOKENS,
-          },
-        },
-      },
-    },
-  },
 }
 
 const PAGES: Record<string, string> = {
   [MINIMAX_MODELS_URL]: FIXTURE,
-  [MINIMAX_SDK_URL]: MINIMAX_SDK_PAGE,
+  [MINIMAX_MATRIX_URL]: MINIMAX_MATRIX_PAGE,
   [MINIMAX_PRICING_URL]: minimaxPricingHtml(MINIMAX_PRICING_LLM_MDX),
   [MINIMAX_CHAT_SPEC_URL]: JSON.stringify(CHAT_SPEC),
   [MINIMAX_MESSAGES_SPEC_URL]: JSON.stringify({
@@ -110,11 +97,11 @@ describe('minimax', () => {
       factSources: {
         contextWindow: {
           derivation: 'docs-derived',
-          sourceUrl: MINIMAX_SDK_URL,
+          sourceUrl: MINIMAX_MATRIX_URL,
         },
-        maxOutput: { sourceUrl: MINIMAX_CHAT_SPEC_URL },
-        modalities: { sourceUrl: MINIMAX_SDK_URL },
-        reasoning: { sourceUrl: MINIMAX_SDK_URL },
+        maxOutput: { sourceUrl: MINIMAX_MATRIX_URL },
+        modalities: { sourceUrl: MINIMAX_MATRIX_URL },
+        reasoning: { sourceUrl: MINIMAX_MATRIX_URL },
         pricing: { sourceUrl: MINIMAX_PRICING_URL },
       },
     })
@@ -126,6 +113,33 @@ describe('minimax', () => {
     expect(listed.models.some((model) => model.rawId === 'MiniMax H3')).toBe(
       false,
     )
+  })
+
+  it('reads the LLM heading, the quoted legacy table and no US Hosting row', async () => {
+    // models-intro.md as served 2027-01-01.
+    mockFetch({
+      ...PAGES,
+      [MINIMAX_MODELS_URL]: [
+        '',
+        '### LLM',
+        '',
+        '| **Models** | **Description** |',
+        '| :- | :- |',
+        '| [MiniMax-M4](https://platform.minimax.io/docs/a.md) | Flagship |',
+        '| [MiniMax-M4](https://platform.minimax.io/docs/a.md) US Hosting (by partners) | Flagship |',
+        '',
+        '> [accordion] Legacy Models',
+        '>',
+        '> | **Models** | **Description** | **Features** |',
+        '> | :- | :- | :- |',
+        '> | [MiniMax-M3](https://platform.minimax.io/docs/a.md) | Frontier | • 1M |',
+      ].join('\n'),
+    })
+    const { models } = await provider.listModels({})
+    expect(models.map((m) => [m.rawId, m.activity, m.contextWindow])).toEqual([
+      ['MiniMax-M4', 'chat', 1_000_000],
+      ['MiniMax-M3', 'chat', 1_000_000],
+    ])
   })
 
   it('prices from the HTML page when llms-full.txt renders tabs as labels', async () => {

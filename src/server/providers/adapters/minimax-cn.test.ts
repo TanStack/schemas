@@ -1,9 +1,8 @@
 import { afterEach, describe, expect, it } from 'vitest'
 
 import {
-  MINIMAX_CN_MAX_COMPLETION_TOKENS,
   MINIMAX_CN_PRICING_LLM_MDX,
-  MINIMAX_CN_SDK_PAGE,
+  MINIMAX_CN_MATRIX_PAGE,
   MINIMAX_PRICING_LLM_MDX,
   minimaxPricingHtml,
 } from '../fixtures/minimax-docs.ts'
@@ -46,23 +45,11 @@ const FIXTURE = `
 const CHAT_SPEC = {
   openapi: '3.1.0',
   paths: { '/v1/chat/completions': { post: {} } },
-  components: {
-    schemas: {
-      ChatCompletionReq: {
-        properties: {
-          max_completion_tokens: {
-            type: 'integer',
-            description: MINIMAX_CN_MAX_COMPLETION_TOKENS,
-          },
-        },
-      },
-    },
-  },
 }
 
 const PAGES: Record<string, string> = {
   [MINIMAX_CN_MODELS_URL]: FIXTURE,
-  [MINIMAX_CN.sdkUrl]: MINIMAX_CN_SDK_PAGE,
+  [MINIMAX_CN.matrixUrl]: MINIMAX_CN_MATRIX_PAGE,
   [MINIMAX_CN.pricingUrl]: minimaxPricingHtml(MINIMAX_CN_PRICING_LLM_MDX),
   [MINIMAX_CN.chatSpecUrl]: JSON.stringify(CHAT_SPEC),
   [MINIMAX_CN_MESSAGES_SPEC_URL]: JSON.stringify({
@@ -139,14 +126,14 @@ describe('minimax-cn', () => {
         },
         contextWindow: {
           derivation: 'docs-derived',
-          sourceUrl: MINIMAX_CN.sdkUrl,
+          sourceUrl: MINIMAX_CN.matrixUrl,
         },
-        maxOutput: { sourceUrl: MINIMAX_CN.chatSpecUrl },
-        modalities: { sourceUrl: MINIMAX_CN.sdkUrl },
-        reasoning: { sourceUrl: MINIMAX_CN.sdkUrl },
+        maxOutput: { sourceUrl: MINIMAX_CN.matrixUrl },
+        modalities: { sourceUrl: MINIMAX_CN.matrixUrl },
+        reasoning: { sourceUrl: MINIMAX_CN.matrixUrl },
       },
     })
-    // The preview id is not on the SDK page, so it gets no docs facts.
+    // The preview id is not on the Compare Models page, so it gets no docs facts.
     const preview = listed.models.find(
       (model) => model.rawId === 'MiniMax-M3.1-Flash-Preview',
     )
@@ -166,8 +153,7 @@ describe('minimax-cn', () => {
     })
     expect(m4?.capabilities).toEqual(['reasoning_effort'])
     expect(m4?.factSources?.capabilities).toMatchObject({
-      // The chat spec is the page that names `reasoning_effort`.
-      reasoning_effort: { sourceUrl: MINIMAX_CN.chatSpecUrl },
+      reasoning_effort: { sourceUrl: MINIMAX_CN.matrixUrl },
     })
     // An id the docs pages do not name gets no facts and no route.
     expect(listed.models.find((model) => model.rawId === 'MiniMax-M9')).toEqual(
@@ -184,9 +170,8 @@ describe('minimax-cn', () => {
     expect(urls.sort()).toEqual(
       [
         MINIMAX_CN_MODELS_URL,
-        MINIMAX_CN.sdkUrl,
+        MINIMAX_CN.matrixUrl,
         MINIMAX_CN.pricingUrl,
-        MINIMAX_CN.chatSpecUrl,
       ].sort(),
     )
     expect(urls.every((url) => url.includes('platform.minimaxi.com'))).toBe(
@@ -197,10 +182,10 @@ describe('minimax-cn', () => {
   it('throws when a docs page parses nothing', async () => {
     mockFetch({
       ...PAGES,
-      [MINIMAX_CN.sdkUrl]: '<!doctype html><title>验证</title>',
+      [MINIMAX_CN.matrixUrl]: '<!doctype html><title>验证</title>',
     })
     await expect(provider.listModels({})).rejects.toThrow(
-      'minimax-cn context windows: parsed 0 model rows',
+      'minimax-cn compare models: unread page',
     )
   })
 
