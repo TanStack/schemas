@@ -437,8 +437,8 @@ so a laptop build uses the development values from `.env.local`.
    ```
 
    `AZURE_OPENAI_DEPLOYMENTS` is optional `deployment=rawId` pairs and
-   stays out of `WORKER_SECRETS`. Every declared secret is required, and
-   a missing one skips the deploy. When the map is unset, the cron reads
+   stays out of `WORKER_SECRETS`. A `WORKER_SECRETS` name with no
+   production value is not synced, and the deploy still runs. When the map is unset, the cron reads
    the data-plane deployments list and uses only items that state a
    `model`. A missing key or endpoint skips Azure. Providers without keys are
    skipped with a recorded warning (OpenRouter needs none; Anthropic's spec
@@ -527,7 +527,8 @@ Steps:
 - **Sync Worker secrets:** `syncWorkerSecrets()` writes the job's
   declared production secrets onto the Worker version just deployed.
   `CLOUDFLARE_API_TOKEN` stays the job's token and is not copied. A
-  missing declared secret skips the job before deploy.
+  secret with no production value is not synced: the step's log names
+  the ones that were.
 
 Only `main` deploys: preview versions would share the production D1
 binding, so migrations must never run from another branch.
