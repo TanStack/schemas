@@ -293,32 +293,22 @@ describe('together listModels', () => {
 })
 
 describe('together native-thinking page that parses no evidence', () => {
-  // Production, 2026-12-13: "together native thinking: parsed no evidence
-  // from https://docs.together.ai/docs/deepseek-v4-quickstart.md" failed the
-  // whole Together poll 29 times, and again 26 times over 24 polls on
-  // 2026-12-15 (14:19 to 20:04 UTC), and 31 times over 25 polls from
-  // 2026-12-16 18:08 to 2026-12-17 00:05 UTC. The page below is the stored quickstart
-  // without the model ID sentence and the multi-turn replay prose, the two
-  // things the parser reads, so it parses to no evidence the same way.
-  const DEEPSEEK = 'https://docs.together.ai/docs/deepseek-v4-quickstart.md'
-  const broken = nativeDocs[DEEPSEEK]
-    .replace(/^The model ID is `[^`]+`\..*$/m, '')
-    .replace(/^For multi-turn function calling, pass[^\n]*$/m, '')
+  // Production, 2026-12 (#900): Together retired the DeepSeek quickstart, its
+  // URL redirected to the serverless catalogue, and the empty parse failed
+  // the whole poll. The Kimi page stands in for the next one to go.
+  const KIMI = 'https://docs.together.ai/docs/kimi-k3-quickstart.md'
+  const NO_EVIDENCE = `together native thinking: parsed no evidence from ${KIMI}`
 
   it('reports the page as a docs failure and still lists the models', async () => {
-    const restore = installTogetherFetch(undefined, broken)
+    const restore = installTogetherFetch(undefined, LIST_DOCS)
     try {
       const result = await provider.listModels({ TOGETHER_API_KEY: 'test-key' })
-      expect(result.docsFailures).toEqual({
-        failed: 1,
-        skipped: 0,
-        first: [
-          {
-            source: DEEPSEEK,
-            error: `together native thinking: parsed no evidence from ${DEEPSEEK}`,
-            elapsedMs: expect.any(Number) as number,
-          },
-        ],
+      // The quickstart loader reads the same page, so it fails too.
+      expect(result.docsFailures?.failed).toBe(2)
+      expect(result.docsFailures?.first).toContainEqual({
+        source: KIMI,
+        error: NO_EVIDENCE,
+        elapsedMs: expect.any(Number) as number,
       })
       const byId = Object.fromEntries(
         result.models.map((model) => [model.rawId, model]),
@@ -329,10 +319,18 @@ describe('together native-thinking page that parses no evidence', () => {
       expect(glm?.requestMap?.replayReasoningContent).toBe(true)
       expect(glm?.absent?.capabilities).toBeUndefined()
       expect(glm?.absent?.requestMap).toBeUndefined()
-      expect(byId['org/reason-flag']?.absent).toMatchObject({
+      const flash = byId['zai-org/GLM-5.3-Flash']
+      expect(flash?.absent?.capabilities).toBeUndefined()
+      expect(flash?.absent?.requestMap).toBe('unavailable')
+      expect(byId['org/vision-only']?.absent).toMatchObject({
         capabilities: 'unavailable',
         requestMap: 'unavailable',
       })
+      // The listing states reasoning, so its fresh flags are not given up.
+      const flagged = byId['org/reason-flag']
+      expect(flagged?.capabilities).toEqual(['reasoning'])
+      expect(flagged?.absent?.capabilities).toBeUndefined()
+      expect(flagged?.absent?.requestMap).toBe('unavailable')
       expect(byId['BAAI/bge-large-en-v1.5']?.absent).toBeUndefined()
     } finally {
       restore()
@@ -342,14 +340,31 @@ describe('together native-thinking page that parses no evidence', () => {
   it('still rejects the strict all-pages load with the page URL', async () => {
     const { togetherNativeThinking } =
       await import('../together-native-thinking.ts')
-    const restore = installTogetherFetch(undefined, broken)
+    const restore = installTogetherFetch(undefined, LIST_DOCS)
     try {
-      await expect(togetherNativeThinking()).rejects.toThrow(
-        `together native thinking: parsed no evidence from ${DEEPSEEK}`,
-      )
+      await expect(togetherNativeThinking()).rejects.toThrow(NO_EVIDENCE)
     } finally {
       restore()
     }
+  })
+
+  it('keeps a replay-only row its map and earlier absences', async () => {
+    const { applyTogetherNativeThinking } =
+      await import('../together-native-thinking.ts')
+    const row = applyTogetherNativeThinking(
+      {
+        rawId: 'org/replay',
+        activity: 'chat',
+        absent: { reasoning: 'unavailable' },
+      },
+      [{ ids: [], replay: ['org/replay'], hash: 'h', url: 'u' }],
+      false,
+    )
+    expect(row.requestMap?.replayReasoningContent).toBe(true)
+    expect(row.absent).toEqual({
+      reasoning: 'unavailable',
+      capabilities: 'unavailable',
+    })
   })
 })
 
@@ -367,7 +382,7 @@ function jsonKv(): KVNamespace {
 
 function installTogetherFetch(
   docsFetches?: { count: number },
-  deepseekPage?: string,
+  kimiPage?: string,
 ): () => void {
   const original = globalThis.fetch
   globalThis.fetch = ((url: string, init?: RequestInit) => {
@@ -403,11 +418,6 @@ function installTogetherFetch(
       )
     }
     if (target.includes('.md') && docsFetches) docsFetches.count += 1
-    if (target.includes('/deepseek-v4-quickstart.md'))
-      return textResponse(
-        deepseekPage ??
-          nativeDocs['https://docs.together.ai/docs/deepseek-v4-quickstart.md'],
-      )
     if (target.includes('/serverless/models.md')) {
       return textResponse(LIST_DOCS)
     }
@@ -421,7 +431,7 @@ function installTogetherFetch(
       )
     }
     if (target.includes('/kimi-k3-quickstart.md'))
-      return textResponse(LIST_KIMI)
+      return textResponse(kimiPage ?? LIST_KIMI)
     if (target.includes('/glm-5.3-quickstart.md'))
       return textResponse(
         nativeDocs['https://docs.together.ai/docs/glm-5.3-quickstart.md'],

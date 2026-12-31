@@ -147,7 +147,8 @@ complete model capability allowlist; omission must not manufacture false flags.
   explicitly described as reasoning models; preserved thinking examples identify
   only GLM-5.3. Enable preserved thinking with clear_thinking=false and return
   reasoning_content unchanged. Flash does not inherit this replay claim.
-- https://docs.together.ai/docs/deepseek-v4-quickstart.md — own model ID is
+- https://docs.together.ai/docs/deepseek-v4-quickstart.md — retired: redirects to
+  /docs/serverless/models.md as of 2027-01-01 and is no longer read. It stated: own model ID is
   deepseek-ai/DeepSeek-V4-Pro-0813. During multi-turn function calling the host
   explicitly requires content, reasoning_content and tool_calls on the next
   request, even when the response exposes the reasoning alias. Plain turns do not

@@ -29,6 +29,7 @@ interface Evidence {
 }
 const normativeSentences = (text: string): string[] =>
   text
+    .replace(/^> ?/gm, '')
     .replace(/```[\s\S]*?```/g, '')
     .replace(/<[^>]+>/g, '')
     .split(/[.!?]\s+|\n/)
@@ -40,21 +41,10 @@ const modelsInSamples = (text: string): Array<string> => [
     ),
   ),
 ]
-/**
- * The lead paragraphs between the page title and its first section. Mintlify
- * prepends a "Documentation Index" banner with its own `## ` heading; once
- * that banner is not blockquoted, splitting the whole page at the first `## `
- * leaves an empty intro, so start at the `# ` title when the page has one.
- */
-export function pageIntro(markdown: string): string {
-  const title = markdown.search(/^# /m)
-  const body = title === -1 ? markdown : markdown.slice(title)
-  return body.split(/^## /m)[0] ?? ''
-}
 export function parseTogetherNativeThinking(
   markdown: string,
 ): Pick<Evidence, 'ids' | 'replay'> {
-  const intro = pageIntro(markdown)
+  const intro = markdown.split(/^## /m)[0] ?? ''
   const named = intro.match(/The model ID is `([^`]+)`/)?.[1]
   const ids = new Set<string>()
   if (named && /reasoning/i.test(intro)) ids.add(named)
@@ -127,8 +117,9 @@ const NATIVE_THINKING = z.object({
   url: z.string(),
 })
 
+// Not TOGETHER_DEEPSEEK_URL: Together retired that page, and it redirects to
+// the serverless catalogue, which states none of these facts.
 export const TOGETHER_NATIVE_THINKING_URLS = [
-  TOGETHER_DEEPSEEK_URL,
   TOGETHER_GLM_URL,
   TOGETHER_NATIVE_REASONING_URL,
   TOGETHER_KIMI_REPLAY_URL,
@@ -198,12 +189,22 @@ export function applyTogetherNativeThinking(
   const reason = docs.find((doc) => doc.ids.includes(model.rawId))
   const replay = docs.find((doc) => doc.replay.includes(model.rawId))
   // A page that failed may be the one stating this row's reasoning flag or
-  // replay field: keep the stored value of what no loaded page states.
+  // replay field: keep the stored value unless this poll already read one.
+  // `unavailable` covers the whole fact and wins over what the poll read.
+  const statesReasoning =
+    !!reason ||
+    model.unsupportedCapabilities?.includes('reasoning') ||
+    (isCapabilityMap(model.capabilities)
+      ? model.capabilities.reasoning !== undefined
+      : Array.isArray(model.capabilities) &&
+        model.capabilities.includes('reasoning'))
+  const statesReplay =
+    !!replay || typeof model.requestMap?.replayReasoningContent === 'boolean'
   const lost: Array<'capabilities' | 'requestMap'> = complete
     ? []
     : [
-        ...(reason ? [] : (['capabilities'] as const)),
-        ...(replay ? [] : (['requestMap'] as const)),
+        ...(statesReasoning ? [] : (['capabilities'] as const)),
+        ...(statesReplay ? [] : (['requestMap'] as const)),
       ]
   const withLost = (row: ModelInfo): ModelInfo =>
     lost.length > 0

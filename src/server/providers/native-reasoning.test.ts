@@ -252,7 +252,7 @@ it('uses Together own preserved-thinking wire and keeps undocumented sibling con
   expect(deep.replay).toEqual(['deepseek-ai/DeepSeek-V4-Pro-0813'])
   const model = applyTogetherNativeThinking(
     { rawId: 'deepseek-ai/DeepSeek-V4-Pro-0813', activity: 'chat' },
-    evidence,
+    [{ ...deep, url: TOGETHER_DEEPSEEK_URL, hash: 'fixture' }],
   )
   expect(model.requestMap?.replayReasoningContent).toBe(true)
   expect(model.requestMap?.thinking).toBeNull()
