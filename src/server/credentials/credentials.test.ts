@@ -85,6 +85,7 @@ describe('credential records', () => {
       new Date('2027-03-09T00:00:00Z'),
     )
     expect(stale.stale).toBe(true)
+    expect(stale.signup?.stale).toBe(false)
     expect(stale.methods.length).toBe(openai.methods.length)
     expect(
       staleCredentialCount('openai', new Date('2027-03-09T00:00:00Z')),

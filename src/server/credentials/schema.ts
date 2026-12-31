@@ -57,7 +57,7 @@ const methodFields = {
   }),
   runbook: z.string().meta({
     description:
-      'A few sentences of markdown. Starts from a person who already owns the account. No click-path. A human-only step is named so the agent stops and hands it back.',
+      'A few sentences of markdown. Starts from an account that exists, with the person signed in (signup says how it is created). No click-path. A human-only step is named so the agent stops and hands it back.',
   }),
   loginMethods: z.array(z.enum(credentialLoginMethods)).nullable().meta({
     description:
@@ -112,7 +112,7 @@ const signupFields = {
   }),
   runbook: z.string().meta({
     description:
-      "A few sentences of markdown. How an agent creates the account for its person, with that person's details. No click-path. A human-only step is named so the agent stops and hands it back.",
+      "A few sentences of markdown. How the account is created. An agent uses the person's details only with their consent, and some providers reserve the whole signup for the person. No click-path. A human-only step is named so the agent stops and hands it back.",
   }),
   loginMethods: methodFields.loginMethods,
   gates: z
@@ -149,7 +149,11 @@ export const credentialSignupSchema = credentialSignupInputSchema
         'True when verifiedAt is more than 90 days before the response. The signup is still served.',
     }),
   })
-  .meta({ id: 'CredentialSignup' })
+  .meta({
+    id: 'CredentialSignup',
+    description:
+      'How an account is created at this provider. The methods start from this account.',
+  })
 
 const recordFields = {
   provider: z
@@ -177,7 +181,7 @@ const recordFields = {
   }),
   signup: credentialSignupInputSchema.nullable().meta({
     description:
-      'How an agent creates the account. null when the source says nothing about creating an account. The reason is a comment in the provider file, not a served field.',
+      'How the account is created. null when the source says nothing about creating an account. The reason is a comment in the provider file, not a served field.',
   }),
   freeCredit: z.string().nullable().meta({
     description:
@@ -224,7 +228,7 @@ export const credentialRecordSchema = z
     }),
     signup: credentialSignupSchema.nullable().meta({
       description:
-        'How an agent creates the account, with stale set from verifiedAt. null when the source says nothing about creating an account.',
+        'How the account is created, with stale set from verifiedAt. null when the source says nothing about creating an account.',
     }),
     stale: z.boolean().meta({
       description:
