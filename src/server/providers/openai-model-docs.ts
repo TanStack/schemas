@@ -491,9 +491,9 @@ export interface OpenAiServiceTierDoc {
  * lever the short row also leaves blank stays unpriced. A long-context
  * dash on a lever the short row prices, while another long-context cell
  * is priced, drops that model from the tier. The other rows still load.
- * A flagship section that names Flex nowhere has no flex sheets.
- * A tab label may carry surrounding spaces or a CRLF line end; the
- * label text itself must still be exactly the tier name.
+ * A tier label is a line that is exactly the tier name, bare ("Fast") or
+ * as a markdown heading ("#### Flex", which sits inside the Batch tab).
+ * Surrounding spaces and a CRLF line end are allowed.
  */
 export function parseOpenAiServiceTiers(
   markdown: string,
@@ -501,32 +501,28 @@ export function parseOpenAiServiceTiers(
   const end = markdown.search(/\nMultimodal models\b/)
   const flagship = end < 0 ? markdown : markdown.slice(0, end)
   const threshold = longContextThreshold(flagship, markdown)
-  // OpenAI is winding Flex down and adds it to no new model. A flagship
-  // section that names Flex nowhere states no Flex price, so no model gets
-  // a flex sheet. One that still names Flex without its tier heading has
-  // changed shape, and `tierRows` throws.
-  const flexListed = /\bFlex\b/.test(flagship)
-  const flex = flexListed ? tierRows(flagship, 'Flex', threshold) : {}
+  const flex = tierRows(flagship, 'Flex', threshold)
   const priority = tierRows(flagship, 'Fast', threshold)
-  if (
-    (flexListed && Object.keys(flex).length === 0) ||
-    Object.keys(priority).length === 0
-  ) {
+  if (Object.keys(flex).length === 0 || Object.keys(priority).length === 0) {
     throw new Error('openai pricing page: flex or fast table parsed nothing')
   }
   return { flex, priority }
 }
 
 /**
- * The flagship tables' "Short context: ≤272K input tokens. Long context:
- * >272K input tokens." sentence. A page that no longer reads that way
- * throws with where the sentence is, or that it is gone, quoting the
- * served words so the parser change can be made from them.
+ * The flagship tables' long-context threshold, in either wording OpenAI has
+ * served: "Short context: ≤272K input tokens. Long context: >272K input
+ * tokens." or "requests with up to 272,000 input tokens, … Above 272,000
+ * input tokens, …". Both numbers must agree. Any other wording throws.
  */
 function longContextThreshold(flagship: string, markdown: string): number {
-  const stated = flagship.match(
-    /short context:\s*≤\s*([\d,.]+\s*[km]?)\s*input tokens\.\s*long context:\s*>\s*([\d,.]+\s*[km]?)/i,
-  )
+  const stated =
+    flagship.match(
+      /short context:\s*≤\s*([\d,.]+\s*[km]?)\s*input tokens\.\s*long context:\s*>\s*([\d,.]+\s*[km]?)/i,
+    ) ??
+    flagship.match(
+      /requests with up to\s+([\d,]+)\s*input tokens[^.]*\.\s*above\s+([\d,]+)\s*input tokens/i,
+    )
   const short = tokenCount(stated?.[1])
   const long = tokenCount(stated?.[2])
   if (short === null || short !== long || short <= 0) {
@@ -546,7 +542,7 @@ function thresholdLocation(flagship: string, markdown: string): string {
         .replace(/\s+/g, ' ')
         .trim(),
     )
-  const sentence = /short context:/i
+  const sentence = /short context:|requests with up to/i
   const inFlagship = flagship.search(sentence)
   if (inFlagship >= 0) {
     return `flagship section (${flagship.length} chars) reads ${quote(flagship, inFlagship)}`
@@ -555,7 +551,7 @@ function thresholdLocation(flagship: string, markdown: string): string {
   if (inPage >= 0) {
     return `flagship section ends at char ${flagship.length} ("Multimodal models"), before ${quote(markdown, inPage)} at char ${inPage}`
   }
-  return `no "Short context:" sentence on the page (flagship section ${flagship.length} of ${markdown.length} chars)`
+  return `no threshold sentence on the page (flagship section ${flagship.length} of ${markdown.length} chars)`
 }
 
 function tierRows(
@@ -565,7 +561,7 @@ function tierRows(
 ): Record<string, TokenServiceTier> {
   const names = PRICING_TIER_NAMES.join('|')
   const block = new RegExp(
-    `(?:^|\\n)[ \\t]*${name}[ \\t]*\\r?\\n([\\s\\S]*?)(?=\\n[ \\t]*(?:${names})[ \\t]*\\r?\\n|$)`,
+    `(?:^|\\n)[ \\t]*(?:#{1,6} )?${name}[ \\t]*\\r?\\n([\\s\\S]*?)(?=\\n[ \\t]*(?:#{1,6} )?(?:${names})[ \\t]*\\r?\\n|$)`,
   ).exec(flagship)?.[1]
   if (block === undefined) {
     throw new Error(`openai pricing page: no ${name} tier`)

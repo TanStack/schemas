@@ -1324,30 +1324,64 @@ Ultrafast
     expect(doc.flex['gpt-5-mini']?.rates.input_tokens).toBe(0.125 / 1e6)
   })
 
-  // Production (2026-12-13 to 12-14, 27 failures over 24 polls; again
-  // 2026-12-15 00:15 to 06:00, 31 failures over 24 polls): "openai pricing
-  // page: no Flex tier". The served page had announced it was winding Flex
-  // down. This is the 2026-12-07 page with its Flex tier block (heading,
-  // tables and wind-down footnote) cut out.
-  it('loads Fast sheets when the flagship section no longer names Flex', () => {
-    const served = readFileSync(
-      new URL('./fixtures/openai-pricing.md.txt', import.meta.url),
+  // The page as served on 2027-01-01: the threshold sentence is reworded and
+  // Flex is a "#### Flex" heading inside the Batch tab.
+  describe('page served 2027-01-01', () => {
+    const live = readFileSync(
+      new URL('./fixtures/openai-pricing-2027-01-01.md.txt', import.meta.url),
       'utf8',
     )
-    const start = served.indexOf('\nFlex\n')
-    const end = served.indexOf('\nFast\n', start)
-    expect(start).toBeGreaterThan(0)
-    expect(end).toBeGreaterThan(start)
-    const withoutFlex = served.slice(0, start) + served.slice(end)
-    const flagship = withoutFlex.slice(
-      0,
-      withoutFlex.search(/\nMultimodal models\b/),
-    )
-    expect(flagship).not.toMatch(/\bFlex\b/)
-    const doc = parseOpenAiServiceTiers(withoutFlex)
-    expect(doc.flex).toEqual({})
-    expect(Object.keys(doc.priority).length).toBeGreaterThan(0)
-    expect(doc.priority['gpt-5.5']?.rates.input_tokens).toBeGreaterThan(0)
+
+    it('prices Flex and Fast with the reworded threshold', () => {
+      const doc = parseOpenAiServiceTiers(live)
+      expect(Object.keys(doc.flex)).toHaveLength(16)
+      expect(Object.keys(doc.priority)).toHaveLength(20)
+      expect(doc.flex['gpt-6-astra']).toEqual({
+        rates: {
+          input_tokens: 5 / 1e6,
+          output_tokens: 25 / 1e6,
+          cache_read_tokens: 0.5 / 1e6,
+          cache_write_tokens: 6.25 / 1e6,
+        },
+        tiers: [
+          {
+            minPromptTokens: 272_000,
+            rates: {
+              input_tokens: 10 / 1e6,
+              output_tokens: 37.5 / 1e6,
+              cache_read_tokens: 1 / 1e6,
+              cache_write_tokens: 12.5 / 1e6,
+            },
+          },
+        ],
+      })
+      expect(doc.priority['gpt-6.3-astra']?.rates.input_tokens).toBe(16 / 1e6)
+      expect(doc.priority['gpt-6.3-astra']?.tiers?.[0]?.minPromptTokens).toBe(
+        272_000,
+      )
+    })
+
+    it('does not read Batch rows as Flex', () => {
+      const { flex } = parseOpenAiServiceTiers(live)
+      for (const id of ['gpt-6.3-astra', 'gpt-6.2-sol', 'gpt-5.2-pro']) {
+        expect(live).toContain(`\n| ${id} |`)
+        expect(flex[id]).toBeUndefined()
+      }
+    })
+
+    it('throws when the two threshold numbers disagree', () => {
+      expect(() =>
+        parseOpenAiServiceTiers(
+          live.replace('Above 272,000 input', 'Above 300,000 input'),
+        ),
+      ).toThrow('openai pricing page: no long-context threshold')
+    })
+
+    it('throws when the Flex heading is renamed', () => {
+      expect(() =>
+        parseOpenAiServiceTiers(live.replace('#### Flex', '#### Economy')),
+      ).toThrow('openai pricing page: no Flex tier')
+    })
   })
 
   it('still throws when the flagship section names Flex without its tier heading', () => {
@@ -1356,9 +1390,7 @@ Ultrafast
     ).toThrow('openai pricing page: no Flex tier')
   })
 
-  // The same capture with only the Flex tab label removed: the leftover
-  // "### Flex pricing data" heading still names the tier, so the page has
-  // changed shape and nothing is read as retired.
+  // "### Flex pricing data" is a table heading, not the tier label.
   it('still throws when the Flex table heading stays without its tab label', () => {
     const served = readFileSync(
       new URL('./fixtures/openai-pricing.md.txt', import.meta.url),
@@ -1370,9 +1402,6 @@ Ultrafast
     ).toThrow('openai pricing page: no Flex tier')
   })
 
-  // The fix job could not fetch the live page (no egress), so a label
-  // that only gained whitespace or a CRLF is covered too: it is the same
-  // tier and must not read as a missing one.
   it('reads tab labels with trailing whitespace or CRLF line ends', () => {
     const served = readFileSync(
       new URL('./fixtures/openai-pricing.md.txt', import.meta.url),
@@ -1462,9 +1491,8 @@ Ultrafast
       12.5 / 1e6,
     )
   })
-  // The live page could not be read for this fix (job egress blocks
-  // developers.openai.com), so these cases start from the 2026-12-07
-  // fixture and pin what the error says about the threshold sentence.
+
+  // Cases start from the 2026-12-07 fixture.
   describe('long-context threshold errors', () => {
     const served = readFileSync(
       new URL('./fixtures/openai-pricing.md.txt', import.meta.url),
@@ -1496,7 +1524,7 @@ Ultrafast
       expect(() =>
         parseOpenAiServiceTiers(served.replace(sentence, '')),
       ).toThrow(
-        /^openai pricing page: no long-context threshold; no "Short context:" sentence on the page \(flagship section \d+ of \d+ chars\)$/,
+        /^openai pricing page: no long-context threshold; no threshold sentence on the page \(flagship section \d+ of \d+ chars\)$/,
       )
     })
   })
