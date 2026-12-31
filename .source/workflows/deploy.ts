@@ -5,7 +5,7 @@
 // pull request) in the `production` CI environment. The forge holds
 // CLOUDFLARE_API_TOKEN outside the container; the job sees a placeholder.
 // After Deploy, syncWorkerSecrets() writes the other declared secrets
-// onto the production Worker. A missing value skips the job.
+// onto the production Worker. A missing one is not synced.
 import {
   defineWorkflow,
   manual,
@@ -64,8 +64,10 @@ const WORKER_SECRETS = [
   'XAI_API_KEY',
 ] as const
 
+// Optional: the job never uses these, the forge syncs them. The CI runner
+// fails a job whose required secret has no host, before the sync runs.
 const workerSecretBindings = Object.fromEntries(
-  WORKER_SECRETS.map((name) => [name, {}]),
+  WORKER_SECRETS.map((name) => [name, { optional: true }]),
 )
 
 export default defineWorkflow('deploy', {
@@ -101,8 +103,8 @@ export default defineWorkflow('deploy', {
     { name: 'Build', run: 'pnpm run build' },
     // D1 migrations, then wrangler deploy.
     { name: 'Deploy', run: 'pnpm run deploy:ci' },
-    // Edits the version that was just deployed. Declared secrets are
-    // required, so a missing production value skips the job first.
+    // Edits the version that was just deployed. Its log names each secret
+    // it synced: a secret with no production value is left out.
     syncWorkerSecrets(),
   ],
 })
