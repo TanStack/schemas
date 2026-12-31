@@ -22,19 +22,20 @@ export const record: CredentialInput = {
       {
         kind: 'terms',
         detail:
-          'Continuing agrees to the Terms of Service and Privacy Policy, which restrict scripts that interact with the Services. The person signs in and accepts them.',
+          'Continuing agrees to the Terms of Service and Privacy Policy, which restrict scripts that interact with the Services. The person signs in and accepts them. https://fal.ai/terms',
       },
       {
         kind: 'card',
         detail:
-          'The terms require credits purchased in advance, and free credits cannot be used through the API. The person pays by card or ACH.',
+          'The terms require credits purchased in advance, and free credits cannot be used through the API. The person pays by card or ACH. https://fal.ai/terms',
       },
     ],
-    sourceUrl: 'https://fal.ai/terms',
+    sourceUrl: 'https://fal.ai/login',
     derivation: 'docs',
     verifiedAt: '2026-12-13',
   },
-  freeCredit: null,
+  freeCredit:
+    'Free credits and coupons work only in Sandbox and the Playground, not through the API. No amount is recorded. https://fal.ai/docs/documentation/model-apis/sandbox',
   methods: [
     {
       kind: 'browser',

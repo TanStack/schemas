@@ -112,7 +112,7 @@ const signupFields = {
   }),
   runbook: z.string().meta({
     description:
-      "A few sentences of markdown. How an agent creates the account for its person, with that person's details and consent. No click-path. A human-only step is named so the agent stops and hands it back.",
+      "A few sentences of markdown. How the account is created. An agent uses the person's details only with their consent, and some providers reserve the whole signup for the person. No click-path. A human-only step is named so the agent stops and hands it back.",
   }),
   loginMethods: methodFields.loginMethods,
   gates: z
@@ -181,7 +181,7 @@ const recordFields = {
   }),
   signup: credentialSignupInputSchema.nullable().meta({
     description:
-      'How an agent creates the account. null when the source says nothing about creating an account. The reason is a comment in the provider file, not a served field.',
+      'How the account is created. null when the source says nothing about creating an account. The reason is a comment in the provider file, not a served field.',
   }),
   freeCredit: z.string().nullable().meta({
     description:
@@ -228,7 +228,7 @@ export const credentialRecordSchema = z
     }),
     signup: credentialSignupSchema.nullable().meta({
       description:
-        'How an agent creates the account, with stale set from verifiedAt. null when the source says nothing about creating an account.',
+        'How the account is created, with stale set from verifiedAt. null when the source says nothing about creating an account.',
     }),
     stale: z.boolean().meta({
       description:

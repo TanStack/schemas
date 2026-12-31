@@ -13,7 +13,7 @@ export const record: CredentialInput = {
   signup: {
     url: 'https://console.byteplus.com/auth/signup',
     runbook:
-      'The account is created at https://console.byteplus.com/auth/signup with an email, a user name of 5 to 20 characters that starts with a letter, and a password. The Acceptable Use Policy says not to use automated functionality to interact with the services unless BytePlus expressly permits it, and the terms allow one account per email address, so the person submits these forms. Next is the account profile, required before ordering and billing. The sign-up guide at https://docs.byteplus.com/en/docs/Account/sign-up-and-verify-byteplus-account lists personal or business, organisation name, full name, country or region, address, postal code, and phone number. The phone number is verified by a one-time password, and the account type and country cannot be changed after the profile is submitted. A personal account can use ModelArk. Then billing information, a card or PayPal: the Terms of Service require a valid form of payment. New users get a free inference quota. ModelArk is offered only in the countries on its availability page. Real name verification applies only to organisations that use mainland China nodes.',
+      'The account is created at https://console.byteplus.com/auth/signup with an email, a user name of 5 to 20 characters that starts with a letter, and a password. The Acceptable Use Policy says not to use automated functionality to interact with the services unless BytePlus expressly permits it, and the terms allow one account per email address, so the person submits these forms. Next is the account profile, required before ordering and billing. The sign-up guide at https://docs.byteplus.com/en/docs/Account/sign-up-and-verify-byteplus-account lists the profile fields. The account type page at https://docs.byteplus.com/en/docs/Account/Introduction_to_Byteplus_account_type says a business account needs an organisation name, full name, address, and a phone number verified by one-time password, while a personal account needs no street address, and a postal code and phone verification only in some countries. The account type and country cannot be changed after the profile is submitted. A personal account can use ModelArk. New users get a free inference quota for registering. Buying services beyond it needs billing information, a card or PayPal. ModelArk is offered only in the countries on its availability page. Real name verification applies only to organisations that use mainland China nodes.',
     loginMethods: ['email'],
     gates: [
       {
@@ -24,12 +24,12 @@ export const record: CredentialInput = {
       {
         kind: 'phone',
         detail:
-          'The account profile verifies the phone number by one-time password. The person receives and enters it.',
+          'A business account verifies a phone number by one-time password. A personal account does so only in some countries. The person receives and enters it.',
       },
       {
         kind: 'card',
         detail:
-          'The Terms of Service require a valid form of payment, a credit card, debit card, or PayPal, added as billing information. The person adds it.',
+          'The Terms of Service require a valid form of payment, and the billing page asks for one before services are bought or billed automatically. The free quota pages do not mention one. The person adds it. https://docs.byteplus.com/en/docs/byteplus-platform/billing_account',
       },
       {
         kind: 'region',
@@ -43,13 +43,13 @@ export const record: CredentialInput = {
     verifiedAt: '2026-12-13',
   },
   freeCredit:
-    'The quick start says the free tier needs no card. It states no credit amount.',
+    'New users get a free inference quota for registering. The Free Tokens Only mode page states 500k free tokens. https://docs.byteplus.com/en/docs/modelark/free-inference-quota',
   methods: [
     {
       kind: 'browser',
       summary: 'Create a ModelArk API key in the console for one region.',
       runbook:
-        "The person is signed in to the ModelArk console. Open the API key page for the region the calls will use. The overview links https://ai.byteplus.com/ark/region:ap-southeast-1/apikey for ap-southeast-1. Switch the project if the calls should bill there, create a key, and copy it. A key only authenticates resources in that project and region. Set ARK_API_KEY. The region choice is the person's. The quick start says the free tier needs no card.",
+        "The person is signed in to the ModelArk console. Open the API key page for the region the calls will use. The overview links https://ai.byteplus.com/ark/region:ap-southeast-1/apikey for ap-southeast-1. Switch the project if the calls should bill there, create a key, and copy it. A key only authenticates resources in that project and region. Set ARK_API_KEY. The region choice is the person's.",
       loginMethods: null,
       gates: [
         {

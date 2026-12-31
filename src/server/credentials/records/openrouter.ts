@@ -35,7 +35,8 @@ export const record: CredentialInput = {
     derivation: 'docs',
     verifiedAt: '2026-12-13',
   },
-  freeCredit: null,
+  freeCredit:
+    'The FAQ says new users get a small free allowance and states no amount. Free models are limited to 50 requests a day until 10 credits are bought.',
   methods: [
     {
       kind: 'api',

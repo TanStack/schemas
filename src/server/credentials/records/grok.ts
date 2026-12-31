@@ -19,10 +19,10 @@ export const record: CredentialInput = {
       {
         kind: 'card',
         detail:
-          'The account must be loaded with prepaid credits before the API works. The person buys them, and the card is kept on file.',
+          'The account must be loaded with prepaid credits before the API works. The person buys them. https://docs.grok.com/developers/quickstart',
       },
     ],
-    sourceUrl: 'https://docs.grok.com/developers/quickstart',
+    sourceUrl: 'https://docs.x.ai/developers/faq/accounts',
     derivation: 'docs',
     verifiedAt: '2026-12-13',
   },

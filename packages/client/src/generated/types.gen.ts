@@ -715,7 +715,7 @@ export type CredentialSignup = {
    */
   url: string
   /**
-   * A few sentences of markdown. How an agent creates the account for its person, with that person's details and consent. No click-path. A human-only step is named so the agent stops and hands it back.
+   * A few sentences of markdown. How the account is created. An agent uses the person's details only with their consent, and some providers reserve the whole signup for the person. No click-path. A human-only step is named so the agent stops and hands it back.
    */
   runbook: string
   /**
@@ -799,7 +799,7 @@ export type CredentialRecord = {
    */
   consoleUrl: string | null
   /**
-   * How an agent creates the account, with stale set from verifiedAt. null when the source says nothing about creating an account.
+   * How the account is created, with stale set from verifiedAt. null when the source says nothing about creating an account.
    */
   signup: CredentialSignup | null
   /**

@@ -31,7 +31,8 @@ export const record: CredentialInput = {
     derivation: 'docs',
     verifiedAt: '2026-12-13',
   },
-  freeCredit: null,
+  freeCredit:
+    'The Free plan is $0 with 10k credits a month. ElevenLabs pages disagree on API use: a help page says free plans do not include API key usage, and the developer API page says they do.',
   methods: [
     {
       kind: 'api',

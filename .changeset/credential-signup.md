@@ -1,5 +1,5 @@
 ---
-'@modelschemas/client': minor
+'@modelschemas/client': patch
 ---
 
-Credential records say how an account is created: `signup` (URL, runbook, sign-in options, gates) replaces the flat `signupUrl`. `staleCredentials` counts a stale signup the same way as a method. See docs/api-changes.md.
+`CredentialSignup` and credential runbook descriptions: a signup says how the account is created and which steps are the person's, and a method starts from an account that exists.

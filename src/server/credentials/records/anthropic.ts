@@ -23,7 +23,7 @@ export const record: CredentialInput = {
       {
         kind: 'terms',
         detail:
-          "The Usage Policy prohibits automation in account creation, and continuing agrees to the Commercial Terms and Usage Policy. The whole signup is the person's.",
+          "The Usage Policy prohibits automation in account creation, and continuing agrees to the Commercial Terms and Usage Policy. The whole signup is the person's. https://www.anthropic.com/legal/aup",
       },
       {
         kind: 'email',
@@ -33,7 +33,7 @@ export const record: CredentialInput = {
       {
         kind: 'card',
         detail:
-          'The API needs prepaid credits, minimum $5, with no free tier or free credit for a new account. The person pays.',
+          'The API needs prepaid credits, minimum $5, with no free tier or free credit for a new account. The person pays. https://platform.claude.com/docs/en/about-claude/pricing',
       },
       {
         kind: 'region',
@@ -41,11 +41,12 @@ export const record: CredentialInput = {
           'Anthropic supports access only from its listed countries and regions. The person confirms where they are. https://platform.claude.com/docs/en/api/supported-regions',
       },
     ],
-    sourceUrl: 'https://www.anthropic.com/legal/aup',
+    sourceUrl: 'https://platform.claude.com/',
     derivation: 'docs',
     verifiedAt: '2026-12-13',
   },
-  freeCredit: null,
+  freeCredit:
+    'The pricing page says the API has no free tier and new accounts get no free credits. Max, Ultra, and Team subscribers can claim monthly API credits: https://platform.claude.com/docs/en/about-claude/api-credits-for-subscribers',
   methods: [
     {
       kind: 'browser',
