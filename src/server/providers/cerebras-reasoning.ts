@@ -264,7 +264,7 @@ function behaviorKind(
     )
   }
   if (/^not supported\.?$/i.test(cell)) return 'reject'
-  if (/^selects\b/i.test(cell) || /^enables reasoning\b/i.test(cell)) {
+  if (/^selects?\b/i.test(cell) || /^enables reasoning\b/i.test(cell)) {
     return 'accept'
   }
   throw new Error(`cerebras reasoning: ${id} unread behavior: ${cell}`)
