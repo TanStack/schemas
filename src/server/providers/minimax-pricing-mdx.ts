@@ -10,9 +10,8 @@
  * (`self.__next_f.push([1,"…"])`, a JSON string). Its
  * `_createMdxContent` returns a JSX tree: values are
  * template literals with no `${…}`, and a key that is not an identifier is
- * a double-quoted string. Since 2026-12-13 an asset path (an image `src`)
- * is Mintlify's guard `(typeof _mintAsset===…?_mintAsset(…):…)`, read as
- * the path when both branches name the same literal.
+ * a double-quoted string. A callout's `icon` is wrapped in Mintlify's asset
+ * call (`ASSET_CALL`, first seen 2026-12-12), read as its argument.
  *
  * This parses that tree and renders the `## <heading>` section back to the
  * MDX `parseMinimaxPricing` reads: tabs, accordions, callouts, and headings
@@ -55,6 +54,9 @@ const ESCAPES: Record<string, string> = {
   '`': '`',
   $: '$',
 }
+
+/** `_mintAsset`, or the identity where it is not defined, called on a value. */
+const ASSET_CALL = '(typeof _mintAsset===`function`?_mintAsset:value=>value)('
 
 /** A reader over the subset of JS the MDX compiler emits for a body. */
 class MdxReader {
@@ -167,48 +169,14 @@ class MdxReader {
     return { kind: 'element', type, props }
   }
 
-  /**
-   * Mintlify's asset guard: `(typeof _mintAsset===` the literal `function`,
-   * `?_mintAsset(` a path literal `):` the same path literal `)`. Its value
-   * is that path, read only when both branches state the same literal.
-   * Any other parenthesised expression is not read.
-   */
-  private mintAsset(): string {
-    const start = this.at
-    this.expect('(')
-    if (!this.next('typeof')) {
-      this.at = start
-      this.fail('an unreadable value')
-    }
-    this.expect('_mintAsset')
-    this.expect('===')
-    this.skip()
-    if (this.source[this.at] !== '`' || this.literal() !== 'function') {
-      this.fail('an unreadable `_mintAsset` guard')
-    }
-    this.expect('?')
-    this.expect('_mintAsset(')
-    const resolved = this.assetPath()
-    this.expect(')')
-    this.expect(':')
-    const plain = this.assetPath()
-    if (plain !== resolved) {
-      this.fail('a `_mintAsset` guard whose branches name two paths')
-    }
-    this.expect(')')
-    return plain
-  }
-
-  private assetPath(): string {
-    this.skip()
-    if (this.source[this.at] !== '`') this.fail('an unreadable asset path')
-    return this.literal()
-  }
-
   value(): MdxValue {
     this.skip()
     const char = this.source[this.at]
-    if (char === '(') return this.mintAsset()
+    if (this.next(ASSET_CALL)) {
+      const argument = this.value()
+      this.expect(')')
+      return argument
+    }
     if (char === '`') return this.literal()
     if (char === '"') return this.string()
     if (char === '[') return this.array()
@@ -344,7 +312,7 @@ type PropCheck = (value: MdxValue) => boolean
 
 const anyText: PropCheck = (value) =>
   typeof value === 'string' && !/["\n]/.test(value)
-/** `style:{key:`value`}` with exactly these keys, each value allowed. */
+/** `style:{key:`value`}` with only these keys, each value (or number) allowed. */
 const style =
   (allowed: Record<string, RegExp>): PropCheck =>
   (value) =>
@@ -355,9 +323,14 @@ const style =
     Object.entries(value.props).every(([key, prop]) => {
       const pattern = allowed[key]
       return (
-        pattern !== undefined && typeof prop === 'string' && pattern.test(prop)
+        pattern !== undefined &&
+        (typeof prop === 'string' || typeof prop === 'number') &&
+        pattern.test(String(prop))
       )
     })
+
+/** A length no shorter than zero: spacing, which cannot hide text. */
+const REM = /^\d+(?:\.\d+)?rem$/
 
 /**
  * The props each element may carry beside `children`. Any other prop, or
@@ -372,9 +345,12 @@ const PROPS: Record<string, Record<string, PropCheck>> = {
   del: {},
   code: {},
   br: {},
-  ol: {},
+  ol: {
+    className: (value) => value === 'mint-list-decimal',
+    style: style({ margin: /^0$/, paddingLeft: REM }),
+  },
   ul: {},
-  li: {},
+  li: { style: style({ margin: /^0$/, marginTop: /^0$/, marginBottom: REM }) },
   a: { href: anyText },
   Tabs: {},
   Tab: { title: anyText, id: anyText },

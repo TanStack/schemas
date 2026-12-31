@@ -54,6 +54,13 @@ export interface MinimaxPlatform {
   currency?: string
   /** `## <heading>` of the token-price tables. */
   priceSection: string
+  /** The section's own `### ` headings whose tables are standard prices. */
+  priceSubheadings: Array<string>
+  /**
+   * What follows the id in a row priced for another host than this
+   * platform's API: the row is skipped, not a second price for the id.
+   */
+  otherHost?: RegExp
   /** Title of the standard-tier `<Tab>`; every other tab is dropped. */
   standardTab: string
   /**
@@ -104,6 +111,9 @@ export const MINIMAX: MinimaxPlatform = {
   chatSpecUrl: MINIMAX_CHAT_SPEC_URL,
   pricingUrl: MINIMAX_PRICING_URL,
   priceSection: 'LLM',
+  priceSubheadings: ['Official Models', 'Third-Party Models'],
+  // Served from api-us.minimax.io, which the SDK page calls optional.
+  otherHost: /^<br \/><span[^>]*>US Hosting \(by partners\)<\/span>$/,
   standardTab: 'Standard',
   legacyAccordion: 'Legacy Models',
   modelHeader: '**Model**',
@@ -141,6 +151,7 @@ export const MINIMAX_CN: MinimaxPlatform = {
   pricingUrl: `${DOCS_CN}/pricing/overview`,
   currency: 'CNY',
   priceSection: '语言模型',
+  priceSubheadings: ['官方模型', '三方模型'],
   standardTab: '标准',
   legacyAccordion: '历史模型',
   modelHeader: '**模型**',
@@ -415,11 +426,11 @@ export interface MinimaxRates {
  * What it cannot attribute it refuses. Nothing is priced when a `<Tab`
  * other than the standard one survives, a tab or accordion nests another,
  * a price row sits in a callout (`<Note>`, `<Info>`, …), or the section
- * holds a heading of its own: markdown, `<h1>`–`<h6>`, or a line that is
- * bold text alone (`**Batch API**`). A model gets no price when a
- * row of its has text beside the id that is not a bound or the permanent
- * badge, a price cell that does not read, a second base row, or a
- * repeated tier threshold.
+ * holds a heading of its own that is not in `priceSubheadings`: markdown,
+ * `<h1>`–`<h6>`, or a line that is bold text alone (`**Batch API**`). A
+ * model gets no price when a row of its has text beside the id that is not
+ * a bound or the permanent badge (an `otherHost` row is skipped), a price
+ * cell that does not read, a second base row, or a repeated tier threshold.
  */
 export function parseMinimaxPricing(
   markdown: string,
@@ -442,7 +453,11 @@ export function parseMinimaxPricing(
   // tier's table under the same headers. A tab nested in a dropped one
   // ends the strip early and leaves a `</Tab>` with no standard opening.
   const standard = `<Tab title="${platform.standardTab}">`
-  const content = tabbed.slice(tabbed.indexOf('\n'))
+  const content = tabbed
+    .slice(tabbed.indexOf('\n'))
+    .replace(/^### (.+)$/gm, (line, title: string) =>
+      platform.priceSubheadings.includes(title) ? '' : line,
+    )
   if (
     /<Tab(?!s>)/.test(tabbed.replaceAll(standard, '')) ||
     tabbed.split(standard).length !== tabbed.split('</Tab>').length ||
@@ -490,7 +505,7 @@ export function parseMinimaxPricing(
     }
     const model = cells[0]?.match(MODEL_CELL)
     const id = model?.[1]
-    if (!id) continue
+    if (!id || platform.otherHost?.test(model[2] ?? '')) continue
     // A struck price without a `Permanent` badge may be a promotion that
     // ends: the model gets no card.
     const struck = cells.some((cell) => cell.includes('~~'))

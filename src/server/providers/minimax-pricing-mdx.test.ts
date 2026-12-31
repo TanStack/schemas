@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest'
 
 import {
+  MINIMAX_CN_PRICING_LLM_2027_MDX,
   MINIMAX_CN_PRICING_LLM_MDX,
   MINIMAX_PRICING_AUDIO_MDX,
+  MINIMAX_PRICING_LLM_2027_MDX,
   MINIMAX_PRICING_LLM_MDX,
+  MINIMAX_PRICING_WARNING_MDX,
   minimaxPricingHtml,
   minimaxPricingRscHtml,
 } from './fixtures/minimax-docs.ts'
@@ -204,99 +207,68 @@ describe('minimaxPricingSection', () => {
     )
   })
 
-  // 2026-12-13 (ingest_failed x29): the live page failed at
-  //   (typeof _mintAsset===`function`?_mintAss
-  // the first 40 characters of Mintlify's asset guard on an image src.
-  // The rest of the guard below is its shape; the path is a stand-in.
-  const ASSET =
-    '(typeof _mintAsset===`function`?_mintAsset(`/images/pricing/banner.png`):`/images/pricing/banner.png`)'
-  const IMAGE = `_jsx(_components.p,{children:_jsx(_components.img,{src:${ASSET},alt:\`Pricing\`})})`
+  const LIVE = minimaxPricingHtml(
+    MINIMAX_PRICING_LLM_2027_MDX,
+    MINIMAX_PRICING_WARNING_MDX,
+  )
 
-  it('reads a page whose image src is a _mintAsset guard', () => {
-    const imaged = minimaxPricingHtml(
-      MINIMAX_PRICING_LLM_MDX,
-      MINIMAX_PRICING_AUDIO_MDX.replace(/\]\}\)$/, `,${IMAGE}]})`),
-    )
-    expect(imaged).toContain('typeof _mintAsset===`function`?_mintAsset(')
-    expect(section(imaged)).toBe(section(EN))
-    expect([...prices(imaged)]).toEqual([...prices(EN)])
+  it('prices the 2027-01-01 page, past an asset call on a callout icon', () => {
+    expect(LIVE).toContain('_mintAsset:value=>value)(_jsx(')
+    const live = prices(LIVE)
+    // DeepSeek-Flash has a peak and an off-peak price, so it gets no card.
+    expect([...live.keys()]).toEqual([
+      'MiniMax-M4',
+      'MiniMax-M4-Highspeed',
+      'MiniMax-M3.1-Flash',
+      'MiniMax-M3',
+    ])
+    // The default host's price, not the US Hosting row's $1.20 and $4.65.
+    expect(live.get('MiniMax-M4')).toEqual({
+      base: {
+        input_tokens: 0.8 / 1e6,
+        output_tokens: 3.1 / 1e6,
+        cache_read_tokens: 0.05 / 1e6,
+      },
+      tiers: [],
+    })
+    expect(live.get('MiniMax-M4-Highspeed')?.base.input_tokens).toBe(1.6 / 1e6)
+    expect(live.get('MiniMax-M3')).toEqual(prices(EN).get('MiniMax-M3'))
   })
 
-  it('reads a page whose _mintAsset image comes before the price section', () => {
-    // The error quoted the guard as the reader met it, before the heading.
-    expect(ASSET.slice(0, 40)).toBe('(typeof _mintAsset===`function`?_mintAss')
-    const intro =
-      '_jsxs(`section`,{id:`overview`,children:[_jsx(Heading,{level:`2`,id:`overview`,children:`Overview`}),' +
-      IMAGE +
-      ']})'
-    const imaged = minimaxPricingHtml(
-      intro,
-      MINIMAX_PRICING_LLM_MDX,
-      MINIMAX_PRICING_AUDIO_MDX,
-    )
-    expect(section(imaged)).toBe(section(EN))
-    expect([...prices(imaged)]).toEqual([...prices(EN)])
-  })
-
-  it('throws on an image inside the price section', () => {
-    const imaged = minimaxPricingHtml(
-      MINIMAX_PRICING_LLM_MDX.replace(/\]\}\)$/, `,${IMAGE}]})`),
-    )
-    expect(() => section(imaged)).toThrow('minimax: <img>')
-  })
-
-  it('throws on a _mintAsset guard whose branches name two paths', () => {
-    const split = minimaxPricingHtml(
-      MINIMAX_PRICING_LLM_MDX,
-      MINIMAX_PRICING_AUDIO_MDX.replace(
-        /\]\}\)$/,
-        `,${IMAGE.replace(':`/images/pricing/banner.png`', ':`/images/other.png`')}]})`,
+  it('prices the 2027-01-01 China page', () => {
+    const live = prices(
+      minimaxPricingHtml(
+        MINIMAX_CN_PRICING_LLM_2027_MDX,
+        MINIMAX_PRICING_WARNING_MDX,
       ),
+      MINIMAX_CN,
     )
-    expect(() => section(split)).toThrow('branches name two paths')
+    expect([...live.keys()]).toEqual([
+      'MiniMax-M4',
+      'MiniMax-M4-Highspeed',
+      'MiniMax-Internal-Model',
+      'MiniMax-M3.1-Flash',
+      'MiniMax-M3',
+    ])
+    expect(live.get('MiniMax-M4')?.base.input_tokens).toBe(5 / 1e6)
   })
 
-  // 2026-12-14 (ingest_failed x26, still unmerged): the same guard, now at
-  // offset 33952 as the page grew. Only `===` against `function` is read.
-  it('throws on a _mintAsset guard with another comparison', () => {
-    const negated = minimaxPricingHtml(
-      MINIMAX_PRICING_LLM_MDX,
-      MINIMAX_PRICING_AUDIO_MDX.replace(
-        /\]\}\)$/,
-        `,${IMAGE.replace('_mintAsset===', '_mintAsset!==')}]})`,
-      ),
-    )
-    expect(negated).toContain('typeof _mintAsset!==')
-    expect(() => section(negated)).toThrow('minimax: expected `===`')
+  it('prices nothing under a sub-heading it does not know', () => {
+    const batch = LIVE.replace('children:`Official Models`', 'children:`Batch`')
+    expect(batch).not.toBe(LIVE)
+    expect(prices(batch).size).toBe(0)
   })
 
-  it('throws on a _mintAsset guard with another operator before its fallback', () => {
-    const joined = minimaxPricingHtml(
-      MINIMAX_PRICING_LLM_MDX,
-      MINIMAX_PRICING_AUDIO_MDX.replace(
-        /\]\}\)$/,
-        `,${IMAGE.replace('):`/images', ')||`/images')}]})`,
-      ),
-    )
-    expect(joined).toContain('_mintAsset(`/images/pricing/banner.png`)||`')
-    expect(() => section(joined)).toThrow('minimax: expected `:`')
+  it('refuses a model whose second row names a host it does not know', () => {
+    const eu = LIVE.replaceAll('US Hosting (by partners)', 'EU Hosting')
+    expect(eu).not.toBe(LIVE)
+    expect(prices(eu).has('MiniMax-M4')).toBe(false)
   })
 
-  // 2026-12-16 (ingest_failed x27 over 24 polls, still unmerged): the same
-  // guard, now at offset 36860, in a section after the price one.
-  it('reads a page whose _mintAsset image sits in a section after the next one', () => {
-    const video =
-      '_jsxs(`section`,{id:`models/video`,children:[_jsx(Heading,{level:`2`,id:`video`,children:`Video`}),' +
-      IMAGE +
-      ']})'
-    const imaged = minimaxPricingHtml(
-      MINIMAX_PRICING_LLM_MDX,
-      MINIMAX_PRICING_AUDIO_MDX,
-      video,
-    )
-    expect(imaged).toContain('(typeof _mintAsset===`function`?_mintAss')
-    expect(section(imaged)).toBe(section(EN))
-    expect([...prices(imaged)]).toEqual([...prices(EN)])
+  it('throws on a list style that could hide a price', () => {
+    const hidden = LIVE.replace('style:{margin:0,', 'style:{fontSize:0,')
+    expect(hidden).not.toBe(LIVE)
+    expect(() => section(hidden)).toThrow('minimax: <ol> style')
   })
 
   it('throws on any other parenthesised expression', () => {
