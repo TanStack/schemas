@@ -34,6 +34,32 @@ const UNSTATED = `
 | \`high\` | Selects high reasoning effort |
 `
 
+/**
+ * The inkling-2-small summary row, intro and value table of
+ * https://inference-docs.cerebras.ai/capabilities/reasoning.md on 2027-01-01.
+ * `offRow` stands in for the page's `none` row.
+ */
+function inkling(offRow: string): string {
+  return `
+| Model | Default effort | Availability |
+| - | - | - |
+| [Inkling 2 Small](#inkling-2-small) | \`high\` | Shared and Dedicated Inference |
+
+## Model behavior
+
+### Inkling 2 Small
+
+[\`inkling-2-small\`](https://inference-docs.cerebras.ai/models/inkling-2-small) enables reasoning by default at \`high\`.
+
+| Value | Behavior |
+| - | - |
+${offRow}
+| \`minimal\`, \`low\`, \`medium\` | Select the corresponding reasoning effort |
+| \`high\` (default) | Selects high reasoning effort |
+| \`xhigh\`, \`max\` | Select the same highest reasoning setting |
+`
+}
+
 /** The chat-spec sentences the request map is allowed to trust. */
 const SPEC = `
         max_completion_tokens:
@@ -106,6 +132,23 @@ describe('cerebras reasoning page', () => {
         ),
       ),
     ).toThrow(/gpt-oss-120b unread behavior/)
+  })
+
+  it('reads the inkling-2-small table: Requests no reasoning is off, Select is accepted', () => {
+    const page = inkling('| `none` | Requests no reasoning |')
+    expect(
+      parseCerebrasReasoning(page).configured.get('inkling-2-small'),
+    ).toEqual({
+      mode: 'effort',
+      mandatory: false,
+      efforts: ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'],
+    })
+  })
+
+  it('throws when Requests no reasoning is on a value other than none', () => {
+    expect(() =>
+      parseCerebrasReasoning(inkling('| `minimal` | Requests no reasoning |')),
+    ).toThrow(/inkling-2-small requests no reasoning on `minimal`, not none/)
   })
 
   it('throws when the section never says whether reasoning can be disabled', () => {
